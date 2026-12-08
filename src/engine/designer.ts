@@ -6,7 +6,7 @@
  */
 import type { BrandKit, Element, Product, SurfaceArt, TextStyle } from '../model/types';
 import type { BrandCopy, BrandLook } from '../model/brands';
-import type { DielinePanel, DielineSurface } from '../products/types';
+import type { DielinePanel, DielineSurface, Opts } from '../products/types';
 import { dielineOf, optionsOf } from '../products';
 import { makeBarcode, makeLogo, makePattern, makeRule, makeShape, makeText, textStyle } from '../model/factory';
 import { luminance, mix } from '../lib/color';
@@ -15,6 +15,7 @@ import { canGeometry } from '../products/cans';
 import { bottleDef } from '../products/bottles';
 import { cupGeometry } from '../products/drinkware';
 import { noodleGeometry } from '../products/noodles';
+import { envelopeGeometry, envelopeReturnBox, greetingGeometry, stickerGeometry, swingTagGeometry } from '../products/stationery';
 import { designPromo, PROMO_TEMPLATES } from './promoDesigner';
 
 export interface DesignInput { kit: BrandKit; copy: BrandCopy; look: BrandLook; variant: number }
@@ -284,6 +285,299 @@ function letterhead(surface: DielineSurface, c: Ctx): Element[] {
   ];
 }
 
+/* -------------------------------------------------------------------------- */
+/* Stationery: envelopes, compliments slips, stickers, swing tags, greeting cards */
+/* -------------------------------------------------------------------------- */
+
+const STATIONERY_TEMPLATES = new Set(['envelope', 'compliments', 'sticker', 'swing-tag', 'greeting-card']);
+
+/** Turn items laid out in a panel's reading frame upside down into the flat (panels that fold over). */
+function turn180(els: Element[], pw: number, ph: number): Element[] {
+  for (const e of els) {
+    e.x = pw - e.x - e.w;
+    e.y = ph - e.y - e.h;
+    e.rotation = ((e.rotation + 360) % 360) - 180;
+  }
+  return els;
+}
+
+/** The look's repeat pattern over a ground (null when the look has none). */
+function lookPattern(c: Ctx, ground: string, x: number, y: number, w: number, h: number, anchor: string | null, scale = 1, opacity = 1): Element[] {
+  const look = c.input.look;
+  if (!look.pattern) return [];
+  const ink = c.pal.ink(ground);
+  const color = look.pattern === 'confetti' ? c.pal.accent : mix(ink, ground, 0.1);
+  return [makePattern({
+    name: 'Pattern', kind: look.pattern, x, y, w, h, color, color2: c.pal.secondary === ground ? c.pal.accent : c.pal.secondary,
+    scale: look.patternScale * scale, density: 0.4, opacity: look.patternOpacity * opacity, seed: 11 + c.input.variant, locked: true, anchor,
+  })];
+}
+
+function stationeryCtx(product: Product, surface: DielineSurface, input: DesignInput, bg: string): Ctx {
+  const pal = new Palette(input.kit);
+  const name = input.copy.variants[input.variant % input.copy.variants.length] ?? input.kit.name;
+  return { product, surface, input, pal, bg, ink: pal.ink(bg), pop: pal.pop(bg), name, size: '' };
+}
+
+const caps = (c: Ctx) => (c.input.look.caps ? 'uppercase' as const : 'none' as const);
+const headWeight = (c: Ctx) => Math.max(500, c.input.kit.logo.weight);
+/** The pop colour for small type, when it reads on the ground (else the ink). */
+const smallPop = (c: Ctx) => (contrast(c.pop, c.bg) >= 3 ? c.pop : c.ink);
+/** The brand's name as the end of a sentence (no doubled full stop after "Co."). */
+const sentenceName = (c: Ctx) => c.input.kit.name.replace(/\.+$/, '');
+
+function envelopeOutside(c: Ctx, o: Opts, solid: boolean, hero: string): Element[] {
+  const g = envelopeGeometry(o);
+  const kit = c.input.kit, ct = c.input.copy.contact, web = c.input.copy.web;
+  const foil = c.input.look.foil ?? 'none';
+  const onFlap = o.returnAddress !== 'front';
+  const { W, H, F, B } = g;
+  const els: Element[] = [];
+  const fs = clamp(H * 0.022, 6.5, 8.5);
+  // Front: the logo top left, with the return address under it when it goes on the front.
+  const m = mm(10), lh = clamp(H * 0.085, mm(7), mm(13));
+  els.push(makeLogo({ name: 'Logo', variant: 'lockup', x: m, y: mm(9), w: lh * 4.2, h: lh, color: c.ink, color2: c.pop, anchor: 'front', finish: foil }));
+  if (!onFlap) els.push(txt(`${kit.name}\n${ct.address}\n${web}`, m, mm(9) + lh + mm(3), Math.min(W * 0.42, mm(80)), fs * 1.3 * 3 + 2, { fontFamily: kit.fonts.body, fontSize: fs, leading: fs * 1.3, color: c.ink }, { name: 'Return address', anchor: 'front' }));
+  if (!g.window) {
+    // The addressee: a placeholder block with a brand-colour rule, where postal guidelines put it.
+    const afs = clamp(H * 0.03, 8.5, 11), ah = afs * 1.42 * 4;
+    const ax = W * 0.47, ay = Math.min(H * 0.5, H - mm(17) - ah);
+    els.push(makeShape({ name: 'Address rule', shape: 'rect', x: ax - mm(4), y: ay + afs * 0.2, w: 1.25, h: ah - afs * 0.55, fill: c.pop, anchor: 'front' }));
+    els.push(txt('Recipient name\nStreet and number\nPostcode and town\nCountry', ax, ay, W * 0.42, ah, { fontFamily: kit.fonts.body, fontSize: afs, leading: afs * 1.42, color: c.ink }, { name: 'Address (placeholder)', anchor: 'front' }));
+  }
+  // Seal flap, laid out in its reading frame (hinge at the top) and turned into the flat: the brand
+  // colour with the look's pattern, and the return address (or the claim) knocked out of it.
+  const flap: Element[] = [];
+  const flapInk = solid ? c.pal.ink(hero) : c.ink;
+  if (solid) {
+    flap.push(makeShape({ name: 'Flap colour', shape: 'rect', x: -mm(3), y: 0, w: W + mm(6), h: F + mm(3), fill: hero, anchor: 'flap', locked: true }));
+    flap.push(...lookPattern(c, hero, -mm(3), 0, W + mm(6), F + mm(3), 'flap'));
+  }
+  const rb = envelopeReturnBox(g, 'flap');
+  const bw = rb.w, bh = rb.h, bx = W - (rb.x - g.fx) - bw, by = F - rb.y - bh;
+  if (onFlap) {
+    const llh = Math.min(bh * 0.36, mm(10));
+    const block = llh + mm(2.5) + fs * 1.35 * 2;
+    const top = by + (bh - block) / 2;
+    flap.push(makeLogo({ name: 'Flap logo', variant: 'lockup', x: bx + bw / 2 - llh * 2.1, y: top, w: llh * 4.2, h: llh, color: flapInk, color2: flapInk, anchor: 'flap', finish: foil }));
+    flap.push(txt(`${ct.address}\n${web}`, bx, top + llh + mm(2.5), bw, fs * 1.35 * 2 + 2, { fontFamily: kit.fonts.body, fontSize: fs, leading: fs * 1.35, align: 'center', color: flapInk, tracking: 30 }, { name: 'Return address', anchor: 'flap' }));
+  } else {
+    const cfs = clamp(bh * 0.2, 8, 18);
+    flap.push(txt(c.input.copy.claim, bx, by + bh * 0.2, bw, bh * 0.6, { fontFamily: kit.fonts.headline, fontSize: cfs, leading: cfs * 1.1, align: 'center', color: flapInk, weight: headWeight(c), textTransform: caps(c), tracking: c.input.look.caps ? 60 : 0 }, { name: 'Claim', anchor: 'flap', autoFit: true, verticalAlign: 'middle' }));
+  }
+  els.push(...turn180(flap, W, F));
+  // Back flap: the web address above the bottom fold.
+  const back = [txt(web, 0, B - mm(9) - fs * 1.4, W, fs * 1.6, { fontFamily: kit.fonts.body, fontSize: fs, leading: fs * 1.25, align: 'center', color: c.ink, tracking: 120, weight: 500 }, { name: 'Web', anchor: 'bottom' })];
+  els.push(...turn180(back, W, B));
+  return els;
+}
+
+function envelopeInside(c: Ctx, o: Opts, ground: string, surface: DielineSurface): Element[] {
+  const g = envelopeGeometry(o);
+  const b = surface.bleed;
+  const els = lookPattern(c, ground, -b, -b, surface.w + 2 * b, surface.h + 2 * b, null);
+  // The claim inside the flap, near the hinge where the flap is widest (clear of the seal gum).
+  const pointed = g.flap === 'pointed';
+  const bw = g.W * (pointed ? 0.4 : 0.56), bh = g.F * (pointed ? 0.24 : 0.34);
+  const by = g.F - g.F * (pointed ? 0.3 : 0.42) - bh / 2;
+  const cfs = clamp(bh * 0.3, 9, 22);
+  els.push(txt(c.input.copy.claim, (g.W - bw) / 2, by, bw, bh, { fontFamily: c.input.kit.fonts.headline, fontSize: cfs, leading: cfs * 1.08, align: 'center', color: c.pal.ink(ground), weight: headWeight(c), textTransform: caps(c), tracking: c.input.look.caps ? 60 : -5 }, { name: 'Claim', anchor: 'flap-in', autoFit: true, verticalAlign: 'middle' }));
+  return els;
+}
+
+function complimentsSlip(c: Ctx, surface: DielineSurface, hero: string, front: boolean): Element[] {
+  const W = surface.w, H = surface.h, b = surface.bleed;
+  const kit = c.input.kit, ct = c.input.copy.contact;
+  const els: Element[] = [];
+  if (!front) {
+    els.push(...lookPattern(c, hero, -b, -b, W + 2 * b, H + 2 * b, 'slip'));
+    const lw = Math.min(W * 0.5, H * 0.9), lh = H * 0.42;
+    els.push(makeLogo({ name: 'Logo', variant: 'stacked', x: W / 2 - lw / 2, y: H * 0.18, w: lw, h: lh, color: c.pal.ink(hero), color2: c.pal.pop(hero), anchor: 'slip', finish: c.input.look.foil ?? 'none' }));
+    const fs = clamp(H * 0.03, 6.5, 9);
+    els.push(txt(c.input.copy.claim, W * 0.15, H * 0.7, W * 0.7, fs * 2, { fontFamily: kit.fonts.body, fontSize: fs, leading: fs * 1.2, align: 'center', color: c.pal.ink(hero), weight: 600, tracking: 180, textTransform: 'uppercase' }, { name: 'Claim', anchor: 'slip', autoFit: true }));
+    return els;
+  }
+  const m = W > mm(180) ? mm(12) : mm(9);
+  const lh = clamp(H * 0.1, mm(7), mm(11));
+  els.push(makeLogo({ name: 'Logo', variant: 'lockup', x: m, y: m, w: lh * 4.2, h: lh, color: c.ink, color2: c.pop, anchor: 'slip', finish: c.input.look.foil ?? 'none' }));
+  // "With compliments" set large in the headline face, ranged right against the logo.
+  const hfs = clamp(H * 0.075, 13, 24);
+  els.push(txt('With compliments', W / 2 - mm(4), m - hfs * 0.1, W / 2 + mm(4) - m, lh + hfs * 0.2, { fontFamily: kit.fonts.headline, fontSize: hfs, leading: hfs * 1.05, align: 'right', color: c.pop, weight: headWeight(c), textTransform: caps(c), tracking: c.input.look.caps ? 40 : -10 }, { name: 'With compliments', anchor: 'slip', autoFit: true, verticalAlign: 'middle' }));
+  els.push(makeRule({ name: 'Rule', x: m, y: m + lh + mm(4), w: W - 2 * m, h: 4, stroke: c.pop, strokeWidth: 0.6, anchor: 'slip' }));
+  // Contact line above a brand-colour band at the foot.
+  const fs = clamp(H * 0.024, 6, 7.5), band = mm(3.5);
+  els.push(txt(`${kit.name}  ·  ${ct.address}  ·  ${ct.phone}  ·  ${ct.email}  ·  ${c.input.copy.web}`, m, H - band - mm(4) - fs * 1.3, W - 2 * m, fs * 1.6, { fontFamily: kit.fonts.body, fontSize: fs, leading: fs * 1.25, color: c.ink, tracking: 30 }, { name: 'Contact', anchor: 'slip', autoFit: true }));
+  els.push(makeShape({ name: 'Band', shape: 'rect', x: -b, y: H - band, w: W + 2 * b, h: band + b, fill: hero, anchor: 'slip' }));
+  return els;
+}
+
+function stickerArt(c: Ctx, o: Opts, surface: DielineSurface, ground: string | null, hero: string): Element[] {
+  const g = stickerGeometry(o);
+  const W = surface.w, H = surface.h, b = surface.bleed;
+  const kit = c.input.kit;
+  const clear = g.finish.value === 'clear';
+  // On clear vinyl every item gets a white underprint, so it prints opaque.
+  const finish = clear ? 'white-base' as const : 'none' as const;
+  const ink = c.ink, pop = c.pop;
+  const els: Element[] = [];
+  if (ground && g.shape !== 'rounded') els.push(...lookPattern(c, ground, -b, -b, W + 2 * b, H + 2 * b, 'sticker', 0.6));
+  const claimStyle = (fs: number, color: string): Partial<TextStyle> => ({ fontFamily: kit.fonts.body, fontSize: fs, leading: fs * 1.2, align: 'center', color, weight: 700, tracking: 180, textTransform: 'uppercase' });
+  if (g.shape === 'circle') {
+    // A seal: an inner ring, the mark, the wordmark and the claim.
+    const d = W, inset = Math.max(mm(3.2), d * 0.07);
+    els.push(makeShape({ name: 'Ring', shape: 'ellipse', x: inset, y: inset, w: d - 2 * inset, h: d - 2 * inset, fill: null, stroke: pop, strokeWidth: clamp(d * 0.007, 0.6, 1.4), anchor: 'sticker', finish }));
+    const ms = d * 0.28;
+    els.push(makeLogo({ name: 'Mark', variant: 'mark', x: d / 2 - ms / 2, y: d * 0.17, w: ms, h: ms, color: ink, color2: pop, anchor: 'sticker', finish }));
+    els.push(makeLogo({ name: 'Wordmark', variant: 'wordmark', x: d * 0.17, y: d * 0.49, w: d * 0.66, h: d * 0.15, color: ink, anchor: 'sticker', finish }));
+    const fs = clamp(d * 0.045, 4.5, 9);
+    els.push(txt(c.input.copy.claim, d * 0.24, d * 0.68, d * 0.52, fs * 2.6, claimStyle(fs, ink), { name: 'Claim', anchor: 'sticker', autoFit: true, finish }));
+  } else if (g.shape === 'square') {
+    const s = W * 0.44;
+    els.push(makeLogo({ name: 'Monogram', variant: 'monogram', x: W / 2 - s / 2, y: H * 0.13, w: s, h: s, color: ink, anchor: 'sticker', finish }));
+    els.push(makeLogo({ name: 'Wordmark', variant: 'wordmark', x: W * 0.14, y: H * 0.62, w: W * 0.72, h: H * 0.13, color: ink, anchor: 'sticker', finish }));
+    const fs = clamp(W * 0.04, 4.5, 8);
+    els.push(txt(c.input.copy.claim, W * 0.12, H * 0.79, W * 0.76, fs * 1.6, claimStyle(fs, pop), { name: 'Claim', anchor: 'sticker', autoFit: true, finish }));
+  } else if (g.shape === 'rounded') {
+    // The lockup on the ground, a brand-colour band at the foot carrying the claim.
+    const bandY = H * 0.68;
+    const lw = W * 0.76, lh = H * 0.3;
+    els.push(makeLogo({ name: 'Logo', variant: 'lockup', x: W / 2 - lw / 2, y: H * 0.2, w: lw, h: lh, color: ink, color2: pop, anchor: 'sticker', finish }));
+    els.push(makeShape({ name: 'Band', shape: 'rect', x: -b, y: bandY, w: W + 2 * b, h: H - bandY + b, fill: hero, anchor: 'sticker', finish }));
+    const fs = clamp(H * 0.075, 4.5, 9);
+    els.push(txt(c.input.copy.claim, W * 0.14, bandY + (H - bandY) * 0.36 - fs * 0.6, W * 0.72, fs * 1.6, claimStyle(fs, c.pal.ink(hero)), { name: 'Claim', anchor: 'sticker', autoFit: true, finish }));
+  } else {
+    const inset = Math.max(mm(3), H * 0.07);
+    els.push(makeShape({ name: 'Frame', shape: 'ellipse', x: inset, y: inset, w: W - 2 * inset, h: H - 2 * inset, fill: null, stroke: pop, strokeWidth: clamp(H * 0.008, 0.6, 1.3), anchor: 'sticker', finish }));
+    const lw = W * 0.5, lh = H * 0.56;
+    els.push(makeLogo({ name: 'Logo', variant: 'stacked', x: W / 2 - lw / 2, y: H * 0.2, w: lw, h: lh, color: ink, color2: pop, anchor: 'sticker', finish }));
+  }
+  return els;
+}
+
+function swingTagArt(c: Ctx, o: Opts, surface: DielineSurface, front: boolean, ground: string | null): Element[] {
+  const g = swingTagGeometry(o);
+  const W = surface.w, H = surface.h, b = surface.bleed;
+  const kit = c.input.kit;
+  const els: Element[] = [];
+  const top = g.hole.y + (g.ring || g.hole.r) + mm(4);
+  if (front) {
+    if (ground) els.push(...lookPattern(c, ground, -b, -b, W + 2 * b, H + 2 * b, 'tag', 0.7));
+    const avail = H - top - mm(12);
+    const lw = W * 0.72, lh = Math.min(avail * 0.62, lw * 0.95);
+    els.push(makeLogo({ name: 'Logo', variant: 'stacked', x: W / 2 - lw / 2, y: top + (avail - lh) * 0.42, w: lw, h: lh, color: c.ink, color2: c.pop, anchor: 'tag', finish: c.input.look.foil ?? 'none' }));
+    const fs = clamp(W * 0.04, 4.5, 6.5);
+    els.push(txt(c.input.copy.descriptor, mm(4), H - mm(9) - fs, W - mm(8), fs * 2.4, { fontFamily: kit.fonts.body, fontSize: fs, leading: fs * 1.2, align: 'center', color: c.ink, weight: 600, tracking: 200, textTransform: 'uppercase' }, { name: 'Descriptor', anchor: 'tag', autoFit: true }));
+    return els;
+  }
+  // Back: the product's name, what it is, the claim, a barcode and the website.
+  const m = mm(4.5), w = W - 2 * m;
+  const nfs = clamp(W * 0.1, 9, 17);
+  let y = top + mm(1.5);
+  els.push(txt(c.name, m, y, w, nfs * 2.3, { fontFamily: kit.fonts.headline, fontSize: nfs, leading: nfs * 1.05, align: 'center', color: c.ink, weight: headWeight(c), textTransform: caps(c), tracking: c.input.look.caps ? 40 : -10 }, { name: 'Product name', anchor: 'tag', autoFit: true, verticalAlign: 'bottom' }));
+  y += nfs * 2.3 + mm(1.2);
+  const dfs = clamp(W * 0.036, 4.5, 6);
+  els.push(txt(c.input.copy.descriptor, m, y, w, dfs * 2.6, { fontFamily: kit.fonts.body, fontSize: dfs, leading: dfs * 1.25, align: 'center', color: smallPop(c), weight: 600, tracking: 160, textTransform: 'uppercase' }, { name: 'Descriptor', anchor: 'tag' }));
+  y += dfs * 2.6 + mm(2);
+  els.push(makeRule({ name: 'Rule', x: W / 2 - mm(6), y, w: mm(12), h: 4, stroke: c.pop, strokeWidth: 0.6, anchor: 'tag' }));
+  y += mm(3.5);
+  const cfs = clamp(W * 0.05, 6, 8.5);
+  els.push(txt(c.input.copy.claim, m, y, w, cfs * 3.6, { fontFamily: kit.fonts.body, fontSize: cfs, leading: cfs * 1.3, align: 'center', color: c.ink, italic: true }, { name: 'Claim', anchor: 'tag' }));
+  const wfs = clamp(W * 0.034, 4.5, 6);
+  const webY = H - m - wfs * 1.3;
+  els.push(txt(c.input.copy.web, m, webY, w, wfs * 1.5, { fontFamily: kit.fonts.body, fontSize: wfs, leading: wfs * 1.2, align: 'center', color: c.ink, weight: 600, tracking: 80 }, { name: 'Web', anchor: 'tag' }));
+  if (H >= mm(80)) {
+    const bcW = Math.min(W * 0.6, mm(30)), bcH = bcW * 0.62;
+    els.push(makeBarcode({ x: W / 2 - bcW / 2, y: webY - mm(2) - bcH, w: bcW, h: bcH, background: '#ffffff', anchor: 'tag' }));
+  }
+  return els;
+}
+
+function greetingArt(c: Ctx, o: Opts, surface: DielineSurface, solid: boolean, hero: string): Element[] {
+  const g = greetingGeometry(o);
+  const pw = g.pw, ph = g.ph, b = surface.bleed;
+  const kit = c.input.kit;
+  const look = c.input.look;
+  const els: Element[] = [];
+  const onHero = solid ? c.pal.ink(hero) : c.ink;
+  const popHero = solid ? c.pal.pop(hero) : c.pop;
+  if (surface.id === 'outside') {
+    // Front (right half): the brand colour to the bleed, the pattern, the logo and the claim.
+    if (solid) els.push(makeShape({ name: 'Front colour', shape: 'rect', x: 0, y: -b, w: pw + b, h: ph + 2 * b, fill: hero, anchor: 'front', locked: true }));
+    els.push(...lookPattern(c, solid ? hero : c.bg, 0, -b, pw + b, ph + 2 * b, 'front', 1, solid ? 1 : 0.6));
+    const lw = pw * 0.62, lh = lw * 0.82, ly = ph * 0.36 - lh / 2;
+    if (look.layout === 'circle') {
+      const d = pw * 0.78;
+      els.push(makeShape({ name: 'Disc', shape: 'ellipse', x: pw / 2 - d / 2, y: ly + lh / 2 - d / 2, w: d, h: d, fill: popHero, anchor: 'front' }));
+    } else if (look.layout === 'frame') {
+      const fm = mm(6);
+      els.push(makeShape({ name: 'Frame', shape: 'rect', x: fm, y: fm, w: pw - 2 * fm, h: ph - 2 * fm, fill: null, stroke: popHero, strokeWidth: 0.8, anchor: 'front', finish: look.foil ?? 'none' }));
+    }
+    const logoInk = look.layout === 'circle' ? c.pal.ink(popHero) : onHero;
+    els.push(makeLogo({ name: 'Logo', variant: 'stacked', x: pw / 2 - lw / 2, y: ly, w: lw, h: lh, color: logoInk, color2: look.layout === 'circle' ? logoInk : popHero, anchor: 'front', finish: look.foil ?? 'none' }));
+    const cfs = clamp(pw * 0.05, 7, 12);
+    els.push(txt(c.input.copy.claim, pw * 0.12, ph * 0.78, pw * 0.76, cfs * 2.6, { fontFamily: kit.fonts.headline, fontSize: cfs, leading: cfs * 1.15, align: 'center', color: onHero, weight: headWeight(c), textTransform: caps(c), tracking: look.caps ? 80 : 0 }, { name: 'Claim', anchor: 'front', autoFit: true, verticalAlign: 'middle' }));
+    // Back (left half): a small mark and the website.
+    const ms = clamp(pw * 0.1, mm(7), mm(12));
+    els.push(makeLogo({ name: 'Mark', variant: 'mark', x: pw / 2 - ms / 2, y: ph * 0.74, w: ms, h: ms, color: c.ink, color2: c.pop, anchor: 'back' }));
+    const fs = clamp(pw * 0.022, 6, 7.5);
+    els.push(txt(`${kit.name}  ·  ${c.input.copy.web}`, mm(6), ph * 0.74 + ms + mm(3), pw - mm(12), fs * 1.6, { fontFamily: kit.fonts.body, fontSize: fs, leading: fs * 1.2, align: 'center', color: c.ink, tracking: 60 }, { name: 'Web', anchor: 'back' }));
+    return els;
+  }
+  // Inside left: the brand colour and pattern again, like a liner.
+  if (solid) els.push(makeShape({ name: 'Liner colour', shape: 'rect', x: -b, y: -b, w: pw + b, h: ph + 2 * b, fill: hero, anchor: 'inside-left', locked: true }));
+  els.push(...lookPattern(c, solid ? hero : c.bg, -b, -b, pw + b, ph + 2 * b, 'inside-left', 1, solid ? 1 : 0.5));
+  // Inside right: the message.
+  const hfs = clamp(pw * 0.1, 16, 34);
+  els.push(txt('Thank you', pw * 0.1, ph * 0.34, pw * 0.8, hfs * 1.3, { fontFamily: kit.fonts.headline, fontSize: hfs, leading: hfs * 1.1, align: 'center', color: c.ink, weight: headWeight(c), textTransform: caps(c), tracking: look.caps ? 60 : -15 }, { name: 'Message', anchor: 'inside-right', autoFit: true, verticalAlign: 'middle' }));
+  els.push(makeRule({ name: 'Rule', x: pw / 2 - mm(7), y: ph * 0.34 + hfs * 1.3 + mm(3), w: mm(14), h: 4, stroke: c.pop, strokeWidth: 0.7, anchor: 'inside-right', finish: look.foil ?? 'none' }));
+  const bfs = clamp(pw * 0.032, 8, 10.5);
+  els.push(txt(`With warm wishes\nfrom all of us at ${sentenceName(c)}.`, pw * 0.16, ph * 0.34 + hfs * 1.3 + mm(8), pw * 0.68, bfs * 1.4 * 3, { fontFamily: kit.fonts.body, fontSize: bfs, leading: bfs * 1.4, align: 'center', color: c.ink }, { name: 'Wishes', anchor: 'inside-right' }));
+  return els;
+}
+
+/** Starter designs of the stationery set beyond cards and letterheads. */
+function designStationery(product: Product, surface: DielineSurface, input: DesignInput): SurfaceArt {
+  const o = optionsOf(product);
+  const pal = new Palette(input.kit);
+  const look = input.look;
+  const paper = surface.substrate;
+  const clearStock = /^#[0-9a-f]{6}00$/i.test(paper);
+  const krafty = KRAFTY.test(paper);
+  const dark = !clearStock && luminance(paper) < 0.06;
+  // A light paper takes printed grounds; kraft, black and clear stock show through instead.
+  const solid = !clearStock && !krafty && !dark;
+  // The brand's colour for solid areas: the look's ground when it is a colour, else the primary.
+  const lookGround = pal.role(look.ground, pal.background);
+  let hero = look.ground !== 'background' ? lookGround : pal.primary;
+  if (luminance(hero) > 0.8) hero = pal.neutral;
+  const base = clearStock ? '#ffffff' : paper;
+  const tpl = product.template;
+  let ground: string | null = null;
+  let els: Element[] = [];
+  if (tpl === 'envelope') {
+    if (surface.id === 'inside') {
+      ground = solid || krafty ? hero : null;
+      const c = stationeryCtx(product, surface, input, ground ?? base);
+      els = envelopeInside(c, o, ground ?? base, surface);
+    } else els = envelopeOutside(stationeryCtx(product, surface, input, base), o, solid, hero);
+  } else if (tpl === 'compliments') {
+    const front = surface.id === 'front';
+    ground = !front && solid ? hero : null;
+    els = complimentsSlip(stationeryCtx(product, surface, input, ground ?? base), surface, front ? hero : ground ?? base, front);
+  } else if (tpl === 'sticker') {
+    const shape = String(o.shape ?? 'circle');
+    if (solid) ground = shape === 'square' ? pal.secondary : shape === 'rounded' ? pal.background : hero;
+    els = stickerArt(stationeryCtx(product, surface, input, ground ?? base), o, surface, ground, hero);
+  } else if (tpl === 'swing-tag') {
+    const front = surface.id === 'front';
+    ground = front && solid ? hero : null;
+    els = swingTagArt(stationeryCtx(product, surface, input, ground ?? base), o, surface, front, ground);
+  } else if (tpl === 'greeting-card') {
+    els = greetingArt(stationeryCtx(product, surface, input, base), o, surface, solid, hero);
+  }
+  return { elements: els, background: ground };
+}
+
 type Role = 'hero' | 'back' | 'side' | 'lid' | 'band' | 'mark' | 'tagline' | 'message' | 'skip';
 
 function roleOf(templateId: string, surface: DielineSurface, p: DielinePanel): Role {
@@ -314,6 +608,7 @@ const KRAFTY = /^#(b[0-9a-f]|a[0-9a-f]|c[0-9a-f])[0-9a-f]{4}$/i;
 export function designSurface(product: Product, surface: DielineSurface, input: DesignInput): SurfaceArt {
   // Social posts, posters, roll-ups and flyers: layouts of their own (promoDesigner).
   if (PROMO_TEMPLATES.has(product.template)) return designPromo(product, surface, input);
+  if (STATIONERY_TEMPLATES.has(product.template)) return designStationery(product, surface, input);
   const pal = new Palette(input.kit);
   const groundRole = input.look.ground;
   const lookGround = pal.role(groundRole, pal.background);

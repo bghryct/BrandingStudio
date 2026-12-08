@@ -65,10 +65,10 @@ function onSet(products: Product[], activeId: string, lineup: boolean): Product[
   return [active, ...products.filter((p) => p.id !== active.id)].slice(0, 7);
 }
 
-const LYING = ['card', 'letterhead', 'pillow'];
+const LYING = ['card', 'letterhead', 'pillow', 'envelope', 'compliments', 'sticker', 'swing-tag'];
 const ROLLING = ['can', 'bottle', 'jar', 'tube', 'cup'];
 const FOLDING = ['tuck-reverse', 'tuck-straight', 'mailer', 'sleeve', 'pillow', 'paper-bag'];
-const OPENING = ['sleeve', 'tube', 'card', 'noodles'];
+const OPENING = ['sleeve', 'tube', 'card', 'noodles', 'envelope', 'greeting-card'];
 const POURING = ['can', 'bottle'];
 const DRINKS = ['can', 'bottle', 'cup'];
 
