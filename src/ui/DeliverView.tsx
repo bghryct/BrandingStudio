@@ -130,19 +130,20 @@ export default function DeliverView() {
           <div className="mt-7 space-y-3">
             {/* 01 Logo */}
             <Card n="01" icon={<PenTool size={15} />} title="Logo" files={byGroup.logo} on={plan.logo.on} onToggle={(on) => set('logo', { on })}
-              desc={<>Every variant in full colour, black, white and reversed on {primaryName}, as SVG and transparent PNG; favicon, app icons, a social avatar and an email signature.</>}>
+              desc={<>Every variant in full colour, black, white and reversed on {primaryName}, as SVG and transparent PNG; favicon, app icons, a social avatar, an email signature and the logo animation.</>}>
               <LogoVariants project={project} />
               <LogoColourways project={project} />
               <Field label="Files">
                 <ChipGroup
-                  values={(['svg', 'png', 'icons', 'avatar', 'signature'] as const).filter((k) => plan.logo[k])}
-                  onChange={(v) => set('logo', { svg: v.includes('svg'), png: v.includes('png'), icons: v.includes('icons'), avatar: v.includes('avatar'), signature: v.includes('signature') })}
+                  values={(['svg', 'png', 'icons', 'avatar', 'signature', 'motion'] as const).filter((k) => plan.logo[k])}
+                  onChange={(v) => set('logo', { svg: v.includes('svg'), png: v.includes('png'), icons: v.includes('icons'), avatar: v.includes('avatar'), signature: v.includes('signature'), motion: v.includes('motion') })}
                   options={[
                     { value: 'svg', label: 'SVG', title: 'Vector, type as outlines' },
                     { value: 'png', label: `PNG · ${DEFAULT_LOGO_PNG_SIZES.map((s) => s.toLocaleString()).join(' & ')} px`, title: 'Transparent, trimmed to the logo' },
                     { value: 'icons', label: 'Favicon & app icons', title: 'favicon.ico (16/32/48), favicon.svg, Apple touch 180, Android 192/512, maskable, web manifest' },
                     { value: 'avatar', label: 'Social avatar 400 × 400' },
                     { value: 'signature', label: 'Email signature', title: 'HTML signature with your logo and contact details (from Identity › Copy & voice), plain text and the logo PNG' },
+                    { value: 'motion', label: 'Logo animation', title: 'A 4-second sting on the brand colour: landscape, square and portrait video (other styles in Identity › Logo animation)' },
                   ]}
                 />
               </Field>

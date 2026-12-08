@@ -2,7 +2,8 @@
  * The deliverables package: one ZIP with the brand kit, built from a plan the Deliver view edits.
  *
  *   <brand>-brand-kit/
- *     01 Logo        every variant × colourway as SVG and PNG, favicon and app icons, avatar, email signature
+ *     01 Logo        every variant × colourway as SVG and PNG, favicon and app icons, avatar, email signature,
+ *                    the logo animation
  *     02 Colour      ASE, GPL, CSV, CSS, SCSS, JSON tokens, Tailwind, swatch sheet
  *     03 Brand book  brand board (PNG + SVG) and the brand book PDF
  *     04 Print       print-ready PDF per product
@@ -55,7 +56,7 @@ export type StillBackground = 'backdrop' | 'transparent' | 'both';
 export type BookFormat = 'a4' | 'letter' | 'slides';
 
 export interface PackagePlan {
-  logo: { on: boolean; svg: boolean; png: boolean; icons: boolean; avatar: boolean; signature?: boolean };
+  logo: { on: boolean; svg: boolean; png: boolean; icons: boolean; avatar: boolean; signature?: boolean; motion?: boolean };
   colour: { on: boolean; swatches: boolean; code: boolean; sheet: boolean };
   book: { board: boolean; book: boolean; format: BookFormat };
   print: { on: boolean; products: Picks };
@@ -146,7 +147,7 @@ const physical = (p: Product) => !isSocial(p);
 export function presetPlan(id: PresetId, project: Project, support?: VideoSupport | null): PackagePlan {
   const mp4 = support ? (support.mp4 ? 'mp4' : support.webm ? 'webm' : 'gif') : 'mp4';
   const base: PackagePlan = {
-    logo: { on: true, svg: true, png: true, icons: true, avatar: true, signature: true },
+    logo: { on: true, svg: true, png: true, icons: true, avatar: true, signature: true, motion: true },
     colour: { on: true, swatches: true, code: true, sheet: true },
     book: { board: true, book: true, format: 'a4' },
     print: { on: true, products: all(project, physical) },
@@ -176,7 +177,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
     case 'social':
       return {
         ...base,
-        logo: { on: true, svg: true, png: true, icons: false, avatar: true, signature: true },
+        logo: { on: true, svg: true, png: true, icons: false, avatar: true, signature: true, motion: true },
         colour: { on: true, swatches: true, code: false, sheet: true },
         book: { board: false, book: false, format: 'a4' },
         print: { ...base.print, on: false },
@@ -203,7 +204,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
     case 'presentation':
       return {
         ...base,
-        logo: { on: true, svg: true, png: true, icons: false, avatar: false },
+        logo: { on: true, svg: true, png: true, icons: false, avatar: false, motion: true },
         colour: { on: true, swatches: false, code: false, sheet: true },
         book: { board: true, book: true, format: 'slides' },
         print: { ...base.print, on: false },
@@ -371,6 +372,24 @@ export function planItems(project: Project, plan: PackagePlan, env: PlanEnv = {}
         await ctx.add('Email signature/signature-snippet.html', sig.snippet);
         await ctx.add('Email signature/signature.txt', sig.text);
         await ctx.add(`Email signature/${sig.logoName}`, sig.logo);
+      },
+    });
+  }
+
+  if (plan.logo.on && plan.logo.motion) {
+    const fmt: VideoFormat = env.support ? (env.support.mp4 ? 'mp4' : env.support.webm ? 'webm' : 'gif') : 'mp4';
+    items.push({
+      id: 'logo:motion', group: 'logo', label: 'Logo animation', detail: `Landscape, square and portrait · ${fmt.toUpperCase()}`, files: 3, seconds: 3, heavy: false, weight: 3,
+      run: async (ctx) => {
+        const { exportLogoMotion, MOTION_SIZES } = await import('./logoMotion');
+        for (const [i, size] of MOTION_SIZES.entries()) {
+          aborted(ctx.signal);
+          const blob = await exportLogoMotion(project, {
+            style: 'rise', ground: 'primary', size: size.id, format: fmt, signal: ctx.signal,
+            onProgress: (f) => ctx.progress((i + f) / MOTION_SIZES.length, `${size.label} ${size.w} × ${size.h}`),
+          });
+          await ctx.add(`Logo animation/${brand}-logo-${size.id}.${fmt}`, blob);
+        }
       },
     });
   }
@@ -812,6 +831,7 @@ const GROUP_BLURB: Record<GroupId, (plan: PackagePlan, project: Project, has: (r
       plan.logo.icons ? 'Favicon & app icons: favicon.ico (16, 32, 48), favicon.svg, Apple touch icon, Android and maskable icons, site.webmanifest and the HTML to paste.' : '',
       plan.logo.avatar ? 'Social avatar: 400 × 400 px; platforms crop it to a circle.' : '',
       plan.logo.signature ? 'Email signature: open signature.html in a browser, click Copy signature and paste it into Apple Mail, Outlook or Gmail (steps on the page); plain-text version and the logo PNG alongside.' : '',
+      plan.logo.motion ? 'Logo animation: a 4-second sting on the brand colour for video intros, reels and presentations, landscape (1920 × 1080), square and portrait. Other styles and grounds: Identity › Logo animation.' : '',
     ].filter(Boolean).join('\n');
   },
   colour: (plan) => [

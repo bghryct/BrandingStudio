@@ -16,6 +16,7 @@ import { luminance, parseColor, rgbToCmyk, toHex } from '../lib/color';
 import { uid } from '../lib/random';
 import { BRAND_PRESETS, brandCopy, suggestedBrandCopy, type BrandCopy } from '../model/brands';
 import { redesignAllProducts } from './redesign';
+import { LogoMotionCard } from './LogoMotionCard';
 
 /*
  * The identity workspace: the decisions everything else is built from — name, logo, colour and
@@ -422,6 +423,7 @@ export default function IdentityView() {
           </div>
         </div>
         <LogoCard kit={kit} />
+        <LogoMotionCard />
         <ColourCard kit={kit} />
         <TypeCard kit={kit} />
         <CopyCard kit={kit} onRedesign={redesignAll} productCount={productCount} />
