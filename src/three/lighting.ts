@@ -1,9 +1,13 @@
 /**
  * Lighting presets and the light rig: a shadow-casting key, a fill, a rim / back light and an
- * optional overhead spot (gallery pools), plus environment (bounce) light and exposure.
+ * optional spot (gallery pools, a theatre spot, a gobo through venetian blinds), plus
+ * environment (bounce) light and exposure.
  */
-import { Color, DirectionalLight, SpotLight, Vector3, type Object3D } from 'three';
+import { CanvasTexture, Color, DirectionalLight, SRGBColorSpace, SpotLight, Vector3, type Object3D, type Texture } from 'three';
 import type { LightingOptions, LightingPreset } from './types';
+import { context2d, createCanvas } from './texutil';
+
+export type Gobo = 'blinds';
 
 export interface ResolvedLighting {
   preset: LightingPreset;
@@ -21,9 +25,27 @@ export interface ResolvedLighting {
   spot: number;
   /** Multiplier on unlit backdrops (solid / gradient colours): night and dramatic darken the set. */
   backdrop: number;
+  /** Key level (× the standard key; the spot looks keep only a trace of it for the cast shadow). */
+  key?: number;
+  /** Fixed key / fill colours (coloured gels); the warmth control still shifts the key. */
+  keyColor?: string;
+  fillColor?: string;
+  /** Rim placement: azimuth offset from the key (default 180° = opposite) and elevation (default 35°). */
+  rimAz?: number;
+  rimEl?: number;
+  /** The spot hangs where the key is (a theatre spot) rather than overhead (gallery pools). */
+  spotAtKey?: boolean;
+  /** Spot cone half-angle (rad), penumbra (0 hard … 1 soft), distance (× product span), colour, gobo. */
+  spotAngle?: number;
+  spotPenumbra?: number;
+  spotDist?: number;
+  spotColor?: string;
+  gobo?: Gobo;
+  /** How far the warmth control has been moved from the preset's own (shifts gelled colours). */
+  warmthShift?: number;
 }
 
-type Look = Omit<ResolvedLighting, 'preset'>;
+type Look = Omit<ResolvedLighting, 'preset' | 'warmthShift'>;
 
 const LOOKS: Record<LightingPreset, Look> = {
   // Large key at 3/4, gentle fill and rim: the neutral catalogue look.
@@ -44,6 +66,18 @@ const LOOKS: Record<LightingPreset, Look> = {
   'gallery': { intensity: 1, azimuth: -18, elevation: 78, warmth: 0.38, exposure: 1, shadowSoftness: 0.3, ambient: 0.4, fill: 0.08, rim: 0.3, rimColor: '#fff2dd', spot: 1.4, backdrop: 0.8 },
   // Dark set: a warm lamp as key, a cold moonlit rim.
   'night': { intensity: 0.9, azimuth: 60, elevation: 22, warmth: 0.85, exposure: 0.85, shadowSoftness: 0.4, ambient: 0.1, fill: 0.02, rim: 1.3, rimColor: '#6f8dff', spot: 0, backdrop: 0.22 },
+  // One hard theatre spot from high front-left: a pool of light, the set falling to black, a long crisp shadow.
+  'spotlight': { intensity: 1, azimuth: 40, elevation: 42, warmth: 0.12, exposure: 1.05, shadowSoftness: 0.02, ambient: 0.12, fill: 0.01, rim: 0.2, rimColor: '#fff4e6', spot: 1.15, backdrop: 0.16, key: 0.05, rimEl: 16, spotAtKey: true, spotAngle: 0.3, spotPenumbra: 0.45, spotDist: 2.6 },
+  // Backlit: hard sources behind on both sides draw a bright outline, the front stays dark.
+  'rim': { intensity: 1, azimuth: 120, elevation: 6, warmth: -0.05, exposure: 1.08, shadowSoftness: 0.1, ambient: 0.38, fill: 0.025, rim: 1.8, rimColor: '#f2f6ff', spot: 0, backdrop: 0.18, rimAz: 75, rimEl: 6 },
+  // Coloured gels: magenta from behind-left, cyan from behind-right, a violet wash in front.
+  'neon': { intensity: 1.2, azimuth: -150, elevation: 5, warmth: 0, exposure: 1.1, shadowSoftness: 0.2, ambient: 0.3, fill: 0.04, rim: 2.6, rimColor: '#14d9ff', spot: 0, backdrop: 0.2, keyColor: '#ff1f9d', fillColor: '#6a4dff', rimAz: 250, rimEl: 3 },
+  // The sun on the horizon: a deep orange key raking in low, a violet sky fill, a pink edge, very long shadows.
+  'sunset': { intensity: 1.45, azimuth: -105, elevation: 6, warmth: 0, exposure: 1.02, shadowSoftness: 0.2, ambient: 0.36, fill: 0.22, rim: 0.5, rimColor: '#ff9ec0', spot: 1.1, backdrop: 0.5, key: 0.3, keyColor: '#ff9b45', fillColor: '#4a5cff', rimAz: 215, rimEl: 14, spotAtKey: true, spotAngle: 0.55, spotPenumbra: 1, spotDist: 3 },
+  // Film noir: hard cold light through venetian blinds, stripes across product and wall, black shadows.
+  'noir': { intensity: 1.1, azimuth: -80, elevation: 30, warmth: -0.15, exposure: 1.06, shadowSoftness: 0, ambient: 0.08, fill: 0, rim: 0.4, rimColor: '#e9eef7', spot: 1.1, backdrop: 0.1, key: 0.04, rimEl: 14, spotAtKey: true, spotAngle: 0.42, spotPenumbra: 0.06, spotDist: 3, spotColor: '#e4ebf5', gobo: 'blinds' },
+  // Beauty light for glass and perfume: a big soft key above the lens, crisp strip highlights, a clean rim.
+  'beauty': { intensity: 0.95, azimuth: -35, elevation: 55, warmth: 0.02, exposure: 1, shadowSoftness: 1, ambient: 0.6, fill: 0.25, rim: 0.85, rimColor: '#ffffff', spot: 0, backdrop: 0.6 },
 };
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -52,13 +86,15 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
 export function resolveLighting(o: LightingOptions): ResolvedLighting {
   const preset = o.preset && LOOKS[o.preset] ? o.preset : 'studio';
   const look = LOOKS[preset];
+  const warmth = clamp(o.warmth ?? look.warmth, -1, 1);
   return {
     ...look,
     preset,
     intensity: clamp(o.intensity ?? look.intensity, 0, 3),
     azimuth: o.azimuth ?? look.azimuth,
     elevation: clamp(o.elevation ?? look.elevation, 5, 85),
-    warmth: clamp(o.warmth ?? look.warmth, -1, 1),
+    warmth,
+    warmthShift: warmth - look.warmth,
     exposure: clamp(o.exposure ?? look.exposure, 0.3, 3),
     shadowSoftness: clamp(o.shadowSoftness ?? look.shadowSoftness, 0, 1),
     ambient: clamp(o.ambient ?? look.ambient, 0, 2),
@@ -75,11 +111,48 @@ export function warmthColor(w: number): Color {
   return w >= 0 ? c.lerp(WARM, clamp(w, 0, 1)) : c.lerp(COOL, clamp(-w, 0, 1));
 }
 
+/** A gel colour, shifted as the warmth control moves away from the preset's own warmth. */
+function gel(hex: string, shift: number): Color {
+  const c = new Color(hex);
+  if (Math.abs(shift) < 1e-3) return c;
+  const t = warmthColor(shift), n = warmthColor(0);
+  return new Color(c.r * (t.r / n.r), c.g * (t.g / n.g), c.b * (t.b / n.b));
+}
+
 /** Unit vector toward a light at azimuth/elevation degrees (0° = +z/front, 90° = +x/right). */
 export function lightDirection(azimuthDeg: number, elevationDeg: number): Vector3 {
   const az = (azimuthDeg * Math.PI) / 180;
   const el = (elevationDeg * Math.PI) / 180;
   return new Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+}
+
+let blindsTexture: Texture | null = null;
+
+/**
+ * Venetian blinds as a spot light gobo: a window of horizontal slats with a soft edge to each
+ * (the slats are out of focus at the throw), a cross bar, and a dark surround. Shared by every rig.
+ */
+function blinds(): Texture {
+  if (blindsTexture) return blindsTexture;
+  const S = 512;
+  const c = createCanvas(S, S);
+  const ctx = context2d(c);
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, S, S);
+  const x0 = S * 0.16, x1 = S * 0.84, y0 = S * 0.14, y1 = S * 0.86;
+  const slats = 8;
+  const pitch = (y1 - y0) / slats;
+  ctx.filter = 'blur(3px)';
+  ctx.fillStyle = '#fff';
+  for (let i = 0; i < slats; i++) ctx.fillRect(x0, y0 + i * pitch + pitch * 0.42, x1 - x0, pitch * 0.58);
+  // The window's cross bar.
+  ctx.fillStyle = '#000';
+  ctx.fillRect(S * 0.495, y0 - 4, S * 0.03, y1 - y0 + 8);
+  ctx.filter = 'none';
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  blindsTexture = t;
+  return t;
 }
 
 export class LightRig {
@@ -112,26 +185,32 @@ export class LightRig {
       light.target.position.copy(center);
       light.target.updateMatrixWorld();
     };
-    const keyColor = warmthColor(l.warmth);
+    const shift = l.warmthShift ?? 0;
+    const keyColor = l.keyColor ? gel(l.keyColor, shift) : warmthColor(l.warmth);
     const i = l.intensity;
     this.key.color.copy(keyColor);
-    this.key.intensity = 2.6 * i;
+    this.key.intensity = 2.6 * i * (l.key ?? 1);
     place(this.key, l.azimuth, l.elevation);
     // Fill from the other side, low, a touch cooler / warmer than the key.
-    this.fill.color.copy(warmthColor(-0.4 * l.warmth));
+    this.fill.color.copy(l.fillColor ? gel(l.fillColor, shift * 0.5) : warmthColor(-0.4 * l.warmth));
     this.fill.intensity = 2.6 * i * l.fill;
     place(this.fill, l.azimuth + 140, Math.min(35, l.elevation * 0.6 + 8));
-    // Rim / back light, opposite the key.
+    // Rim / back light, opposite the key unless the look places it.
     this.rim.color.set(l.rimColor);
     this.rim.intensity = 1.6 * i * l.rim;
-    place(this.rim, l.azimuth + 180, 35);
-    // Overhead spot pool.
-    this.spot.color.copy(keyColor);
+    place(this.rim, l.azimuth + (l.rimAz ?? 180), l.rimEl ?? 35);
+    // Spot: an overhead pool (gallery), or a theatre spot standing in for the key.
+    this.spot.color.copy(l.spotColor ? gel(l.spotColor, shift) : keyColor);
     this.spot.intensity = l.spot > 0 ? 4 * i * l.spot : 0;
     this.spot.visible = l.spot > 0;
-    this.spot.angle = 0.42;
+    this.spot.angle = l.spotAngle ?? 0.42;
+    this.spot.penumbra = l.spotPenumbra ?? 0.75;
     this.spot.distance = 0;
-    place(this.spot, l.azimuth * 0.3, 82, span * 2.4);
+    this.spot.map = l.gobo === 'blinds' ? blinds() : null;
+    if (l.spotAtKey) place(this.spot, l.azimuth, l.elevation, span * (l.spotDist ?? 2.4));
+    else place(this.spot, l.azimuth * 0.3, 82, span * (l.spotDist ?? 2.4));
+    this.spot.shadow.camera.near = span * 0.2;
+    this.spot.shadow.camera.far = span * 12;
 
     this.key.castShadow = shadows;
     // Softness → VSM blur: from a crisp ~1 mm penumbra to a broad ~2 cm one.

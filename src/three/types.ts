@@ -1,6 +1,8 @@
 /** Scene options shared by the 3D mockup, the viewer UI and the video exporter. */
 
-export type LightingPreset = 'studio' | 'soft-box' | 'window' | 'golden-hour' | 'dramatic' | 'top-down' | 'overcast' | 'gallery' | 'night';
+export type LightingPreset =
+  | 'studio' | 'soft-box' | 'window' | 'golden-hour' | 'dramatic' | 'top-down' | 'overcast' | 'gallery' | 'night'
+  | 'spotlight' | 'rim' | 'neon' | 'sunset' | 'noir' | 'beauty';
 
 export interface LightingOptions {
   preset?: LightingPreset;
