@@ -21,7 +21,7 @@ import { mm } from '../model/units';
 import { sampleTimeline, restSample, type CameraKey, type Sample, type ProductTraits } from './animation';
 import type { AnimationMode, AnimationOptions, BackdropOptions, CameraOptions, LightingOptions, ToneMappingId } from './types';
 import { ENV_INFO, disposeEnvironments, environmentEquirect, loadEnvironment, type EnvPreset } from './env';
-import { InstancedMesh, Matrix4, MeshStandardMaterial, type Material, type MeshPhysicalMaterial, type Object3D } from 'three';
+import { InstancedMesh, Matrix4, MeshStandardMaterial, type BufferGeometry, type Material, type MeshPhysicalMaterial, type Object3D } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { denoisePhoto, snapshotTexture, type DenoisedPhoto } from './photoDenoise';
@@ -897,6 +897,15 @@ export class ProductScene {
       const live = mesh.material;
       mesh.material = twin;
       restore.push(() => { mesh.material = live; });
+    });
+    // Geometry twins for the tracer (a bottle's glass with the inside of its wall, so the space
+    // above the drink is air).
+    this.scene.traverse((x) => {
+      const mesh = x as Mesh, twin = x.userData.photoGeometry as BufferGeometry | undefined;
+      if (!mesh.isMesh || !twin) return;
+      const live = mesh.geometry;
+      mesh.geometry = twin;
+      restore.push(() => { mesh.geometry = live; });
     });
     for (const obj of hidden) { const v = obj.visible; obj.visible = false; restore.push(() => { obj.visible = v; }); }
     // The HDRI's softboxes light the photo; the raster rig's point-like key would cast hard

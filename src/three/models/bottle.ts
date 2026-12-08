@@ -19,6 +19,7 @@ import { Bag, type ModelInput, type ProductModel } from './common';
 import type { SurfaceTexture } from '../types';
 import { tiledNormal } from '../assets';
 import { Vector3 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { liquidMaterial, liquidSurfaceMaterial, polishedGlass } from '../glass/materials';
 import { buildClosure } from '../glass/closures';
 
@@ -171,8 +172,34 @@ export function buildBottle(input: ModelInput): ProductModel {
     hollow: { wall, from: liquid ? yL : base, neck: { wall: wallNeck, r0: rNeck, r1: rNeck + (R - rNeck) * 0.5 } },
     base: { y: base, thickness: R * 1.6 },
   });
-  bag.mesh(revolve(full, 128), glass, group);
+  const outer = revolve(full, 128);
+  const glassMesh = bag.mesh(outer, glass, group);
   const wet: MeshPhysicalMaterial[] = [glass];
+  {
+    // The path tracer's twin: the outer surface plus the inside of the wall above the drink (from
+    // where the meniscus meets the glass up to the closure), its normals into the air, so the
+    // headspace (or an empty bottle) is air rather than solid glass. The live view keeps the single
+    // shell and its shader.
+    const top = H - Math.max(cl.insert, mm(4));
+    const cav: [number, number][] = [];
+    if (liquid) {
+      const y0 = yL + mm(1.4);
+      cav.push([y0, rIn(y0)]);
+    } else {
+      const rF = rIn(base + mm(1));
+      for (let k = 0; k <= 14; k++) { const r = (rF - mm(1.6)) * (k / 14); cav.push([floorAt(r), r]); }
+      cav.push([base + mm(1.6), rIn(base + mm(1.6))]);
+    }
+    const from = cav[cav.length - 1][0];
+    if (top > from + mm(2)) {
+      for (const [y] of prof) if (y > from + mm(0.2) && y < top - mm(0.2)) cav.push([y, rIn(y)]);
+      cav.push([top, rIn(top)], [top, 0]);
+      const inner = revolve(cav, 128, undefined, -Math.PI, Math.PI, true);
+      const twin = mergeGeometries([outer, inner]);
+      inner.dispose();
+      if (twin) glassMesh.userData.photoGeometry = bag.add(twin);
+    }
+  }
 
   let drink: Mesh | null = null, surface: Mesh | null = null;
   if (liquid) {
