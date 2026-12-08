@@ -8,7 +8,7 @@ import { LOGO_MARKS } from '../../engine/generators/logo';
 import { compileElementLocal } from '../../render/compile';
 import { primsToSvg } from '../../render/svgString';
 import { makeLogo } from '../../model/factory';
-import { getFamilies, getFamily, useFontStore, cssFamily, ensureFamily } from '../../engine/fonts';
+import { getFamily, useFontStore, cssFamily, ensureFamily, familyOptions, familyValue } from '../../engine/fonts';
 import { importFiles } from '../importFiles';
 import { applyKit, setKitFont, setPaletteColor } from '../../model/brandOps';
 import { nearestSpot } from '../../lib/spots';
@@ -45,7 +45,6 @@ export function BrandPanel() {
   const s = useStore.getState;
   const logoRef = useRef<HTMLInputElement>(null);
   const setKit = (fn: (k: BrandKit) => void, history = true) => s().update((d) => { fn(d.brand as BrandKit); }, { history });
-  const families = getFamilies().filter((f) => !f.system);
   const placeLogo = (variant: LogoVariant) => {
     const key = activeSurfaceKey();
     if (!key || key === '/') return;
@@ -111,7 +110,7 @@ export function BrandPanel() {
           void ensureFamily(fam.id);
           return (
             <div key={slot}>
-              <Select label={slot === 'headline' ? 'Headline & logo' : slot === 'body' ? 'Body & small print' : 'Accent'} value={kit.fonts[slot]} options={families.map((f) => ({ value: f.id, label: f.name, group: f.builtin ? f.category : 'Uploaded' }))} onChange={(v) => setKitFont(slot, v)} />
+              <Select label={slot === 'headline' ? 'Headline & logo' : slot === 'body' ? 'Body & small print' : 'Accent'} value={familyValue(kit.fonts[slot])} options={familyOptions(kit.fonts[slot])} onChange={(v) => setKitFont(slot, v)} />
               <div className="mt-1 truncate text-[17px] leading-tight text-ink-100" style={{ fontFamily: cssFamily(fam.id), fontWeight: slot === 'headline' ? Math.max(600, kit.logo.weight) : 400 }}>{slot === 'body' ? 'Ingredients, care & legal copy 0123' : kit.name || 'Brand name'}</div>
             </div>
           );

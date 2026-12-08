@@ -85,8 +85,14 @@ export function NumberField({ label, value, onChange, length, unit, min, max, st
   const st = step ?? (length ? UNIT_STEP[docUnit] : 1);
   const fmt = (v: number) => (Number.isFinite(v) ? String(+v.toFixed(dec)) : '');
   const [text, setText] = useState(fmt(shown));
-  const [focused, setFocused] = useState(false);
-  useEffect(() => { if (!focused) setText(fmt(shown)); }, [shown, focused]); // eslint-disable-line react-hooks/exhaustive-deps
+  // True once the user has typed in the field: only then does leaving it commit the text. (Arrow
+  // keys and scrubbing change the value directly; committing the stale text on blur undid them,
+  // and committing the rounded display nudged precise values.)
+  const [typed, setTypedState] = useState(false);
+  // Read by the handlers (blur fires synchronously inside Enter / Escape, before a re-render).
+  const typedRef = useRef(false);
+  const setTyped = (v: boolean) => { typedRef.current = v; setTypedState(v); };
+  useEffect(() => { if (!typed) setText(fmt(shown)); }, [shown, typed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const clamp = (v: number) => Math.max(min ?? -Infinity, Math.min(max ?? Infinity, v));
   const commit = (raw: string) => {
@@ -100,9 +106,10 @@ export function NumberField({ label, value, onChange, length, unit, min, max, st
         v = parseFloat(raw);
       }
     }
+    setTyped(false);
     if (v == null || !Number.isFinite(v)) { setText(fmt(shown)); return; }
-    const outPt = length ? clamp(v) : clamp(v);
-    onChange(outPt);
+    if (raw.trim() === fmt(shown)) return;
+    onChange(clamp(v));
   };
 
   const scrub = useRef<{ x: number; v: number } | null>(null);
@@ -143,18 +150,23 @@ export function NumberField({ label, value, onChange, length, unit, min, max, st
           className="h-full w-full min-w-0 bg-transparent px-1.5 text-[11.5px] tabular-nums text-ink-100 outline-none"
           value={text}
           disabled={disabled}
-          onFocus={(e) => { setFocused(true); e.target.select(); }}
-          onBlur={() => { setFocused(false); commit(text); }}
-          onChange={(e) => setText(e.target.value)}
+          onFocus={(e) => e.target.select()}
+          onBlur={() => { if (typedRef.current) commit(text); }}
+          onChange={(e) => { setText(e.target.value); setTyped(true); }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') { commit(text); (e.target as HTMLInputElement).blur(); }
-            if (e.key === 'Escape') { setText(fmt(shown)); (e.target as HTMLInputElement).blur(); }
+            if (e.key === 'Enter') { if (typedRef.current) commit(text); (e.target as HTMLInputElement).blur(); }
+            if (e.key === 'Escape') { setTyped(false); setText(fmt(shown)); (e.target as HTMLInputElement).blur(); }
             if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
               e.preventDefault();
               const dir = e.key === 'ArrowUp' ? 1 : -1;
               const mult = e.shiftKey ? 10 : e.altKey ? 0.1 : 1;
-              const next = shown + dir * st * mult;
-              onChange(clamp(length ? toPt(next, docUnit) : next));
+              // From what the field shows (typed or not), so ↑ after typing 12 gives 13.
+              const typedV = typedRef.current ? parseFloat(text) : NaN;
+              const base = Number.isFinite(typedV) && !length ? typedV : shown;
+              const out = clamp(length ? toPt(base + dir * st * mult, docUnit) : base + dir * st * mult);
+              setTyped(false);
+              setText(fmt(length ? fromPt(out, docUnit) : out));
+              onChange(out);
             }
           }}
         />

@@ -373,6 +373,46 @@ class ItemBuilder {
 
 const sumW = (segs: Seg[]) => segs.reduce((s, g) => s + g.width, 0);
 
+/*
+ * Breaks inside words that have no spaces to break at.
+ *
+ * Chinese and Japanese are set without spaces: a line may end between any two ideographs or kana,
+ * except before closing punctuation, small kana and the prolonged sound mark, or after an opening
+ * bracket (kinsoku shori). Korean keeps words whole where it can (it has spaces), so a break
+ * inside a Hangul word is a fallback for long ones. Anything else wider than 12 em (a URL, a code,
+ * Thai) may break between any two characters as a last resort, instead of running out of the frame.
+ */
+const CJK = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\u3000-\u303f\uff01-\uff60\u30fc]/u;
+const HANGUL = /\p{sc=Hangul}/u;
+const NO_START = new Set([...'、。，．・：；？！ー〜～…‥」』）】〕〉》〙〗〟’”ゝゞヽヾぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ々〻‐゠–,.!?:;)]}%']);
+const NO_END = new Set([...'「『（【〔〈《〘〖〝‘“([{']);
+/** `p`: penalty; `glue`: a CJK boundary, which also takes the line's stretch (inter-character justification). */
+interface InnerBreak { at: number; hyph: boolean; p?: number; glue?: boolean }
+
+function innerBreaks(text: string, widthEm: () => number): InnerBreak[] {
+  const chars = [...text];
+  if (chars.length < 2) return [];
+  const out: InnerBreak[] = [];
+  const cjk = chars.some((c) => CJK.test(c));
+  const hangul = !cjk && chars.length > 3 && chars.some((c) => HANGUL.test(c)) && widthEm() > 8;
+  const anywhere = !cjk && !hangul && chars.length > 8 && widthEm() > 12;
+  if (!cjk && !hangul && !anywhere) return out;
+  let at = 0;
+  for (let i = 0; i < chars.length - 1; i++) {
+    at += chars[i].length;
+    const a = chars[i], b = chars[i + 1];
+    if (NO_START.has(b) || NO_END.has(a) || /\p{M}/u.test(b)) continue;
+    if (cjk && (CJK.test(a) || CJK.test(b))) out.push({ at, hyph: false, p: 0, glue: true });
+    else if (hangul && HANGUL.test(a) && HANGUL.test(b)) out.push({ at, hyph: false, p: 150 });
+    else if (anywhere || (cjk && i > 0)) {
+      // Mixed runs in CJK text (Latin words, figures) and over-wide words: last resort only.
+      // URLs and paths break after their separators first.
+      if (anywhere || /[\p{L}\p{N}]/u.test(a) !== /[\p{L}\p{N}]/u.test(b)) out.push({ at, hyph: false, p: anywhere ? (/[/.\-_?&=#:@]/.test(a) ? 150 : 700) : 300 });
+    }
+  }
+  return out;
+}
+
 function buildItems(p: Paragraph, style: TextStyle, ps: ParaStyle, scWords: number, ragged: boolean): Item[] {
   const b = new ItemBuilder(style, ps);
   const items: Item[] = [];
@@ -395,16 +435,23 @@ function buildItems(p: Paragraph, style: TextStyle, ps: ParaStyle, scWords: numb
     const sc = wi < scWords;
     const text = word.text;
     // Break opportunities: hyphenation points + after explicit hyphens/dashes.
-    const breaks: { at: number; hyph: boolean }[] = [];
-    for (let i = 1; i < text.length - 1; i++) if (/[-–—/]/.test(text[i - 1]) && /\p{L}/u.test(text[i])) breaks.push({ at: i, hyph: false });
+    const found: InnerBreak[] = [];
+    for (let i = 1; i < text.length - 1; i++) if (/[-–—/]/.test(text[i - 1]) && /\p{L}/u.test(text[i])) found.push({ at: i, hyph: false });
     if (style.hyphenate && p.kind === 'body') {
-      // Hyphenate only the alphabetic core of the word.
+      // Hyphenate only the alphabetic core of the word (not when lowercasing changes its length,
+      // as with İ: the break offsets would land one letter off).
       const m = text.match(/^([^\p{L}]*)(\p{L}[\p{L}'’]*\p{L})([^\p{L}]*)$/u);
-      if (m && m[2].length >= (style.hyphenMinWord ?? 5) && !/[A-Z]{2}/.test(m[2]) && (style.hyphenateCaps !== false || !/^\p{Lu}/u.test(m[2]))) {
-        for (const at of hyphenPoints(m[2].toLowerCase(), style.language, style.hyphenBefore ?? 2, style.hyphenAfter ?? 3)) breaks.push({ at: m[1].length + at, hyph: true });
+      const lower = m?.[2].toLowerCase();
+      if (m && lower!.length === m[2].length && m[2].length >= (style.hyphenMinWord ?? 5) && !/[A-Z]{2}/.test(m[2]) && (style.hyphenateCaps !== false || !/^\p{Lu}/u.test(m[2]))) {
+        for (const at of hyphenPoints(lower!, style.language, style.hyphenBefore ?? 2, style.hyphenAfter ?? 3)) found.push({ at: m[1].length + at, hyph: true });
       }
     }
-    breaks.sort((x, y) => x.at - y.at);
+    let em = -1;
+    found.push(...innerBreaks(text, () => (em >= 0 ? em : (em = sumW(b.wordSegs(word, 0, text.length, sc)) / Math.max(1, ps.size)))));
+    // One break per position (a hyphenation point beats a plain one).
+    const byAt = new Map<number, InnerBreak>();
+    for (const br of found) if (br.at > 0 && br.at < text.length && (!byAt.has(br.at) || br.hyph)) byAt.set(br.at, br);
+    const breaks = [...byAt.values()].sort((x, y) => x.at - y.at);
     let prev = 0;
     for (const br of breaks) {
       const segs = b.wordSegs(word, prev, br.at, sc);
@@ -412,7 +459,15 @@ function buildItems(p: Paragraph, style: TextStyle, ps: ParaStyle, scWords: numb
       if (br.hyph) {
         const h = b.hyphen(word, br.at);
         items.push({ t: 'pen', w: h.width, p: ragged ? 200 : 50, f: true, hyphen: h });
-      } else items.push({ t: 'pen', w: 0, p: 50, f: true, hyphen: null });
+      } else if (br.glue) {
+        // A CJK boundary stretches like a tiny space when justifying, and breaks for free.
+        if (justify) items.push({ t: 'glue', w: 0, st: ps.size * 0.12, sh: 0 });
+        else {
+          items.push({ t: 'glue', w: 0, st: sp * 3, sh: 0 });
+          items.push({ t: 'pen', w: 0, p: br.p ?? 0, f: false });
+          items.push({ t: 'glue', w: 0, st: -sp * 3, sh: 0 });
+        }
+      } else items.push({ t: 'pen', w: 0, p: br.p ?? 50, f: !br.p, hyphen: null });
       prev = br.at;
     }
     const segs = b.wordSegs(word, prev, text.length, sc);
@@ -460,6 +515,9 @@ function knuthPlass(items: Item[], widthAt: (line: number) => number, tolerance:
       for (const a of active) {
         const lineW = widthAt(a.line);
         let w = W - a.w;
+        // Non-finite widths would make every break feasible (and the search cubic): give up here,
+        // and the first-fit fallback sets the paragraph.
+        if (!Number.isFinite(lineW) || !Number.isFinite(w)) return null;
         if (it.t === 'pen') w += it.w;
         let r: number;
         if (w < lineW) { const st = ST - a.st; r = st > 0 ? (lineW - w) / st : INF; }
@@ -807,7 +865,16 @@ const gridRound = (v: number, g: { origin: number; increment: number } | null | 
 const gridLeading = (lead: number, g: { origin: number; increment: number } | null | undefined) =>
   g ? Math.max(g.increment, gridRound(lead, g)) : lead;
 
-function layoutFrame(prep: Prepared, style: TextStyle, frame: FrameSpec, cursor: Cursor, isFirstFrame: boolean): { layout: FrameLayout; cursor: Cursor | null } {
+const fin = (v: number, d: number) => (Number.isFinite(v) ? v : d);
+
+function layoutFrame(prep: Prepared, style: TextStyle, frameIn: FrameSpec, cursor: Cursor, isFirstFrame: boolean): { layout: FrameLayout; cursor: Cursor | null } {
+  // NaN geometry (a damaged project) made every break look feasible: line breaking went cubic.
+  const frame: FrameSpec = {
+    ...frameIn,
+    w: Math.max(1, fin(frameIn.w, 100)), h: Math.max(1, fin(frameIn.h, 100)),
+    columns: Math.max(1, Math.min(24, fin(frameIn.columns, 1))),
+    columnGap: Math.max(0, fin(frameIn.columnGap, 0)), inset: Math.max(0, fin(frameIn.inset, 0)),
+  };
   const prims: Prim[] = [];
   const runs: TextRun[] = [];
   const baselines: number[] = [];

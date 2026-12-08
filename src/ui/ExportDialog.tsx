@@ -5,6 +5,7 @@ import { useStore } from '../store/store';
 import { exportPdf, DEFAULT_PDF_OPTIONS, type PdfOptions } from '../export/pdf';
 import { exportSurfaceSvg, exportSurfacePng, type SurfaceExportOptions } from '../export/svg';
 import { downloadBlob, saveProjectFile, loadProjectFile, safeName } from './projectIO';
+import { ensureProjectFonts } from '../engine/fonts';
 import { Button, Toggle, Select, Segmented, Hint, Row } from './controls';
 import { productOf } from '../model/surfaces';
 import { dielineOf, getTemplate } from '../products';
@@ -52,8 +53,9 @@ function PdfTab() {
   const run = async () => {
     const products = scope === 'all' ? project.products : product ? [product] : [];
     if (!products.length) return;
-    setBusy({ p: 0, label: 'Preparing' });
+    setBusy({ p: 0, label: 'Loading fonts' });
     try {
+      warnLateFonts(await ensureProjectFonts(project));
       const bytes = await exportPdf(project, products, { ...o, surfaces: scope === 'product' && surface ? [surface] : [], onProgress: (p, label) => setBusy({ p, label }) });
       const name = scope === 'all' ? `${safeName(project.brand.name)}-all-products` : `${safeName(project.brand.name)}-${safeName(product!.name)}${surface ? `-${surface}` : ''}`;
       downloadBlob(new Blob([bytes.slice().buffer as ArrayBuffer], { type: 'application/pdf' }), `${name}.pdf`);
@@ -106,6 +108,11 @@ function PdfTab() {
   );
 }
 
+/** Fonts that hadn't arrived after the export waited for them: their text uses a stand-in. */
+function warnLateFonts(late: string[]) {
+  if (late.length) useStore.getState().notify(`${late.join(', ')} had not loaded after 15 s, so a stand-in font sets that text. Check your connection and export again.`, 'error');
+}
+
 function SvgTab() {
   const project = useStore((s) => s.project);
   const product = useStore((s) => productOf(s.project, s.product));
@@ -120,6 +127,7 @@ function SvgTab() {
     if (!product) return;
     setBusy(true);
     try {
+      warnLateFonts(await ensureProjectFonts(project));
       const { blob, name } = kind === 'svg' ? await exportSurfaceSvg(project, product, { ...o, surfaceId }) : await exportSurfacePng(project, product, { ...o, surfaceId });
       downloadBlob(blob, name);
     } catch (e) {

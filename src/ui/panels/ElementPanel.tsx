@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { Draft } from 'immer';
 import {
   FlipHorizontal2, FlipVertical2, ArrowUpToLine, ArrowDownToLine, Copy, Trash, Upload, Lock, LockOpen, Plus, X, Dices,
@@ -11,7 +11,7 @@ import type {
   PatternElement, DrawingElement, LogoElement, BarcodeElement, Project, RuleKind, ShapeKind, GradientFill, PatternKind, LogoVariant,
 } from '../../model/types';
 import { Section, Row, NumberField, Slider, Select, Toggle, ColorField, TextInput, Button, IconButton, Hint, Segmented } from '../controls';
-import { getFamilies } from '../../engine/fonts';
+import { familyOptions, familyValue } from '../../engine/fonts';
 import { importFiles } from '../importFiles';
 import { surfaceOf, panelOrigin } from '../../products';
 import type { DielineSurface } from '../../products/types';
@@ -197,10 +197,6 @@ function SinglePanel({ el, surface, project }: { el: Element; surface: DielineSu
   );
 }
 
-function familyOptions() {
-  return getFamilies().map((f) => ({ value: f.id, label: f.name, group: f.builtin ? f.category : 'Uploaded' }));
-}
-
 function GradientEditor({ g, w, h, onChange }: { g: GradientFill | null | undefined; w: number; h: number; onChange: (g: GradientFill | null) => void }) {
   const palette = useStore((s) => s.project.brand.palette);
   const on = !!g;
@@ -243,7 +239,7 @@ function StrokeControls<T extends ShapeElement | PathElement>({ el, set, live, b
         <Select label="Cap" value={el.cap} options={[{ value: 'butt', label: 'Butt' }, { value: 'round', label: 'Round' }, { value: 'square', label: 'Square' }]} onChange={(v) => set({ cap: v } as Partial<Element>)} />
         <Select label="Join" value={el.join} options={[{ value: 'miter', label: 'Miter' }, { value: 'round', label: 'Round' }, { value: 'bevel', label: 'Bevel' }]} onChange={(v) => set({ join: v } as Partial<Element>)} />
       </Row>
-      <TextInput label="Custom dash (pt, space separated)" value={el.dash.join(' ')} onChange={(v) => live({ dash: v.split(/[\s,]+/).map(Number).filter((n) => Number.isFinite(n) && n >= 0) } as Partial<Element>)} />
+      <DashInput dash={el.dash} onChange={(dash) => set({ dash } as Partial<Element>)} />
     </>
   );
 }
@@ -396,7 +392,7 @@ function TypeSpecific({ el, project }: { el: Element; project: Project }) {
           {e.kind === 'type-repeat' && (
             <>
               <TextInput label="Word" value={e.text} onChange={(v) => live({ text: v } as Partial<Element>)} />
-              <Select label="Typeface" value={e.fontFamily} options={familyOptions()} onChange={(v) => set({ fontFamily: v } as Partial<Element>)} />
+              <Select label="Typeface" value={familyValue(e.fontFamily)} options={familyOptions(e.fontFamily)} onChange={(v) => set({ fontFamily: v } as Partial<Element>)} />
             </>
           )}
           {(e.kind === 'terrazzo' || e.kind === 'confetti') && <Button className="w-full" onClick={reseed}><Dices size={12} /> Shuffle</Button>}
@@ -450,4 +446,29 @@ function TypeSpecific({ el, project }: { el: Element; project: Project }) {
       );
     }
   }
+}
+
+/**
+ * A custom dash pattern, typed as numbers (pt) separated by spaces or commas. Applied when the field
+ * is left, so half-typed values ("4 " or "4,") don't turn into zero-length dashes.
+ */
+function DashInput({ dash, onChange }: { dash: number[]; onChange: (dash: number[]) => void }) {
+  const shown = (dash ?? []).join(' ');
+  const [text, setText] = useState(shown);
+  useEffect(() => setText(shown), [shown]);
+  const commit = () => {
+    const nums = text.split(/[\s,;]+/).filter(Boolean).map(Number).filter((n) => Number.isFinite(n) && n >= 0);
+    // All-zero patterns draw nothing in PDF viewers; treat them as solid.
+    const next = nums.some((n) => n > 0) ? nums.slice(0, 12) : [];
+    if (JSON.stringify(next) !== JSON.stringify(dash ?? [])) onChange(next);
+    else setText(shown);
+  };
+  return (
+    <label className="block">
+      <span className="text-[10.5px] text-ink-400">Custom dash (pt, space separated)</span>
+      <input className="mt-0.5 h-7 w-full rounded-[5px] border border-ink-700 bg-ink-900 px-2 text-[11.5px] text-ink-100 outline-none focus:border-ink-400" value={text}
+        placeholder="solid" onChange={(e) => setText(e.target.value)} onBlur={commit}
+        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setText(shown); }} />
+    </label>
+  );
 }

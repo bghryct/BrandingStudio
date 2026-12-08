@@ -116,6 +116,8 @@ export interface RasterPrim extends PrimBase {
   key: string;
   x: number; y: number; w: number; h: number;
   draw: (ctx: CanvasRenderingContext2D, pxPerPt: number) => void;
+  /** Images the drawing uses: exports decode them before drawing (else the raster came out blank). */
+  images?: string[];
 }
 
 export interface GroupPrim extends PrimBase {

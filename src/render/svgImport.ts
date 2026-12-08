@@ -9,6 +9,34 @@ import { transformPath } from '../lib/pathData';
 export interface ParsedSvg {
   viewBox: { x: number; y: number; w: number; h: number };
   paths: PathPrim[]; // in viewBox units, transforms baked in
+  /** Content the vector import can't draw (text, placed images, <use>, masks, filters): shown as an image instead. */
+  unsupported?: string[];
+}
+
+/** A rule of an embedded <style> sheet (Illustrator's default "Internal CSS" export). */
+interface CssRule { sel: string; decls: Record<string, string>; spec: number; order: number }
+
+function parseCss(css: string): CssRule[] {
+  const out: CssRule[] = [];
+  const text = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@media[^{]*\{([\s\S]*?\})\s*\}/g, '$1');
+  const re = /([^{}@]+)\{([^{}]*)\}/g;
+  let m: RegExpExecArray | null;
+  let order = 0;
+  while ((m = re.exec(text))) {
+    const decls: Record<string, string> = {};
+    for (const decl of m[2].split(';')) {
+      const i = decl.indexOf(':');
+      if (i > 0) decls[decl.slice(0, i).trim().toLowerCase()] = decl.slice(i + 1).replace(/!important/i, '').trim();
+    }
+    for (const raw of m[1].split(',')) {
+      const sel = raw.trim();
+      if (!sel) continue;
+      const ids = (sel.match(/#/g) ?? []).length, classes = (sel.match(/[.[:]/g) ?? []).length, tags = (sel.match(/(^|[\s>+~])[a-z]/gi) ?? []).length;
+      out.push({ sel, decls, spec: ids * 10000 + classes * 100 + tags, order: order++ });
+    }
+  }
+  // Cascade order: lower specificity first, then document order (later wins).
+  return out.sort((a, b) => a.spec - b.spec || a.order - b.order);
 }
 
 function parseTransform(t: string | null): Matrix {
@@ -34,11 +62,17 @@ function parseTransform(t: string | null): Matrix {
 
 interface Inherited { fill: string | null; stroke: string | null; sw: number; opacity: number; fillOpacity: number; strokeOpacity: number; rule: 'nonzero' | 'evenodd' }
 
-function styleMap(el: Element): Record<string, string> {
+/** Presentation attributes, then style-sheet rules, then the inline style (the CSS cascade). */
+function styleMap(el: Element, rules: CssRule[] = []): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const a of ['fill', 'stroke', 'stroke-width', 'opacity', 'fill-opacity', 'stroke-opacity', 'fill-rule', 'display', 'visibility', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray']) {
+  for (const a of ['fill', 'stroke', 'stroke-width', 'opacity', 'fill-opacity', 'stroke-opacity', 'fill-rule', 'display', 'visibility', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'stop-color']) {
     const v = el.getAttribute(a);
     if (v != null) out[a] = v.trim();
+  }
+  for (const r of rules) {
+    let hit = false;
+    try { hit = el.matches(r.sel); } catch { /* a selector the browser can't parse */ }
+    if (hit) Object.assign(out, r.decls);
   }
   const style = el.getAttribute('style');
   if (style) for (const decl of style.split(';')) {
@@ -48,7 +82,7 @@ function styleMap(el: Element): Record<string, string> {
   return out;
 }
 
-function resolvePaint(v: string | undefined, doc: Document, inherited: string | null): string | null {
+function resolvePaint(v: string | undefined, doc: Document, inherited: string | null, rules: CssRule[] = []): string | null {
   if (v == null) return inherited;
   if (v === 'none' || v === 'transparent') return null;
   if (v === 'currentColor') return inherited ?? '#000';
@@ -58,7 +92,7 @@ function resolvePaint(v: string | undefined, doc: Document, inherited: string | 
     const g = doc.getElementById(url[1]);
     const stops = g ? [...g.querySelectorAll('stop')] : [];
     const stop = stops[Math.floor(stops.length / 2)];
-    return stop ? (styleMap(stop)['stop-color'] ?? stop.getAttribute('stop-color') ?? '#000') : '#000';
+    return stop ? (styleMap(stop, rules)['stop-color'] ?? '#000') : '#000';
   }
   return v;
 }
@@ -77,16 +111,21 @@ export function parseSvg(markup: string): ParsedSvg | null {
   const h = parseFloat(svg.getAttribute('height') || '') || vbAttr?.[3] || 100;
   const viewBox = vbAttr && vbAttr.length === 4 ? { x: vbAttr[0], y: vbAttr[1], w: vbAttr[2], h: vbAttr[3] } : { x: 0, y: 0, w, h };
   const paths: PathPrim[] = [];
+  const rules = parseCss([...doc.getElementsByTagName('style')].map((x) => x.textContent ?? '').join('\n'));
+  const unsupported = new Set<string>();
 
   const walk = (node: Element, m: Matrix, inh: Inherited) => {
     const tag = node.nodeName.toLowerCase().replace(/^svg:/, '');
     if (['defs', 'clippath', 'mask', 'lineargradient', 'radialgradient', 'pattern', 'symbol', 'style', 'title', 'desc', 'metadata'].includes(tag)) return;
-    const st = styleMap(node);
+    if (['text', 'image', 'use', 'foreignobject'].includes(tag)) unsupported.add(tag);
+    // (Clip paths are still ignored, as before: logos keep printing as vectors.)
+    if (node.getAttribute('mask') || node.getAttribute('filter')) unsupported.add('mask or filter');
+    const st = styleMap(node, rules);
     if (st.display === 'none' || st.visibility === 'hidden') return;
     const mm = multiply(m, parseTransform(node.getAttribute('transform')));
     const cur: Inherited = {
-      fill: resolvePaint(st.fill, doc, inh.fill),
-      stroke: resolvePaint(st.stroke, doc, inh.stroke),
+      fill: resolvePaint(st.fill, doc, inh.fill, rules),
+      stroke: resolvePaint(st.stroke, doc, inh.stroke, rules),
       sw: st['stroke-width'] != null ? parseFloat(st['stroke-width']) : inh.sw,
       opacity: inh.opacity * (st.opacity != null ? parseFloat(st.opacity) : 1),
       fillOpacity: st['fill-opacity'] != null ? parseFloat(st['fill-opacity']) : inh.fillOpacity,
@@ -131,7 +170,7 @@ export function parseSvg(markup: string): ParsedSvg | null {
     for (const child of Array.from(node.children)) walk(child, mm, cur);
   };
   walk(svg, IDENTITY, { fill: '#000', stroke: null, sw: 1, opacity: 1, fillOpacity: 1, strokeOpacity: 1, rule: 'nonzero' });
-  return { viewBox, paths };
+  return { viewBox, paths, unsupported: unsupported.size ? [...unsupported] : undefined };
 }
 
 const parsedCache = new Map<string, ParsedSvg | null>();

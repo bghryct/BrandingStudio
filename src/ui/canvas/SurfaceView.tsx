@@ -35,7 +35,7 @@ function ElementView({ el, ctx, rasterScale, ox, oy }: { el: Element; ctx: Compi
 }
 
 const MemoElement = React.memo(ElementView, (a, b) => a.el === b.el && a.rasterScale === b.rasterScale && a.ox === b.ox && a.oy === b.oy
-  && (a.el.type !== 'text' && a.el.type !== 'logo' ? true : a.ctx.project.brand === b.ctx.project.brand && a.ctx.project.paragraphStyles === b.ctx.project.paragraphStyles && a.ctx.product?.name === b.ctx.product?.name));
+  && (a.el.type !== 'text' && a.el.type !== 'logo' ? true : a.ctx.project.brand === b.ctx.project.brand && a.ctx.project.paragraphStyles === b.ctx.project.paragraphStyles && a.ctx.project.characterStyles === b.ctx.project.characterStyles && a.ctx.product?.name === b.ctx.product?.name));
 
 const transparent = (c: string) => !c || c === 'transparent' || /^#[0-9a-f]{6}00$/i.test(c);
 

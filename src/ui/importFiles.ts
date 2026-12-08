@@ -2,9 +2,10 @@ import type { Asset, Element, Project, SvgElement, ImageElement, UploadedFontMet
 import { useStore } from '../store/store';
 import { makeImage, makeSvg, makeText } from '../model/factory';
 import { uid } from '../lib/random';
-import { registerUploadedFont } from '../engine/fonts';
+import { registerUploadedFonts, type UploadResult } from '../engine/fonts';
 import { surfaceElementsDraft, findElement } from '../model/surfaces';
 import { parseSvg } from '../render/svgImport';
+import { surfaceOf, surfaceKey } from '../products';
 import { loadProjectFile } from './projectIO';
 
 export interface ImportOptions {
@@ -21,14 +22,58 @@ const readAsDataUrl = (f: Blob) => new Promise<string>((res, rej) => {
   r.readAsDataURL(f);
 });
 
-const imageSize = (src: string) => new Promise<{ w: number; h: number }>((res) => {
+/** The size of an image, or null when this browser can't decode it (HEIC, TIFF, a damaged file). */
+const imageSize = (src: string) => new Promise<{ w: number; h: number } | null>((res) => {
   const img = new Image();
-  img.onload = () => res({ w: img.naturalWidth || 100, h: img.naturalHeight || 100 });
-  img.onerror = () => res({ w: 100, h: 100 });
+  img.onload = () => res(img.naturalWidth && img.naturalHeight ? { w: img.naturalWidth, h: img.naturalHeight } : null);
+  img.onerror = () => res(null);
   img.src = src;
 });
 
-const FONT_EXT = /\.(ttf|otf|woff2?|ttc)$/i;
+/** Text as UTF-8, or as Windows-1252 when it isn't valid UTF-8 (files saved by older Windows apps). */
+async function readText(file: File): Promise<string> {
+  const buf = await file.arrayBuffer();
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf).replace(/^\uFEFF/, ''); } catch { return new TextDecoder('windows-1252').decode(buf); }
+}
+
+const FONT_EXT = /\.(ttf|otf|woff2?|ttc|otc)$/i;
+
+/**
+ * Record uploaded faces in the project (a face already in it is not listed twice; a revised file
+ * of a face takes its place) and say what happened.
+ */
+function fontMessage(results: UploadResult[], fileName: string): string {
+  const s = useStore.getState();
+  const fonts = s.project.fonts;
+  const added: UploadResult[] = [];
+  const updated: UploadResult[] = [];
+  s.update((d) => {
+    for (const r of results) {
+      if (r.existing && fonts.some((f) => f.id === r.faceKey)) continue;
+      const meta: UploadedFontMeta = { id: r.faceKey, family: r.family, fileName, weight: r.weight, italic: r.italic };
+      const old = r.replaced ? d.fonts.findIndex((f) => f.id === r.replaced) : -1;
+      if (old >= 0) { d.fonts[old] = meta; updated.push(r); }
+      else if (!d.fonts.some((f) => f.id === meta.id)) { d.fonts.push(meta); added.push(r); }
+    }
+  });
+  const fams = [...new Set(results.map((r) => r.family))];
+  const name = fams.length === 1 ? `“${fams[0]}”` : fams.map((f) => `“${f}”`).join(', ');
+  const variable = results.some((r) => r.variable) ? ' (variable)' : '';
+  const styles = added.length > 1 ? ` · ${added.length} styles` : '';
+  const browser = results.some((r) => r.browserOnly) ? ' The browser sets it (this app can’t shape it), and PDFs print it as an image.' : '';
+  if (!added.length && !updated.length) return `Font ${name} is already in this project.`;
+  if (!added.length) return `Font ${name} updated from ${fileName}.${browser}`;
+  return `Font ${name}${variable}${styles} added.${browser}`;
+}
+
+/** The middle of the surface being edited, in surface coordinates. */
+function defaultPlace(): { surfaceKey: string; x: number; y: number } | null {
+  const st = useStore.getState();
+  const product = st.project.products.find((p) => p.id === st.product);
+  const s = product ? surfaceOf(product, st.surface) : undefined;
+  if (!product || !s) return null;
+  return { surfaceKey: surfaceKey(product.id, s.id), x: Math.max(0, s.w / 2 - 100), y: Math.max(0, s.h / 2 - 80) };
+}
 
 /** Import dropped / picked files: images, SVG, fonts, text and project files. */
 export async function importFiles(files: File[], opts: ImportOptions = {}): Promise<{ messages: string[]; errors: string[]; assetIds: string[] }> {
@@ -41,10 +86,8 @@ export async function importFiles(files: File[], opts: ImportOptions = {}): Prom
     try {
       if (FONT_EXT.test(file.name) || /font/.test(file.type)) {
         const bytes = new Uint8Array(await file.arrayBuffer());
-        const r = await registerUploadedFont(bytes, file.name);
-        const meta: UploadedFontMeta = { id: r.faceKey, family: r.family, fileName: file.name, weight: r.weight, italic: r.italic };
-        s.update((d) => { if (!d.fonts.some((f) => f.id === meta.id)) d.fonts.push(meta); });
-        messages.push(`Font “${r.family}”${r.variable ? ' (variable)' : ''} added.`);
+        if (!bytes.length) { errors.push(`${file.name} is empty.`); continue; }
+        messages.push(fontMessage(await registerUploadedFonts(bytes, file.name), file.name));
         continue;
       }
       if (/\.json$/i.test(file.name)) {
@@ -53,12 +96,14 @@ export async function importFiles(files: File[], opts: ImportOptions = {}): Prom
         continue;
       }
       if (/\.(txt|md)$/i.test(file.name) || file.type === 'text/plain') {
-        const text = await file.text();
-        if (opts.place) {
-          const el = makeText({ x: opts.place.x, y: opts.place.y, w: 200, h: 160, text: text.trim() });
-          s.addElement(opts.place.surfaceKey, el);
-          messages.push('Text placed.');
-        }
+        const text = (await readText(file)).trim();
+        if (!text) { errors.push(`${file.name} is empty.`); continue; }
+        // Picked from the File menu (no drop point): onto the middle of the surface being edited.
+        const place = opts.place ?? defaultPlace();
+        if (!place) { errors.push('Open a product surface, then import the text again (or drop the file onto the artwork).'); continue; }
+        const el = makeText({ x: place.x, y: place.y, w: 200, h: 160, text });
+        s.addElement(place.surfaceKey, el);
+        messages.push('Text placed.');
         continue;
       }
       const isSvg = file.type === 'image/svg+xml' || /\.svg$/i.test(file.name);
@@ -69,6 +114,12 @@ export async function importFiles(files: File[], opts: ImportOptions = {}): Prom
       if (isSvg) {
         const parsed = parseSvg(svgText);
         if (parsed) size = { w: parsed.viewBox.w, h: parsed.viewBox.h };
+      }
+      if (!size || !(size.w > 0) || !(size.h > 0)) {
+        errors.push(/\.(heic|heif|tiff?)$/i.test(file.name)
+          ? `${file.name}: this browser can't show ${file.name.split('.').pop()!.toUpperCase()} images. Export it as JPEG or PNG first.`
+          : `${file.name} couldn't be read as an image (it may be damaged).`);
+        continue;
       }
       const asset: Asset = { id: uid('as'), kind: isSvg ? 'svg' : 'image', name: file.name, mime: file.type || (isSvg ? 'image/svg+xml' : 'image/png'), src, width: size.w, height: size.h };
       s.update((d) => { d.assets[asset.id] = asset; if (opts.asLogo) d.brand.logo.assetId = asset.id; });

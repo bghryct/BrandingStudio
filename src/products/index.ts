@@ -41,11 +41,14 @@ export function templateDefaults(t: ProductTemplate): Record<string, OptionValue
 const cache = new WeakMap<object, { template: string; dieline: Dieline }>();
 
 export function optionsOf(product: Product): Record<string, OptionValue> {
-  return { ...templateDefaults(getTemplate(product.template)), ...product.options };
+  return { ...templateDefaults(getTemplate(product.template)), ...(product.options ?? {}) };
 }
 
 export function dielineOf(product: Product): Dieline {
-  const hit = cache.get(product.options);
+  // Keyed on the options object (immer keeps it while the options are unchanged); a product
+  // without one (a damaged project) is keyed on itself rather than throwing.
+  const cacheKey: object = product.options && typeof product.options === 'object' ? product.options : product;
+  const hit = cache.get(cacheKey);
   if (hit && hit.template === product.template) return hit.dieline;
   let dieline: Dieline;
   try {
@@ -54,7 +57,7 @@ export function dielineOf(product: Product): Dieline {
     console.error('Dieline failed', e);
     dieline = { surfaces: [], specs: [] };
   }
-  cache.set(product.options, { template: product.template, dieline });
+  cache.set(cacheKey, { template: product.template, dieline });
   return dieline;
 }
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import clsx from 'clsx';
 import type { Draft } from 'immer';
 import { Plus, Trash, ChevronRight } from 'lucide-react';
@@ -7,7 +7,7 @@ import type {
   Project, TextElement, TextStyle, Element, ParagraphStyleProps, CharacterStyleProps, ParagraphStyleDef, CharacterStyleDef,
 } from '../../model/types';
 import { applyParagraphStyle } from '../../engine/textLayout';
-import { getFamilies, getFamily } from '../../engine/fonts';
+import { getFamily, familyOptions, familyValue } from '../../engine/fonts';
 const VERMILION = '#e8483b';
 import { uid } from '../../lib/random';
 import { Section, Row, NumberField, Select, Toggle, ColorField, TextInput, Button, IconButton, Hint } from '../controls';
@@ -251,7 +251,7 @@ function summary(props: Record<string, unknown>): string {
 function PropControl({ pd, value, onChange }: { pd: PropDef; value: unknown; onChange: (v: unknown) => void }) {
   switch (pd.kind) {
     case 'family':
-      return <Select label={pd.label} value={value as string} onChange={onChange} options={getFamilies().filter((f) => !f.system).map((f) => ({ value: f.id, label: f.name }))} />;
+      return <Select label={pd.label} value={familyValue(value as string)} onChange={onChange} options={familyOptions(value as string, false)} />;
     case 'number':
       return <NumberField label={pd.label} unit={pd.unit} value={value as number} min={pd.min} max={pd.max} step={pd.step} onChange={onChange} hint={pd.hint} />;
     case 'length':
@@ -294,6 +294,24 @@ function PropsEditor({ defs, props, onChange }: { defs: PropDef[]; props: Record
   );
 }
 
+/** A style's name, renamed (and its tags rewritten) once, when the field is left or Enter pressed. */
+function StyleName({ name, onRename }: { name: string; onRename: (name: string) => boolean }) {
+  const [text, setText] = useState(name);
+  useEffect(() => setText(name), [name]);
+  const commit = () => {
+    const next = text.replace(/[[\]<>/]/g, '').trim();
+    if (!next || next === name || !onRename(next)) setText(name);
+  };
+  return (
+    <label className="block">
+      <span className="text-[10.5px] text-ink-400">Name</span>
+      <input className="mt-0.5 h-7 w-full rounded-[5px] border border-ink-700 bg-ink-900 px-2 text-[11.5px] text-ink-100 outline-none focus:border-ink-400" value={text}
+        onChange={(e) => setText(e.target.value)} onBlur={commit}
+        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setText(name); } }} />
+    </label>
+  );
+}
+
 function StyleRow({ kind, def, open, onToggle }: { kind: 'para' | 'char'; def: ParagraphStyleDef | CharacterStyleDef; open: boolean; onToggle: () => void }) {
   const s = useStore.getState;
   const edit = (fn: (d: Draft<ParagraphStyleDef | CharacterStyleDef>, project: Draft<Project>) => void) => s().update((d) => {
@@ -319,10 +337,16 @@ function StyleRow({ kind, def, open, onToggle }: { kind: 'para' | 'char'; def: P
       </button>
       {open && (
         <div className="space-y-2 px-2 pb-2 pt-1">
-          <TextInput label="Name" value={def.name} onChange={(v) => {
-            const name = v.replace(/[[\]<>/]/g, '');
-            if (!name.trim()) return;
+          <StyleName name={def.name} onRename={(name) => {
+            // Names are unique per kind (tags find styles by name, ignoring case): renaming onto
+            // another style's name would merge the two.
+            const list = (kind === 'para' ? s().project.paragraphStyles : s().project.characterStyles) ?? [];
+            if (list.some((x) => x.id !== def.id && x.name.trim().toLowerCase() === name.trim().toLowerCase())) {
+              s().notify(`There is already a ${kind === 'para' ? 'paragraph' : 'character'} style called “${name.trim()}”.`, 'error');
+              return false;
+            }
             edit((t, d) => { retag(d, kind, t.name, name); t.name = name; });
+            return true;
           }} />
           <PropsEditor defs={kind === 'para' ? PARA_PROPS : CHAR_PROPS} props={def.props as Record<string, unknown>} onChange={(next) => edit((t) => { t.props = next as Draft<ParagraphStyleProps>; })} />
           <div className="flex items-center justify-between">

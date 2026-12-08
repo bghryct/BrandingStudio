@@ -1,6 +1,8 @@
 import type { Project } from '../model/types';
 import { useStore } from '../store/store';
-import { faceBytes, restoreUploadedFont, getFace } from '../engine/fonts';
+import { normalizeProject } from '../model/normalize';
+import { idbGet, idbKeys } from '../lib/idb';
+import { faceBytes, restoreUploadedFont, getFace, hasFamily, familiesUsed, aliasLegacyFamily } from '../engine/fonts';
 
 /** Portable project file: the project (images embedded as data URLs) plus uploaded font bytes. */
 interface ProjectFile {
@@ -39,29 +41,87 @@ export function downloadBlob(blob: Blob, name: string) {
 export const safeName = (s: string) => (s || 'brand').replace(/[^\w\-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'brand';
 
 /** Save the project — including uploaded fonts and images — as one portable file. */
-export function saveProjectFile(project: Project) {
-  const fonts = project.fonts
-    .map((f) => {
-      const bytes = faceBytes(f.id);
-      return bytes ? { id: f.id, fileName: f.fileName, data: toBase64(bytes) } : null;
-    })
-    .filter(Boolean) as ProjectFile['fonts'];
+export function saveProjectFile(project: Project): Promise<void> {
+  return writeProjectFile(project).catch((e) => {
+    console.error(e);
+    useStore.getState().notify(`The project file couldn't be saved: ${(e as Error)?.message ?? e}`, 'error');
+  });
+}
+
+async function writeProjectFile(project: Project) {
+  // Font bytes come from memory, or from this browser's storage for a face not loaded yet (a save
+  // right after opening used to leave those fonts out without a word).
+  const fonts: ProjectFile['fonts'] = [];
+  const left: string[] = [];
+  for (const f of Array.isArray(project.fonts) ? project.fonts : []) {
+    let bytes = faceBytes(f.id);
+    if (!bytes) bytes = (await idbGet<{ bytes: Uint8Array }>('fonts', f.id).catch(() => undefined))?.bytes ?? null;
+    if (bytes) fonts.push({ id: f.id, fileName: f.fileName, data: toBase64(new Uint8Array(bytes)) });
+    else left.push(f.family || f.fileName);
+  }
   const file: ProjectFile = { format: 'branding-studio', version: 1, savedAt: new Date().toISOString(), project, fonts };
-  downloadBlob(new Blob([JSON.stringify(file)], { type: 'application/json' }), `${safeName(project.name)}.brand.json`);
+  let json: string;
+  try { json = JSON.stringify(file); } catch { throw new Error('the project is too large to write as one file'); }
+  downloadBlob(new Blob([json], { type: 'application/json' }), `${safeName(project.name)}.brand.json`);
+  if (left.length) useStore.getState().notify(`Saved, but without ${left.join(', ')}: ${left.length === 1 ? 'that font isn’t' : 'those fonts aren’t'} in this browser. Upload ${left.length === 1 ? 'it' : 'them'} again to include ${left.length === 1 ? 'it' : 'them'}.`, 'error');
 }
 
 export async function loadProjectFile(file: File) {
-  const data = JSON.parse(await file.text()) as ProjectFile | Project;
-  const pf: ProjectFile = 'format' in data ? data : { format: 'branding-studio', version: 1, savedAt: '', project: data as Project, fonts: [] };
-  if (!pf.project || pf.project.app !== 'branding-studio' || !Array.isArray(pf.project.products)) throw new Error('Not a Branding Studio project file.');
-  for (const f of pf.fonts ?? []) await restoreUploadedFont(f.id, { bytes: fromBase64(f.data), fileName: f.fileName });
-  useStore.getState().replaceProject(pf.project);
+  const text = await file.text();
+  if (!text.trim()) throw new Error(`${file.name} is empty.`);
+  let data: unknown;
+  try { data = JSON.parse(text); } catch { throw new Error(`${file.name} is not a Branding Studio project file (it isn't valid JSON — it may be cut short).`); }
+  await openProjectData(data, file.name);
 }
 
-/** Re-register the uploaded fonts a project references (bytes from IndexedDB). */
-export async function restoreProjectFonts(project: Project) {
-  for (const f of project.fonts) {
-    if (getFace(f.id)?.status === 'ready') continue;
-    await restoreUploadedFont(f.id).catch(() => null);
+/**
+ * Open project data (a project file, a bare project, or one safe mode kept): repaired, its fonts
+ * restored, and undoable — Undo brings back the project it replaced.
+ */
+export async function openProjectData(data: unknown, label = 'the project') {
+  if (!data || typeof data !== 'object') throw new Error(`${label} is not a Branding Studio project file.`);
+  const pf: ProjectFile = 'format' in data ? data as ProjectFile : { format: 'branding-studio', version: 1, savedAt: '', project: data as Project, fonts: [] };
+  const repairs = { count: 0 };
+  const project = normalizeProject(pf.project, repairs);
+  // A damaged font must not stop the project from opening: its text uses a stand-in, and it's named.
+  const bad: string[] = [];
+  for (const f of Array.isArray(pf.fonts) ? pf.fonts : []) {
+    if (!f || typeof f.id !== 'string' || typeof f.data !== 'string') continue;
+    try { await restoreUploadedFont(f.id, { bytes: fromBase64(f.data), fileName: f.fileName }); } catch { bad.push(f.fileName || f.id); }
+  }
+  useStore.getState().replaceProject(project, { undoable: true });
+  if (repairs.count) useStore.getState().notify(`Repaired ${repairs.count} problem${repairs.count === 1 ? '' : 's'} in ${label}.`);
+  await restoreProjectFonts(project, bad);
+}
+
+/**
+ * Re-register the uploaded fonts a project references (bytes from IndexedDB), and say which are
+ * missing in this browser (a project opened on another machine without its project file).
+ */
+export async function restoreProjectFonts(project: Project, alreadyBad: string[] = []) {
+  const missing = [...alreadyBad];
+  for (const f of Array.isArray(project.fonts) ? project.fonts : []) {
+    if (!f || getFace(f.id)?.status === 'ready') continue;
+    const r = await restoreUploadedFont(f.id).catch(() => null);
+    if (!r && getFace(f.id)?.status !== 'ready' && !missing.includes(f.fileName)) missing.push(f.family || f.fileName || f.id);
+  }
+  // Old ids of uploaded families (from earlier versions) keep working.
+  const used = familiesUsed(project);
+  // A family the designs use but the font list lacks (applied after being uploaded in another
+  // project): its faces are in this browser's storage under keys that start with its id.
+  const lacking = [...used].filter((f) => f.startsWith('up-') && !hasFamily(f));
+  if (lacking.length) {
+    const keys = ((await idbKeys('fonts').catch(() => [])) as IDBValidKey[]).map(String);
+    for (const fam of lacking) {
+      for (const key of keys.filter((k) => k.startsWith(`${fam}-`))) await restoreUploadedFont(key).catch(() => null);
+    }
+  }
+  for (const f of Array.isArray(project.fonts) ? project.fonts : []) {
+    if (f && typeof f.family === 'string' && getFace(f.id)?.status === 'ready') aliasLegacyFamily(f.family, f.id);
+  }
+  // Families named in the designs that no uploaded font provides (e.g. a font removed from storage).
+  for (const fam of used) if (!hasFamily(fam) && !missing.includes(fam)) missing.push(fam.replace(/^up-/, ''));
+  if (missing.length) {
+    useStore.getState().notify(`${missing.length === 1 ? 'A font is' : `${missing.length} fonts are`} missing in this browser (${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}): its text uses a stand-in. Upload the font again in the Fonts tab.`, 'error');
   }
 }

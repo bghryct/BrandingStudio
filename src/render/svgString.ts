@@ -17,6 +17,15 @@ export interface SvgOptions {
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/*
+ * Every value written into an attribute is escaped: colours, path data and image links come from
+ * imported SVGs and project files, which may be someone else's (the editor inserts this markup into
+ * the page, so a crafted value could otherwise add elements or scripts).
+ */
+const attr = (v: unknown) => esc(String(v ?? ''));
+/** Path data is long and almost always clean: only escape it when it holds a markup character. */
+const pathAttr = (d: string) => (/[<>"&]/.test(d) ? esc(d) : d);
+const keyword = (v: string) => (/^[a-z-]+$/i.test(v) ? v : '');
 const n = (v: number) => (Math.abs(v) < 1e-6 ? '0' : String(+v.toFixed(3)));
 
 class Writer {
@@ -29,9 +38,9 @@ class Writer {
 
   paint(p: Paint | null | undefined): string {
     if (!p) return 'none';
-    if (typeof p === 'string') return p;
+    if (typeof p === 'string') return attr(p);
     const id = this.id('g');
-    const stops = p.stops.map((s) => `<stop offset="${n(s.offset)}" stop-color="${s.color}"${s.opacity != null && s.opacity < 1 ? ` stop-opacity="${n(s.opacity)}"` : ''}/>`).join('');
+    const stops = p.stops.map((s) => `<stop offset="${n(s.offset)}" stop-color="${attr(s.color)}"${s.opacity != null && s.opacity < 1 ? ` stop-opacity="${n(s.opacity)}"` : ''}/>`).join('');
     if (p.kind === 'linear') {
       this.defs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${n(p.x1)}" y1="${n(p.y1)}" x2="${n(p.x2)}" y2="${n(p.y2)}">${stops}</linearGradient>`);
     } else {
@@ -45,7 +54,7 @@ class Writer {
 function common(p: { opacity?: number; blend?: string }): string {
   let s = '';
   if (p.opacity != null && p.opacity < 1) s += ` opacity="${n(Math.max(0, p.opacity))}"`;
-  if (p.blend && p.blend !== 'normal') s += ` style="mix-blend-mode:${p.blend}"`;
+  if (p.blend && p.blend !== 'normal') s += ` style="mix-blend-mode:${keyword(p.blend)}"`;
   return s;
 }
 
@@ -53,13 +62,13 @@ function pathSvg(p: PathPrim, w: Writer): string {
   if (p.role === 'dieline' && w.opts.hideDieLines) return '';
   const fill = w.paint(p.fill);
   const stroke = w.paint(p.stroke);
-  let a = `<path d="${p.d}" fill="${fill}"`;
+  let a = `<path d="${pathAttr(p.d)}" fill="${fill}"`;
   if (p.fillRule === 'evenodd') a += ' fill-rule="evenodd"';
   if (p.stroke) {
     a += ` stroke="${stroke}" stroke-width="${n(p.strokeWidth ?? 1)}"`;
     if (p.dash && p.dash.length) a += ` stroke-dasharray="${p.dash.map(n).join(' ')}"`;
-    if (p.cap && p.cap !== 'butt') a += ` stroke-linecap="${p.cap}"`;
-    if (p.join && p.join !== 'miter') a += ` stroke-linejoin="${p.join}"`;
+    if (p.cap && p.cap !== 'butt') a += ` stroke-linecap="${keyword(p.cap)}"`;
+    if (p.join && p.join !== 'miter') a += ` stroke-linejoin="${keyword(p.join)}"`;
   }
   if (p.role === 'dieline') a += ' vector-effect="non-scaling-stroke" data-role="dieline"';
   return a + common(p) + '/>';
@@ -112,7 +121,7 @@ function runOutlines(r: TextRun, w: Writer): string | null {
     }
     x += g.xAdvance * r.size + ls + (gk ? gk[gi] : 0);
   }
-  return `<g fill="${r.color}"${runTransform(r)}>${d}</g>`;
+  return `<g fill="${attr(r.color)}"${runTransform(r)}>${d}</g>`;
 }
 
 function textSvg(p: TextPrim, w: Writer): string {
@@ -125,7 +134,7 @@ function textSvg(p: TextPrim, w: Writer): string {
       if (o) { out += o; continue; }
     }
     const dx = kerned ? ` dx="${[0, ...r.kern!.slice(0, -1)].map(n).join(' ')}"` : '';
-    out += `<text x="${n(r.x)}" y="${n(r.y)}"${dx} fill="${r.color}" style="${runStyle(r)}"${runTransform(r)}>${esc(r.text)}</text>`;
+    out += `<text x="${n(r.x)}" y="${n(r.y)}"${dx} fill="${attr(r.color)}" style="${runStyle(r)}"${runTransform(r)}>${esc(r.text)}</text>`;
   }
   return p.opacity != null && p.opacity < 1 || (p.blend && p.blend !== 'normal') ? `<g${common(p)}>${out}</g>` : out;
 }
@@ -138,7 +147,7 @@ function imageSvg(p: ImagePrim, w: Writer): string {
     clip = ` clip-path="url(#${id})"`;
   }
   const filter = p.filter === 'grayscale' ? ' style="filter:grayscale(1)"' : '';
-  return `<g${clip}${common(p)}><image href="${p.href}" x="${n(p.x)}" y="${n(p.y)}" width="${n(p.w)}" height="${n(p.h)}" preserveAspectRatio="none"${filter}/></g>`;
+  return `<g${clip}${common(p)}><image href="${attr(p.href)}" x="${n(p.x)}" y="${n(p.y)}" width="${n(p.w)}" height="${n(p.h)}" preserveAspectRatio="none"${filter}/></g>`;
 }
 
 const rasterCache = new Map<string, string>();
@@ -174,7 +183,7 @@ function groupSvg(p: GroupPrim, w: Writer): string {
   }
   if (p.clip) {
     const id = w.id('c');
-    w.defs.push(`<clipPath id="${id}"><path d="${p.clip}"${p.clipRule === 'evenodd' ? ' clip-rule="evenodd"' : ''}/></clipPath>`);
+    w.defs.push(`<clipPath id="${id}"><path d="${pathAttr(p.clip)}"${p.clipRule === 'evenodd' ? ' clip-rule="evenodd"' : ''}/></clipPath>`);
     a += ` clip-path="url(#${id})"`;
   }
   return `${a}${common(p)}>${p.children.map((c) => primSvg(c, w)).join('')}</g>`;

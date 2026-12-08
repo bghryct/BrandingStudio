@@ -6,13 +6,20 @@
  * and the PDF writer (embedded or outlined glyphs) in agreement down to the glyph.
  *
  * Built-in families are OFL fonts shipped in /public/fonts and loaded lazily on first use.
- * Uploaded fonts (OTF/TTF/WOFF/WOFF2, static or variable) are normalised to SFNT bytes.
+ * Uploaded fonts (OTF/TTF/WOFF/WOFF2, static or variable, and TTC/OTC collections) are normalised
+ * to one SFNT per face.
+ *
+ * A font the shaping engine cannot read (an unsupported table, a damaged file) must never take the
+ * app down: its face falls back to the browser, which measures and draws it like a system font,
+ * and the PDF rasterises it at print resolution.
  */
 import fontkit from '@pdf-lib/fontkit';
 import type { Font as FkFont, TypeFeatures } from '@pdf-lib/fontkit';
 import { create } from 'zustand';
 import type { FontRef } from '../render/primitives';
+import type { Project } from '../model/types';
 import { idbGet, idbSet } from '../lib/idb';
+import { buildSfnt, isCollection, isSfnt, splitCollection } from '../lib/sfnt';
 
 /* -------------------------------------------------------------------------- */
 /* Types                                                                       */
@@ -70,7 +77,15 @@ export interface FaceState {
   named: Record<string, Record<string, number>>;
   metrics: FontMetrics;
   error?: string;
+  /** The shaping engine can't read this face: the browser measures and draws it instead. */
+  browserOnly?: boolean;
+  /** Scripts the face covers beyond Latin (for specimens and fallbacks). */
+  scripts?: Script[];
+  /** Uploaded faces: the file they came from. */
+  fileName?: string;
 }
+
+export type Script = 'hangul' | 'kana' | 'han' | 'cyrillic' | 'greek' | 'arabic' | 'hebrew' | 'thai' | 'devanagari';
 
 /* -------------------------------------------------------------------------- */
 /* Built-in catalogue                                                          */
@@ -177,6 +192,12 @@ export const BUILTIN_FAMILIES: FamilyDef[] = [
 const families = new Map<string, FamilyDef>();
 const faces = new Map<string, FaceState>();
 const familyLoads = new Map<string, Promise<void>>();
+/**
+ * Family ids that earlier versions gave uploaded fonts (from the legacy name, so "Noto Sans KR Thin"
+ * or the file name of a collection), mapped to today's family and the faces that old family had:
+ * projects saved then keep their type exactly.
+ */
+const aliases = new Map<string, { family: string; faces: Set<string> }>();
 
 const DEFAULT_METRICS: FontMetrics = { unitsPerEm: 1000, ascender: 0.8, descender: -0.22, capHeight: 0.68, xHeight: 0.45, lineGap: 0 };
 
@@ -202,7 +223,10 @@ export const useFontStore = create<{ version: number; loading: number; bump: () 
 }));
 
 export const getFamilies = () => [...families.values()];
-export const getFamily = (id: string) => families.get(id) ?? families.get('inter')!;
+export const getFamily = (id: string) => families.get(id) ?? familyOfAlias(id) ?? families.get('inter')!;
+const familyOfAlias = (id: string) => { const a = aliases.get(id); return a ? families.get(a.family) : undefined; };
+/** True when a family id (or an old id of an uploaded family) is known. */
+export const hasFamily = (id: string) => families.has(id) || !!familyOfAlias(id);
 export const getFace = (key: string | null) => (key ? faces.get(key) : undefined);
 export const isFamilyReady = (id: string) => getFamily(id).faces.every((f) => faces.get(f.key)?.status === 'ready' || faces.get(f.key)?.status === 'error');
 
@@ -212,29 +236,86 @@ export const isFamilyReady = (id: string) => getFamily(id).faces.every((f) => fa
 
 const baseUrl = () => (import.meta.env.BASE_URL || './').replace(/\/?$/, '/');
 
+const finite = (v: number, d: number) => (Number.isFinite(v) ? v : d);
+
 function inspect(state: FaceState, fk: FontkitFont) {
   state.fk = fk;
-  const axes = fk.variationAxes ?? {};
-  state.axes = Object.entries(axes).map(([tag, a]) => ({ tag, name: a.name, min: a.min, default: a.default, max: a.max }));
-  state.features = [...new Set((fk.availableFeatures ?? []).map(String))].sort();
+  let axes: NonNullable<FontkitFont['variationAxes']> = {};
+  try { axes = fk.variationAxes ?? {}; } catch { axes = {}; }
+  state.axes = Object.entries(axes)
+    .filter(([, a]) => Number.isFinite(a.min) && Number.isFinite(a.max) && Number.isFinite(a.default))
+    .map(([tag, a]) => ({ tag, name: a.name || tag, min: a.min, default: a.default, max: a.max }));
+  try { state.features = [...new Set((fk.availableFeatures ?? []).map(String))].sort(); } catch { state.features = []; }
   try { state.named = fk.namedVariations ?? {}; } catch { state.named = {}; }
-  const upm = fk.unitsPerEm || 1000;
+  const upm = fk.unitsPerEm > 0 ? fk.unitsPerEm : 1000;
+  const asc = finite(fk.ascent / upm, DEFAULT_METRICS.ascender);
   state.metrics = {
     unitsPerEm: upm,
-    ascender: fk.ascent / upm,
-    descender: fk.descent / upm,
-    capHeight: (fk.capHeight || fk.ascent * 0.7) / upm,
-    xHeight: (fk.xHeight || fk.ascent * 0.5) / upm,
-    lineGap: (fk.lineGap || 0) / upm,
+    ascender: asc,
+    descender: finite(fk.descent / upm, DEFAULT_METRICS.descender),
+    capHeight: finite((fk.capHeight || fk.ascent * 0.7) / upm, asc * 0.85),
+    xHeight: finite((fk.xHeight || fk.ascent * 0.5) / upm, asc * 0.6),
+    lineGap: finite((fk.lineGap || 0) / upm, 0),
   };
+  state.scripts = coveredScripts(fk);
+  // Shape a little text of every kind once: a face fontkit can open but not shape (a cmap, kern,
+  // morx or GSUB format it doesn't support) is handed to the browser now, not mid-render.
+  const why = probe(fk);
+  if (why) giveToBrowser(state, why, false);
 }
+
+/** Why fontkit can't shape this face, or null when it can. */
+function probe(fk: FontkitFont): string | null {
+  try {
+    if (typeof fk.layout !== 'function') return 'not a single font';
+    if (!(fk.unitsPerEm > 0)) return 'no units per em';
+    const run = fk.layout('Hamburg 0123 — “ä” 가나 かな 漢字', {});
+    for (const g of run.glyphs.slice(0, 8)) void fk.getGlyph(g.id).path;
+    fk.hasGlyphForCodePoint(0x41);
+    return null;
+  } catch (e) {
+    return (e as Error)?.message || String(e);
+  }
+}
+
+const SCRIPT_PROBES: [Script, number][] = [
+  ['hangul', 0xac00], ['kana', 0x3042], ['han', 0x6c38], ['cyrillic', 0x0416], ['greek', 0x03a9],
+  ['arabic', 0x0628], ['hebrew', 0x05d0], ['thai', 0x0e01], ['devanagari', 0x0915],
+];
+function coveredScripts(fk: FontkitFont): Script[] {
+  const out: Script[] = [];
+  for (const [s, cp] of SCRIPT_PROBES) { try { if (fk.hasGlyphForCodePoint(cp)) out.push(s); } catch { /* unreadable cmap */ } }
+  return out;
+}
+
+/**
+ * Stop shaping a face with fontkit: the browser measures and draws it from now on (canvas, SVG
+ * text, rasterised in PDFs). Layouts are redone once the current render is over.
+ */
+function giveToBrowser(state: FaceState, why: string, relayout: boolean) {
+  if (state.browserOnly) return;
+  console.warn(`Branding Studio: the shaping engine can't read “${families.get(state.family)?.name ?? state.family}” (${why}); the browser sets it instead.`);
+  state.browserOnly = true;
+  state.fk = null;
+  state.error = why;
+  if (relayout) {
+    clearShapes();
+    variationCache.clear();
+    queueMicrotask(() => useFontStore.getState().bump());
+  }
+}
+
+/** The FontFace each face registered, so a replaced face can be taken out of the document. */
+const fontFaces = new Map<string, FontFace>();
 
 async function registerWithDocument(def: FamilyDef, face: FaceDef, bytes: Uint8Array) {
   if (typeof document === 'undefined' || !('fonts' in document)) return;
-  const weight = Array.isArray(face.weight) ? `${face.weight[0]} ${face.weight[1]}` : String(face.weight);
+  const w = (v: number) => Math.max(1, Math.min(1000, Math.round(finite(v, 400))));
+  const weight = Array.isArray(face.weight) ? `${w(Math.min(...face.weight))} ${w(Math.max(...face.weight))}` : String(w(face.weight));
   const ff = new FontFace(def.css, bytes.slice().buffer as ArrayBuffer, { weight, style: face.italic ? 'italic' : 'normal' });
   await ff.load();
   document.fonts.add(ff);
+  fontFaces.set(face.key, ff);
 }
 
 async function loadFace(def: FamilyDef, state: FaceState): Promise<void> {
@@ -249,7 +330,9 @@ async function loadFace(def: FamilyDef, state: FaceState): Promise<void> {
       bytes = new Uint8Array(await res.arrayBuffer());
       state.bytes = bytes;
     }
-    inspect(state, fontkit.create(bytes) as FontkitFont);
+    let fk: FontkitFont | null = null;
+    try { fk = fontkit.create(bytes) as FontkitFont; } catch (e) { giveToBrowser(state, (e as Error).message, false); }
+    if (fk) inspect(state, fk);
     await registerWithDocument(def, state.def, bytes);
     state.status = 'ready';
   } catch (e) {
@@ -257,7 +340,7 @@ async function loadFace(def: FamilyDef, state: FaceState): Promise<void> {
     state.error = (e as Error).message;
   } finally {
     useFontStore.setState((s) => ({ loading: s.loading - 1 }));
-    shapeCache.clear();
+    clearShapes();
     useFontStore.getState().bump();
   }
 }
@@ -268,14 +351,40 @@ export function ensureFamily(id: string): Promise<void> {
   if (def.system) return Promise.resolve();
   let p = familyLoads.get(def.id);
   if (!p) {
-    p = Promise.all(def.faces.map((f) => loadFace(def, faces.get(f.key)!))).then(() => undefined);
+    // Started on a microtask: compile calls this while React renders, and loading updates the font store.
+    p = Promise.resolve().then(() => Promise.all(def.faces.map((f) => loadFace(def, faces.get(f.key)!)))).then(() => undefined);
     familyLoads.set(def.id, p);
   }
   return p;
 }
 
+/**
+ * Wait for every family load started so far, and for those they start in turn (an export asks for
+ * the fonts its pages use, then waits here before drawing).
+ */
+export async function fontsSettled(timeoutMs = 15000): Promise<void> {
+  // A font that never arrives (a stalled download) must not hold an export forever.
+  const deadline = new Promise<void>((r) => setTimeout(r, timeoutMs));
+  const all = (async () => {
+    for (let round = 0; round < 4; round++) {
+      const pending = [...familyLoads.values()];
+      await Promise.allSettled(pending);
+      await Promise.resolve();
+      if (familyLoads.size === pending.length) return;
+    }
+  })();
+  await Promise.race([all, deadline]);
+}
+
+/** Families with a face still downloading (after an export waited its 15 s, set with stand-ins). */
+export function fontsStillLoading(): string[] {
+  const out = new Set<string>();
+  for (const st of faces.values()) if (st.status === 'loading') out.add(families.get(st.family)?.name ?? st.family);
+  return [...out];
+}
+
 /* -------------------------------------------------------------------------- */
-/* Uploads (OTF / TTF / WOFF / WOFF2, static or variable)                      */
+/* Uploads (OTF / TTF / WOFF / WOFF2 / TTC / OTC, static or variable)          */
 /* -------------------------------------------------------------------------- */
 
 async function inflate(data: Uint8Array): Promise<Uint8Array> {
@@ -293,97 +402,235 @@ async function woff1ToSfnt(buf: Uint8Array): Promise<Uint8Array> {
   for (let i = 0; i < numTables; i++) {
     const o = 44 + i * 20;
     const tag = dv.getUint32(o), offset = dv.getUint32(o + 4), compLen = dv.getUint32(o + 8), origLen = dv.getUint32(o + 12), checksum = dv.getUint32(o + 16);
+    if (offset + compLen > buf.length) throw new Error('the WOFF file is damaged');
     const raw = buf.subarray(offset, offset + compLen);
     tables.push({ tag, checksum, data: compLen < origLen ? await inflate(raw) : raw });
   }
-  let size = 12 + numTables * 16;
-  for (const t of tables) size += (t.data.length + 3) & ~3;
-  const out = new Uint8Array(size);
-  const odv = new DataView(out.buffer);
-  let entrySelector = 0;
-  while (1 << (entrySelector + 1) <= numTables) entrySelector++;
-  const searchRange = (1 << entrySelector) * 16;
-  odv.setUint32(0, flavor);
-  odv.setUint16(4, numTables);
-  odv.setUint16(6, searchRange);
-  odv.setUint16(8, entrySelector);
-  odv.setUint16(10, numTables * 16 - searchRange);
-  let offset = 12 + numTables * 16;
-  tables.forEach((t, i) => {
-    const o = 12 + i * 16;
-    odv.setUint32(o, t.tag);
-    odv.setUint32(o + 4, t.checksum);
-    odv.setUint32(o + 8, offset);
-    odv.setUint32(o + 12, t.data.length);
-    out.set(t.data, offset);
-    offset += (t.data.length + 3) & ~3;
-  });
-  return out;
+  return buildSfnt(flavor, tables);
 }
 
-/** Normalise any supported web-font container to raw SFNT (TTF/OTF) bytes. */
+/** Normalise any supported web-font container to raw SFNT (TTF/OTF/TTC) bytes. */
 export async function toSfnt(bytes: Uint8Array): Promise<Uint8Array> {
+  if (bytes.length < 12) throw new Error('the file is empty or not a font');
   const sig = String.fromCharCode(...bytes.subarray(0, 4));
   if (sig === 'wOFF') return woff1ToSfnt(bytes);
-  if (sig === 'wOF2') {
-    const { default: decompress } = await import('wawoff2/decompress.js');
-    return new Uint8Array(await decompress(bytes));
-  }
-  return bytes;
+  // wawoff2's own entry point waits for a Node-only export and never settles in a browser.
+  if (sig === 'wOF2') return (await import('../lib/woff2')).woff2ToSfnt(bytes);
+  if (isSfnt(bytes) || isCollection(bytes)) return bytes;
+  throw new Error('not a TrueType, OpenType or WOFF font');
 }
 
-export interface UploadResult { familyId: string; family: string; faceKey: string; weight: number; italic: boolean; variable: boolean }
+/** One SFNT per face: a collection (.ttc / .otc, or a WOFF2 of one) gives each of its fonts. */
+export async function sfntFaces(raw: Uint8Array): Promise<Uint8Array[]> {
+  const bytes = await toSfnt(raw);
+  return isCollection(bytes) ? splitCollection(bytes) : [bytes];
+}
 
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+export interface UploadResult {
+  familyId: string; family: string; faceKey: string; weight: number; italic: boolean; variable: boolean;
+  /** The very same font was already loaded: nothing new was registered or stored. */
+  existing?: boolean;
+  /** A different file of the same face (a revised version) took over from this face. */
+  replaced?: string;
+  /** Loaded, but set by the browser (the shaping engine can't read it). */
+  browserOnly?: boolean;
+}
+
+/** Ids keep letters of every script (a Korean name used to slug to nothing, merging fonts). */
+const slug = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'font';
+/** The id rule of earlier versions (ASCII only), kept to recognise the fonts of older projects. */
+const legacySlug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const baseName = (fileName: string) => fileName.replace(/\.[^.]+$/, '') || 'Font';
+
+type NameKey = 'fontFamily' | 'fontSubfamily' | 'preferredFamily' | 'preferredSubfamily' | 'postscriptName';
+/** A name-table entry in English, else in whatever language the font has it (Korean-only names). */
+function nameOf(fk: FontkitFont | null, key: NameKey): string | null {
+  if (!fk) return null;
+  try {
+    const rec = (fk as unknown as { name?: { records?: Record<string, Record<string, unknown>> } }).name?.records?.[key];
+    if (!rec) return null;
+    const v = rec.en ?? Object.values(rec).find((x) => typeof x === 'string' && x.trim());
+    return typeof v === 'string' && v.trim() ? v.replace(/\0/g, '').trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+interface Os2 { usWeightClass?: number; sFamilyClass?: number; panose?: number[]; fsSelection?: { italic?: boolean; oblique?: boolean } }
+const os2Of = (fk: FontkitFont | null): Os2 | undefined => {
+  try { return (fk as unknown as { 'OS/2'?: Os2 } | null)?.['OS/2']; } catch { return undefined; }
+};
+
+const CJK_FALLBACK: Record<'hangul' | 'kana' | 'han', { sans: string; serif: string }> = {
+  hangul: { sans: ', "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Noto Sans CJK KR", sans-serif', serif: ', AppleMyungjo, "Nanum Myeongjo", Batang, "Noto Serif KR", "Noto Serif CJK KR", serif' },
+  kana: { sans: ', "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", YuGothic, "Noto Sans JP", sans-serif', serif: ', "Hiragino Mincho ProN", "Yu Mincho", YuMincho, "Noto Serif JP", serif' },
+  han: { sans: ', "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif', serif: ', "Songti SC", SimSun, "Noto Serif SC", serif' },
+};
+
+/** Category and CSS fallbacks for an uploaded family, from its coverage, OS/2 class and name. */
+function classify(fk: FontkitFont | null, family: string, scripts: Script[]): Pick<FamilyDef, 'category' | 'fallback'> {
+  const os2 = os2Of(fk);
+  const cls = ((os2?.sFamilyClass ?? 0) >> 8) & 0xff;
+  const n = family.toLowerCase();
+  const serif = (cls >= 1 && cls <= 7) || (/serif|myeongjo|myungjo|batang|mincho|song|ming|garamond|roman|times|antiqua/.test(n) && !/sans/.test(n));
+  const cjk = scripts.includes('hangul') ? 'hangul' : scripts.includes('kana') ? 'kana' : scripts.includes('han') ? 'han' : null;
+  if (cjk) return { category: 'cjk', fallback: CJK_FALLBACK[cjk][serif ? 'serif' : 'sans'] };
+  if ((os2?.panose?.[0] === 2 && os2.panose[3] === 9) || /\bmono|coding|\bcode\b/.test(n)) return { category: 'mono', fallback: ', ui-monospace, Menlo, monospace' };
+  if (cls === 10 || /script|hand|brush/.test(n)) return { category: 'script', fallback: SERIF_FALLBACK };
+  if (cls === 9 || cls === 12) return { category: 'display', fallback: SANS_FALLBACK };
+  return serif ? { category: 'serif', fallback: SERIF_FALLBACK } : { category: 'sans', fallback: SANS_FALLBACK };
+}
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+const openFont = (bytes: Uint8Array): FontkitFont | null => {
+  try {
+    const fk = fontkit.create(bytes) as FontkitFont;
+    return typeof fk?.layout === 'function' ? fk : null;
+  } catch {
+    return null;
+  }
+};
 
 /**
- * Register uploaded font bytes. Faces sharing a family name are grouped into one family.
- * `id` is stable across sessions (bytes persist in IndexedDB under it).
+ * Register one face (standalone SFNT bytes). Faces are grouped by their typographic family name, so
+ * the weights of a family arrive as one family. `id` (a restore) keeps the face key the project uses
+ * and the bytes stored under it; `legacyFamilyId` is the id earlier versions gave this font.
  */
-export async function registerUploadedFont(raw: Uint8Array, fileName: string, id?: string): Promise<UploadResult> {
-  const bytes = await toSfnt(raw);
-  const fk = fontkit.create(bytes) as FontkitFont;
-  const familyName = fk.familyName || fileName.replace(/\.[^.]+$/, '');
-  const sub = (fk.subfamilyName || 'Regular').toLowerCase();
-  const italic = /italic|oblique/.test(sub) || !!fk.head?.macStyle?.italic;
-  const axes = fk.variationAxes ?? {};
+async function registerFace(bytes: Uint8Array, fileName: string, id?: string, legacyFamilyId?: string): Promise<UploadResult> {
+  const fk = openFont(bytes);
+  const familyName = nameOf(fk, 'preferredFamily') ?? nameOf(fk, 'fontFamily') ?? baseName(fileName);
+  const sub = nameOf(fk, 'preferredSubfamily') ?? nameOf(fk, 'fontSubfamily') ?? 'Regular';
+  const os2 = os2Of(fk);
+  let italic = /italic|oblique|kursiv/i.test(sub);
+  try { italic ||= !!fk?.head?.macStyle?.italic || !!os2?.fsSelection?.italic; } catch { /* no head */ }
+  let axes: NonNullable<FontkitFont['variationAxes']> = {};
+  try { axes = fk?.variationAxes ?? {}; } catch { axes = {}; }
   const variable = Object.keys(axes).length > 0;
-  const os2 = (fk as unknown as { 'OS/2'?: { usWeightClass?: number } })['OS/2'];
-  const weight = variable && axes.wght ? axes.wght.default : os2?.usWeightClass ?? 400;
+  const wclass = Number(os2?.usWeightClass);
+  const staticWeight = Number.isFinite(wclass) && wclass >= 1 && wclass <= 1000 ? wclass : /bold/i.test(sub) ? 700 : 400;
+  const weight = variable && axes.wght ? axes.wght.default : staticWeight;
+  const weightDef: FaceDef['weight'] = variable && axes.wght ? [axes.wght.min, axes.wght.max] : staticWeight;
   const familyId = `up-${slug(familyName)}`;
-  const faceKey = id ?? `${familyId}-${slug(sub)}-${Math.random().toString(36).slice(2, 7)}`;
 
   let def = families.get(familyId);
+  // An upload (not a restore) of a font already loaded is that face again; a different file of the
+  // same face (a revised version) replaces it.
+  let replaced: string | undefined;
+  if (!id && def) {
+    for (const f of def.faces) {
+      const st = faces.get(f.key);
+      if (st?.bytes && sameBytes(st.bytes, bytes)) return { familyId, family: familyName, faceKey: f.key, weight, italic, variable, existing: true, browserOnly: st.browserOnly };
+    }
+    replaced = def.faces.find((f) => f.italic === italic && JSON.stringify(f.weight) === JSON.stringify(weightDef))?.key;
+  }
+  const faceKey = id ?? `${familyId}-${slug(sub)}-${Math.random().toString(36).slice(2, 7)}`;
+  const state: FaceState = {
+    def: { key: faceKey, weight: weightDef, italic }, family: familyId, status: 'loading', bytes, fk: null, axes: [], features: [], named: {}, metrics: DEFAULT_METRICS, fileName,
+  };
+  if (fk) inspect(state, fk);
+  else giveToBrowser(state, 'the shaping engine could not open it', false);
   if (!def) {
     def = {
-      id: familyId, name: familyName, css: `BRS Up ${familyName}`, fallback: SERIF_FALLBACK,
-      category: 'serif', classification: variable ? 'Uploaded variable font' : 'Uploaded font', builtin: false,
+      id: familyId, name: familyName, css: `BRS Up ${familyName.replace(/["\\]/g, '')}`,
+      ...classify(state.fk ?? fk, familyName, state.scripts ?? []),
+      classification: variable ? 'Uploaded variable font' : 'Uploaded font', builtin: false,
       note: `Uploaded from ${fileName}.`, faces: [],
     };
-    families.set(familyId, def);
   }
-  const faceDef: FaceDef = { key: faceKey, weight: variable && axes.wght ? [axes.wght.min, axes.wght.max] : weight, italic };
-  if (!def.faces.some((f) => f.key === faceKey)) def.faces.push(faceDef);
-  const state: FaceState = {
-    def: faceDef, family: familyId, status: 'loading', bytes, fk: null, axes: [], features: [], named: {}, metrics: DEFAULT_METRICS,
-  };
+  // The browser must accept the font before anything refers to it (a file it rejects is not a font).
+  try {
+    await registerWithDocument(def, state.def, bytes);
+  } catch {
+    throw new Error('the browser could not load this font (it may be damaged or in an unsupported format)');
+  }
+  if (replaced) {
+    def.faces = def.faces.filter((f) => f.key !== replaced);
+    faces.delete(replaced);
+    const old = fontFaces.get(replaced);
+    if (old) { document.fonts.delete(old); fontFaces.delete(replaced); }
+  }
+  families.set(familyId, def);
+  if (!def.faces.some((f) => f.key === faceKey)) def.faces.push(state.def);
   faces.set(faceKey, state);
-  inspect(state, fk);
-  await registerWithDocument(def, faceDef, bytes);
   state.status = 'ready';
   familyLoads.set(familyId, Promise.resolve());
-  shapeCache.clear();
+  if (legacyFamilyId && legacyFamilyId !== familyId && !families.has(legacyFamilyId)) {
+    const a = aliases.get(legacyFamilyId) ?? { family: familyId, faces: new Set<string>() };
+    a.faces.add(faceKey);
+    aliases.set(legacyFamilyId, a);
+  }
+  clearShapes();
   useFontStore.getState().bump();
-  await idbSet('fonts', faceKey, { bytes, fileName }).catch(() => undefined);
-  return { familyId, family: familyName, faceKey, weight, italic, variable };
+  if (!id) await idbSet('fonts', faceKey, { bytes, fileName }).catch(() => undefined);
+  return { familyId, family: familyName, faceKey, weight, italic, variable, replaced, browserOnly: state.browserOnly };
+}
+
+/**
+ * Let an old family id keep working: projects name uploaded families by the id earlier versions
+ * derived from the family name they recorded (`fonts[].family`), which may differ from today's
+ * (typographic names, collections, non-Latin names). The face keeps its place in that old family.
+ */
+export function aliasLegacyFamily(recordedFamily: string, faceKey: string): string | null {
+  const st = faces.get(faceKey);
+  if (!st || typeof recordedFamily !== 'string') return null;
+  const legacyId = `up-${legacySlug(recordedFamily)}`;
+  if (legacyId === st.family || families.has(legacyId)) return null;
+  const a = aliases.get(legacyId) ?? { family: st.family, faces: new Set<string>() };
+  if (a.family !== st.family) return null;
+  if (!a.faces.has(faceKey)) { a.faces.add(faceKey); aliases.set(legacyId, a); clearShapes(); queueMicrotask(() => useFontStore.getState().bump()); }
+  return legacyId;
+}
+
+/** Apple-style hidden faces (names starting with a dot) are system UI fonts, not for users. */
+const isHidden = (bytes: Uint8Array) => {
+  const fk = openFont(bytes);
+  return !!(nameOf(fk, 'preferredFamily') ?? nameOf(fk, 'fontFamily'))?.startsWith('.');
+};
+
+/**
+ * Register an uploaded font file: every face of it (a collection gives all its fonts). Faces
+ * sharing a family name are grouped into one family.
+ */
+export async function registerUploadedFonts(raw: Uint8Array, fileName: string): Promise<UploadResult[]> {
+  const list = await sfntFaces(raw);
+  const visible = list.length > 1 ? list.filter((b) => !isHidden(b)) : list;
+  const results: UploadResult[] = [];
+  let firstError: unknown = null;
+  for (const bytes of visible.length ? visible : list) {
+    try { results.push(await registerFace(bytes, fileName)); } catch (e) { firstError ??= e; }
+  }
+  if (!results.length) throw firstError ?? new Error('no usable fonts in this file');
+  return results;
+}
+
+/** Register one uploaded font (the first face of a collection). */
+export async function registerUploadedFont(raw: Uint8Array, fileName: string, id?: string): Promise<UploadResult> {
+  const list = await sfntFaces(raw);
+  const bytes = (list.length > 1 ? list.find((b) => !isHidden(b)) : null) ?? list[0];
+  // The id earlier versions gave this font: from its legacy (English, name ID 1) family name, or
+  // the file name for a collection, which they could not read.
+  const legacyName = isCollection(raw) || list.length > 1 ? null : (() => { try { return (fontkit.create(bytes) as FontkitFont).familyName || null; } catch { return null; } })();
+  const legacyId = `up-${legacySlug(legacyName || baseName(fileName))}`;
+  const r = await registerFace(bytes, fileName, id, id ? legacyId : undefined);
+  // A record stored before collections were split holds the whole collection: keep only this face.
+  if (id && list.length > 1) await idbSet('fonts', id, { bytes, fileName }).catch(() => undefined);
+  return r;
 }
 
 /** Restore uploaded faces from IndexedDB (or from bytes embedded in a project file). */
 export async function restoreUploadedFont(faceKey: string, embedded?: { bytes: Uint8Array; fileName: string }): Promise<UploadResult | null> {
   if (faces.has(faceKey) && faces.get(faceKey)!.status === 'ready') return null;
   const rec = embedded ?? (await idbGet<{ bytes: Uint8Array; fileName: string }>('fonts', faceKey).catch(() => undefined));
-  if (!rec) return null;
-  return registerUploadedFont(new Uint8Array(rec.bytes), rec.fileName, faceKey);
+  if (!rec?.bytes) return null;
+  const r = await registerUploadedFont(new Uint8Array(rec.bytes), rec.fileName || 'font', faceKey);
+  // Bytes that came inside a project file are kept in this browser too.
+  if (embedded) await idbSet('fonts', faceKey, { bytes: faceBytes(faceKey) ?? rec.bytes, fileName: rec.fileName }).catch(() => undefined);
+  return r;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -408,12 +655,20 @@ function faceWeightDistance(f: FaceDef, w: number) {
 /** Pick the best face and build complete variation coordinates. */
 export function resolveFont(req: FontRequest): FontRef {
   const fam = getFamily(req.family);
-  const weight = req.weight ?? 400;
+  const weight = Number.isFinite(+(req.weight ?? NaN)) ? Math.max(1, Math.min(1000, +req.weight!)) : 400;
   const italic = !!req.italic;
-  const candidates = fam.faces.filter((f) => f.italic === italic);
-  const pool = candidates.length ? candidates : fam.faces;
+  // An old id of an uploaded family chooses among the faces that family had then (a project set in
+  // "Gothic A1 Light" stays light, now that Light is one weight of "Gothic A1").
+  const alias = families.has(req.family) ? undefined : aliases.get(req.family);
+  const pinned = alias ? fam.faces.filter((f) => alias.faces.has(f.key)) : [];
+  const all = pinned.length ? pinned : fam.faces;
+  const candidates = all.filter((f) => f.italic === italic);
+  const pool = candidates.length ? candidates : all;
   const face = pool.reduce((best, f) => (faceWeightDistance(f, weight) < faceWeightDistance(best, weight) ? f : best), pool[0]);
   const state = faces.get(face.key);
+  // A family asked for anywhere (a generator, a style, a brand slot) loads itself: the text is set
+  // again when it arrives (the font store's version changes).
+  if (!fam.system && state?.status === 'idle') void ensureFamily(fam.id);
   const axes: Record<string, number> = {};
   if (state && state.axes.length) {
     for (const a of state.axes) {
@@ -421,7 +676,8 @@ export function resolveFont(req: FontRequest): FontRef {
       if (a.tag === 'wght') v = weight;
       if (a.tag === 'opsz' && req.size) v = req.size;
       if (req.axes && req.axes[a.tag] != null) v = req.axes[a.tag];
-      axes[a.tag] = Math.max(a.min, Math.min(a.max, v));
+      v = +v;
+      axes[a.tag] = Number.isFinite(v) ? Math.max(a.min, Math.min(a.max, v)) : a.default;
     }
   } else if (Array.isArray(face.weight)) {
     // Not loaded yet: remember the requested weight so CSS is right once it arrives.
@@ -439,6 +695,21 @@ export function resolveFont(req: FontRequest): FontRef {
   };
 }
 
+const GROUP: Record<FamilyDef['category'], string> = { serif: 'Serif', sans: 'Sans', mono: 'Mono', display: 'Display', blackletter: 'Blackletter', cjk: 'CJK', script: 'Script' };
+
+/**
+ * Options for a typeface picker. An old id of an uploaded family shows as that family; a family the
+ * project names but this browser doesn't have (its font was never uploaded here) is listed as
+ * missing instead of the picker silently showing another face.
+ */
+export function familyOptions(current: string, grouped = true): { value: string; label: string; group?: string }[] {
+  const opts = getFamilies().filter((f) => !f.system).map((f) => ({ value: f.id, label: f.name, group: grouped ? (f.builtin ? GROUP[f.category] : 'Uploaded') : undefined }));
+  if (current && !hasFamily(current)) opts.unshift({ value: current, label: `Missing font: ${current.replace(/^up-/, '')}`, group: grouped ? 'Missing' : undefined });
+  return opts;
+}
+/** The picker value for a family id (an old uploaded-family id selects today's family). */
+export const familyValue = (id: string) => (hasFamily(id) ? getFamily(id).id : id);
+
 /** CSS font-family value for a family (handles system stacks). */
 export function cssFamily(id: string): string {
   const fam = getFamily(id);
@@ -451,7 +722,7 @@ export function fontFeatureCss(features: Record<string, boolean>): string {
 }
 
 export function fontVariationCss(axes: Record<string, number>): string {
-  const parts = Object.entries(axes).map(([k, v]) => `"${k}" ${+v.toFixed(2)}`);
+  const parts = Object.entries(axes).filter(([, v]) => Number.isFinite(+v)).map(([k, v]) => `"${k}" ${+(+v).toFixed(2)}`);
   return parts.length ? parts.join(', ') : 'normal';
 }
 
@@ -469,7 +740,7 @@ export function faceSupports(ref: FontRef, feature: string): boolean {
 
 const variationCache = new Map<string, FontkitFont>();
 
-const axesKey = (axes: Record<string, number>) => Object.keys(axes).sort().map((k) => `${k}${axes[k].toFixed(2)}`).join(',');
+const axesKey = (axes: Record<string, number>) => Object.keys(axes).sort().map((k) => `${k}${(+axes[k]).toFixed(2)}`).join(',');
 
 /** The fontkit instance for this exact variation (shared, cached). */
 export function shaperFor(ref: FontRef): FontkitFont | null {
@@ -501,7 +772,18 @@ export interface Shaped {
   complete: boolean;
 }
 
-const shapeCache = new Map<string, Shaped>();
+/*
+ * Shaped runs in two generations: when the current one fills, it becomes the old one (still read,
+ * and hits move back), so a project with more distinct runs than fit is not re-shaped from scratch
+ * on every redraw, as clearing it all at once did.
+ */
+let shapeCache = new Map<string, Shaped>();
+let shapeOld = new Map<string, Shaped>();
+function clearShapes() { shapeCache.clear(); shapeOld.clear(); }
+function remember(key: string, shaped: Shaped) {
+  shapeCache.set(key, shaped);
+  if (shapeCache.size > 60000) { shapeOld = shapeCache; shapeCache = new Map(); }
+}
 const featKey = (f: Record<string, boolean>) => Object.keys(f).sort().map((k) => (f[k] ? k : `-${k}`)).join(',');
 
 export function shape(text: string, ref: FontRef): Shaped | null {
@@ -510,26 +792,37 @@ export function shape(text: string, ref: FontRef): Shaped | null {
   const key = `${ref.face}|${axesKey(ref.axes)}|${featKey(ref.features)}|${text}`;
   const hit = shapeCache.get(key);
   if (hit) return hit;
-  const upm = fk.unitsPerEm;
-  let complete = true;
-  for (const ch of text) {
-    const cp = ch.codePointAt(0)!;
-    if (cp > 32 && !fk.hasGlyphForCodePoint(cp)) { complete = false; break; }
+  const old = shapeOld.get(key);
+  if (old) { remember(key, old); return old; }
+  try {
+    const upm = fk.unitsPerEm;
+    let complete = true;
+    for (const ch of text) {
+      const cp = ch.codePointAt(0)!;
+      if (cp > 32 && !fk.hasGlyphForCodePoint(cp)) { complete = false; break; }
+    }
+    // fontkit writes every feature it plans (frac, numr, dnom …) back into the object it is
+    // given; pass a copy so the FontRef — and the CSS generated from it — stays clean.
+    const run = fk.layout(text, { ...ref.features } as TypeFeatures);
+    const glyphs = run.glyphs.map((g, i) => ({
+      id: g.id,
+      xAdvance: run.positions[i].xAdvance / upm,
+      xOffset: run.positions[i].xOffset / upm,
+      yOffset: run.positions[i].yOffset / upm,
+      units: (g.codePoints ?? []).reduce((n: number, cp: number) => n + (cp > 0xffff ? 2 : 1), 0),
+    }));
+    const advance = glyphs.reduce((s, g) => s + g.xAdvance, 0);
+    if (!Number.isFinite(advance)) throw new Error('the font gave no usable advance widths');
+    const shaped: Shaped = { advance, glyphs, complete };
+    remember(key, shaped);
+    return shaped;
+  } catch (e) {
+    // Some text this font can't shape (a lookup or table format fontkit lacks): the whole face goes
+    // to the browser rather than the app going down mid-render.
+    const st = getFace(ref.face);
+    if (st) giveToBrowser(st, (e as Error)?.message || String(e), true);
+    return null;
   }
-  // fontkit writes every feature it plans (frac, numr, dnom …) back into the object it is
-  // given; pass a copy so the FontRef — and the CSS generated from it — stays clean.
-  const run = fk.layout(text, { ...ref.features } as TypeFeatures);
-  const glyphs = run.glyphs.map((g, i) => ({
-    id: g.id,
-    xAdvance: run.positions[i].xAdvance / upm,
-    xOffset: run.positions[i].xOffset / upm,
-    yOffset: run.positions[i].yOffset / upm,
-    units: (g.codePoints ?? []).reduce((n: number, cp: number) => n + (cp > 0xffff ? 2 : 1), 0),
-  }));
-  const shaped: Shaped = { advance: glyphs.reduce((s, g) => s + g.xAdvance, 0), glyphs, complete };
-  shapeCache.set(key, shaped);
-  if (shapeCache.size > 60000) shapeCache.clear();
-  return shaped;
 }
 
 let measureCtx: CanvasRenderingContext2D | null = null;
@@ -731,7 +1024,62 @@ export function opticalKerning(text: string, ref: FontRef): number[] | null {
 /** Bytes of a face (for PDF embedding / project export). */
 export const faceBytes = (key: string | null) => getFace(key)?.bytes ?? null;
 
+/**
+ * The uploaded faces of the families a project uses that its font list doesn't have yet (a font
+ * uploaded while another project was open, then applied here): added so they're restored, saved
+ * in project files and reported when missing.
+ */
+export function unlistedFaces(project: Project): { id: string; family: string; fileName: string; weight: number; italic: boolean }[] {
+  const listed = new Set((Array.isArray(project.fonts) ? project.fonts : []).map((f) => f?.id));
+  const out: { id: string; family: string; fileName: string; weight: number; italic: boolean }[] = [];
+  for (const id of familiesUsed(project)) {
+    if (!id.startsWith('up-') || !hasFamily(id)) continue;
+    const fam = getFamily(id);
+    for (const f of fam.faces) {
+      const st = faces.get(f.key);
+      if (listed.has(f.key) || !st || st.status !== 'ready' || !st.bytes) continue;
+      listed.add(f.key);
+      out.push({ id: f.key, family: fam.name, fileName: st.fileName ?? fam.name, weight: Array.isArray(f.weight) ? f.weight[0] : f.weight, italic: f.italic });
+    }
+  }
+  return out;
+}
+
 /** All uploaded faces (for project export). */
 export function uploadedFaces(): { key: string; state: FaceState }[] {
   return [...faces.entries()].filter(([, s]) => s.family.startsWith('up-') && s.bytes).map(([key, state]) => ({ key, state }));
+}
+
+/* -------------------------------------------------------------------------- */
+/* Fonts a project uses                                                         */
+/* -------------------------------------------------------------------------- */
+
+/** Every family the project names: text, drop caps, styles, patterns and the brand kit. */
+export function familiesUsed(project: Project): Set<string> {
+  const out = new Set<string>();
+  const add = (f: unknown) => { if (typeof f === 'string' && f) out.add(f); };
+  const b = project.brand?.fonts;
+  if (b) { add(b.headline); add(b.body); add(b.accent); }
+  for (const st of [...(project.paragraphStyles ?? []), ...(project.characterStyles ?? [])]) add(st?.props?.fontFamily);
+  for (const prod of project.products ?? []) {
+    for (const art of Object.values(prod.surfaces ?? {})) {
+      for (const el of art?.elements ?? []) {
+        if (el.type === 'text') { add(el.style?.fontFamily); add(el.style?.dropCap?.fontFamily); }
+        else if (el.type === 'pattern') add(el.fontFamily);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Load every font the project uses before an export draws it (fonts load on first use, so one
+ * never shown on screen would otherwise be set in a stand-in). Returns the families that still had
+ * not arrived after the wait.
+ */
+export async function ensureProjectFonts(project: Project): Promise<string[]> {
+  for (const f of familiesUsed(project)) void ensureFamily(f);
+  for (const f of ['inter', 'ibm-plex-mono']) void ensureFamily(f);
+  await fontsSettled();
+  return fontsStillLoading();
 }

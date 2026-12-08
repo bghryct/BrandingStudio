@@ -74,15 +74,42 @@ function storyStyles(project: Project): { styles: StoryStyles | null; key: strin
 /** Brand tokens: {brand} {tagline} {product}; the engine's own {year} also works. */
 function expandBrandTokens(text: string, ctx: CompileContext): string {
   if (!text.includes('{')) return text;
+  // Replaced by functions: a "$" in a name ("Ca$$h") must not be read as a replacement pattern.
   return text
-    .replace(/\{brand\}/g, ctx.project.brand.name)
-    .replace(/\{tagline\}/g, ctx.project.brand.tagline)
-    .replace(/\{product\}/g, ctx.product?.name ?? '');
+    .replace(/\{brand\}/g, () => ctx.project.brand.name)
+    .replace(/\{tagline\}/g, () => ctx.project.brand.tagline)
+    .replace(/\{product\}/g, () => ctx.product?.name ?? '');
 }
 
 const TOKENS: TokenContext = { page: 1, pages: 1, title: '', subtitle: '', author: '', publisher: '' };
 
+/**
+ * Lay out a frame's text. A failure inside the text engine must never take the app down: the frame
+ * is drawn as a red "can't set this text" box instead and the error goes to the console.
+ */
+const failedLayouts = new WeakMap<Element, { v: number; layout: FrameLayout }>();
 export function layoutText(el: TextElement, ctx: CompileContext): FrameLayout {
+  const v = useFontStore.getState().version;
+  const failed = failedLayouts.get(el);
+  if (failed && failed.v === v) return failed.layout;
+  try {
+    return layoutTextUnsafe(el, ctx);
+  } catch (err) {
+    console.error('Branding Studio could not set the text of', el.name || el.id, err);
+    const w = Math.max(1, +el.w || 1), h = Math.max(1, +el.h || 1);
+    const layout: FrameLayout = {
+      prims: [
+        { t: 'path', d: rectPath(0, 0, w, h), fill: 'rgba(229,72,58,0.08)', stroke: '#e5483a', strokeWidth: 0.75, dash: [4, 3] },
+        { t: 'text', runs: [{ x: 4, y: Math.min(h - 2, 11), text: "Can't set this text — undo, or change its font", font: resolveFont({ family: 'inter', weight: 500, size: 7 }), size: 7, color: '#e5483a', width: Math.min(w - 8, 200) }] },
+      ],
+      lineCount: 0, overflow: true, baselines: [], lines: [],
+    };
+    failedLayouts.set(el, { v, layout });
+    return layout;
+  }
+}
+
+function layoutTextUnsafe(el: TextElement, ctx: CompileContext): FrameLayout {
   void ensureFamily(el.style.fontFamily);
   const version = useFontStore.getState().version;
   const ss = storyStyles(ctx.project);
@@ -109,11 +136,16 @@ function fitLayout(el: TextElement, text: string, styles: StoryStyles | null): F
   const tr = (el.style.tracking / 1000);
   const upper = el.style.textTransform === 'uppercase';
   let hi = 1;
-  for (const w of words) {
-    const t = upper ? w.toUpperCase() : w;
-    const width = measure(t, font, el.style.fontSize) + tr * el.style.fontSize * t.length;
-    if (width > inner) hi = Math.min(hi, (inner / width) * 0.995);
+  // An inset as wide as the frame leaves no room at all: don't shrink the type to nothing (a zero
+  // or negative size drew mirrored glyphs on canvas and in 3D).
+  if (inner > 0) {
+    for (const w of words) {
+      const t = upper ? w.toUpperCase() : w;
+      const width = measure(t, font, el.style.fontSize) + tr * el.style.fontSize * t.length;
+      if (width > inner) hi = Math.min(hi, (inner / width) * 0.995);
+    }
   }
+  hi = Math.max(0.05, Number.isFinite(hi) ? hi : 1);
   const at = (k: number) => layoutStory(text, { ...el.style, fontSize: el.style.fontSize * k, leading: el.style.leading * k }, [frame], TOKENS, styles)[0];
   let best = at(hi);
   if (!best.overflow) return best;
@@ -195,8 +227,11 @@ function compileImage(el: ImageElement, project: Project): Prim[] {
   if (el.duotone) {
     const [dark, light] = el.duotone;
     const D = parseColor(dark), Lc = parseColor(light);
+    // Whether the photo has decoded is part of the key: a raster drawn before it arrived was blank
+    // and stayed cached under the same key.
+    const loaded = getImage(asset.src) ? 1 : 0;
     return [{
-      t: 'raster', key: `duo:${asset.id}:${dark}:${light}:${x.toFixed(1)}:${y.toFixed(1)}:${dw.toFixed(1)}:${dh.toFixed(1)}`, x: 0, y: 0, w: el.w, h: el.h,
+      t: 'raster', key: `duo:${asset.id}:${dark}:${light}:${x.toFixed(1)}:${y.toFixed(1)}:${dw.toFixed(1)}:${dh.toFixed(1)}:${loaded}`, x: 0, y: 0, w: el.w, h: el.h, images: [asset.src],
       draw: (ctx, pxPerPt) => {
         const img = getImage(asset.src);
         if (!img) return;
@@ -229,7 +264,8 @@ function compilePath(el: PathElement): Prim[] {
 function compileDrawing(el: DrawingElement): Prim[] {
   if (!el.strokes.length) return [];
   return [{
-    t: 'raster', key: `draw:${el.id}:${el.strokes.length}:${el.strokes[el.strokes.length - 1].id}:${el.w.toFixed(1)}x${el.h.toFixed(1)}:${el.paperGrain}`,
+    // Stroke colours are in the key: a palette change applied everywhere recolours drawings too.
+    t: 'raster', key: `draw:${el.id}:${el.strokes.length}:${el.strokes[el.strokes.length - 1].id}:${el.w.toFixed(1)}x${el.h.toFixed(1)}:${el.paperGrain}:${[...new Set(el.strokes.map((s) => s.color))].join(',')}`,
     x: 0, y: 0, w: el.w, h: el.h,
     draw: (ctx, pxPerPt) => renderStrokes(ctx, el.strokes, { pxPerPt, paperGrain: el.paperGrain }),
   }];
@@ -239,8 +275,11 @@ function svgAssetPrims(project: Project, assetId: string | null, w: number, h: n
   const asset = assetId ? project.assets[assetId] : null;
   if (!asset) return null;
   if (asset.kind === 'svg') {
-    const parsed = parseSvgCached(asset.id, svgMarkupFromDataUrl(asset.src));
-    if (parsed && parsed.paths.length) {
+    let parsed: ReturnType<typeof parseSvgCached> = null;
+    try { parsed = parseSvgCached(asset.id, svgMarkupFromDataUrl(asset.src)); } catch { parsed = null; }
+    // Artwork the vector import can't fully draw (text, placed images, <use>, masks) shows as the
+    // browser draws it, unless it's being recoloured (only the vector paths can be).
+    if (parsed && parsed.paths.length && (!parsed.unsupported || fill || stroke)) {
       if (!contain) return svgPrims(parsed, w, h, fill, stroke);
       const k = Math.min(w / parsed.viewBox.w, h / parsed.viewBox.h);
       const pw = parsed.viewBox.w * k, ph = parsed.viewBox.h * k;

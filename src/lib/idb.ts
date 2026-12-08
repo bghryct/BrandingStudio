@@ -21,13 +21,21 @@ function open(): Promise<IDBDatabase> {
   return dbPromise;
 }
 
+/**
+ * Reads resolve with their result; writes resolve only once the transaction has committed, so a
+ * write the browser aborts afterwards (storage full) is reported as a failure, not a success.
+ */
 async function tx<T>(store: StoreName, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const db = await open();
   return new Promise((resolve, reject) => {
-    const t = db.transaction(store, mode);
-    const req = fn(t.objectStore(store));
-    req.onsuccess = () => resolve(req.result);
+    let t: IDBTransaction;
+    try { t = db.transaction(store, mode); } catch (e) { dbPromise = null; reject(e); return; }
+    let req: IDBRequest<T>;
+    try { req = fn(t.objectStore(store)); } catch (e) { reject(e); return; }
     req.onerror = () => reject(req.error);
+    if (mode === 'readonly') req.onsuccess = () => resolve(req.result);
+    else t.oncomplete = () => resolve(req.result);
+    t.onabort = () => reject(t.error ?? req.error ?? new Error('the browser stopped the save'));
   });
 }
 
