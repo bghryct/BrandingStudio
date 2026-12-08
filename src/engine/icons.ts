@@ -283,6 +283,8 @@ export function brandKinds(project: Project): IconGroup[] {
   for (const p of project.products) {
     const t = getTemplate(p.template);
     const id = t.id, cat = t.category;
+    // Merchandise (a branded water bottle, a notebook) says nothing about what the brand makes.
+    if (id === 'water-bottle' || id === 'notebook') continue;
     if (cat === 'Cans' || cat === 'Bottles' || cat === 'Drinkware') kinds.add('drink');
     else if (cat === 'Perfume' || id === 'tube') kinds.add('beauty');
     else if (id === 'noodles' || id === 'pouch' || id === 'jar') kinds.add('food');

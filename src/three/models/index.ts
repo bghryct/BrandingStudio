@@ -7,6 +7,7 @@ import { buildPillow, buildTube, buildPouch, buildJar } from './packaging';
 import { buildNoodles } from './noodles';
 import { buildTote, buildGarment, buildCap } from './textile';
 import { buildCup, buildMug } from './drinkware';
+import { buildNotebook, buildWaterBottle } from './merch';
 import { buildCard, buildLetterhead, buildEnvelope, buildCompliments, buildSticker, buildSwingTag, buildGreetingCard } from './stationery';
 import { buildDevice } from './device';
 import { buildPoster, buildRollup, buildFlyer } from './signage';
@@ -30,6 +31,8 @@ export function buildModel(input: ModelInput): ProductModel {
     case 'cap': return buildCap(input);
     case 'cup': return buildCup(input);
     case 'mug': return buildMug(input);
+    case 'water-bottle': return buildWaterBottle(input);
+    case 'notebook': return buildNotebook(input);
     case 'card': return buildCard(input);
     case 'letterhead': return buildLetterhead(input);
     case 'envelope': return buildEnvelope(input);

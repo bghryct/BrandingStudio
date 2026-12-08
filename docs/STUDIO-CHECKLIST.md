@@ -56,7 +56,8 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 | Deliverable | Status | Where |
 |---|---|---|
 | T-shirt, hoodie, cap, tote, paper bag, mug, coffee cup | Yes | Design, 3D |
-| Notebook, water bottle, umbrella, lanyard | Not yet | |
+| Hardcover notebook (printed, cloth or kraft case; ruled pages, elastic, ribbon), insulated water bottle (powder, gloss or steel; three caps) | Yes | Design, 3D (the notebook opens) |
+| Umbrella, lanyard | Not yet | |
 
 ## Signage and environment
 
@@ -94,7 +95,6 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 
 ## Gaps, most valuable first
 
-1. **More merchandise**: notebook, water bottle.
-2. **Environment**: shop sign, billboard, menu.
-3. **Photography direction**: a brand book page on how the brand's pictures look.
-4. **Naming**: name ideas from a brief.
+1. **Environment**: shop sign, billboard, menu.
+2. **Photography direction**: a brand book page on how the brand's pictures look.
+3. **Naming**: name ideas from a brief.

@@ -180,8 +180,10 @@ function side(p: DielinePanel, c: Ctx): Element[] {
   const tall = p.h > p.w * 1.3;
   if (tall) {
     const lw = p.h * 0.66, lh = p.w * 0.42;
+    // A book's spine reads head to tail (turned clockwise); pack sides read upwards.
+    const rotation = c.product.template === 'notebook' ? 90 : -90;
     return [
-      makeLogo({ name: 'Side wordmark', variant: 'wordmark', x: p.w / 2 - lw / 2, y: p.h / 2 - lh / 2, w: lw, h: lh, rotation: -90, color: c.ink, anchor: p.id }),
+      makeLogo({ name: 'Side wordmark', variant: 'wordmark', x: p.w / 2 - lw / 2, y: p.h / 2 - lh / 2, w: lw, h: lh, rotation, color: c.ink, anchor: p.id }),
     ];
   }
   // A wall that reads sideways in the flat (mailer walls), laid out in its reading frame: the
@@ -212,6 +214,19 @@ function band(p: DielinePanel, c: Ctx): Element[] {
 function mark(p: DielinePanel, c: Ctx): Element[] {
   const s = Math.min(p.w, p.h) * 0.56;
   return [makeLogo({ name: 'Mark', variant: 'mark', x: p.w / 2 - s / 2, y: p.h / 2 - s / 2, w: s, h: s, color: c.ink, color2: c.pop, anchor: p.id, finish: c.input.look.foil ?? 'none' })];
+}
+
+/** Merchandise fronts (a notebook cover, a water bottle): the stacked logo, calm, with the tagline under it. */
+function coverLogo(p: DielinePanel, c: Ctx): Element[] {
+  const kit = c.input.kit;
+  // A bottle's front panel is half its round; only the middle third of that faces the eye.
+  const round = c.product.template === 'water-bottle';
+  const lw = p.w * (round ? 0.4 : 0.62), lh = Math.min(p.h * 0.34, lw * 0.86);
+  const fs = clamp(p.w * 0.032, 5, 11);
+  return [
+    makeLogo({ name: 'Logo', variant: 'stacked', x: p.w / 2 - lw / 2, y: p.h * 0.42 - lh / 2, w: lw, h: lh, color: c.ink, color2: c.pop, anchor: p.id, finish: c.input.look.foil ?? 'none' }),
+    txt(kit.tagline, p.w * (round ? 0.24 : 0.1), p.h * 0.42 + lh / 2 + fs * 1.6, p.w * (round ? 0.52 : 0.8), fs * 2.6, { fontFamily: kit.fonts.body, fontSize: fs, leading: fs * 1.25, weight: 600, tracking: 180, align: 'center', color: c.ink, textTransform: 'uppercase' }, { name: 'Tagline', anchor: p.id, autoFit: true }),
+  ];
 }
 
 function tagline(p: DielinePanel, c: Ctx, text?: string): Element[] {
@@ -578,7 +593,7 @@ function designStationery(product: Product, surface: DielineSurface, input: Desi
   return { elements: els, background: ground };
 }
 
-type Role = 'hero' | 'back' | 'side' | 'lid' | 'band' | 'mark' | 'tagline' | 'message' | 'skip';
+type Role = 'hero' | 'back' | 'side' | 'lid' | 'band' | 'mark' | 'tagline' | 'message' | 'cover' | 'skip';
 
 function roleOf(templateId: string, surface: DielineSurface, p: DielinePanel): Role {
   if (p.role === 'tuck' || p.role === 'dust' || p.role === 'glue' || p.role === 'gusset') return 'skip';
@@ -594,6 +609,8 @@ function roleOf(templateId: string, surface: DielineSurface, p: DielinePanel): R
     return p.role === 'side' ? 'side' : 'skip';
   }
   if (templateId === 'mug') return p.id === 'right' ? 'hero' : 'tagline';
+  if (templateId === 'water-bottle') return p.id === 'front' ? 'cover' : 'tagline';
+  if (templateId === 'notebook') return p.id === 'front' ? 'cover' : p.id === 'spine' ? 'side' : 'mark';
   if (templateId === 'pillow') return p.id === 'front' ? 'hero' : p.id === 'back' ? 'tagline' : 'skip';
   if (p.id === 'back-l') return 'side';
   if (p.id === 'back-r' || p.id === 'back' || p.id === 'bottom') return 'back';
@@ -622,6 +639,7 @@ export function designSurface(product: Product, surface: DielineSurface, input: 
   if (tpl === 'letterhead') ground = null;
   if (tpl === 'bottle' && opts.stock === 'clear') ground = null;
   if ((tpl === 'tuck-straight' || tpl === 'tuck-reverse') && opts.board === 'black') ground = null;
+  if (tpl === 'notebook' && opts.cover !== undefined && opts.cover !== 'printed') ground = null;
   if (tpl === 'can' && opts.base === 'bare') ground = null;
   const bg = ground ?? (tpl === 'perfume' && opts.deco !== 'label' ? (opts.glass === 'smoke' ? '#3a3a3d' : '#d6dde0') : substrate);
   const variant = input.copy.variants[input.variant % input.copy.variants.length] ?? input.kit.name;
@@ -636,7 +654,7 @@ export function designSurface(product: Product, surface: DielineSurface, input: 
   }
   if (tpl === 'card') els.push(...businessCard(surface, c));
   else if (tpl === 'letterhead') els.push(...letterhead(surface, c));
-  else if (surface.cutKind === 'none' && tpl !== 'mug' && tpl !== 'perfume') els.push(...garment(surface, c));
+  else if (surface.cutKind === 'none' && tpl !== 'mug' && tpl !== 'perfume' && tpl !== 'water-bottle') els.push(...garment(surface, c));
   else if (tpl === 'perfume') {
     const p = surface.panels[0];
     if (surface.id === 'back') els.push(...back(p, c, false));
@@ -660,6 +678,7 @@ export function designSurface(product: Product, surface: DielineSurface, input: 
         case 'lid': els.push(...lid(p, c)); break;
         case 'band': els.push(...band(p, c)); break;
         case 'mark': els.push(...mark(p, c)); break;
+        case 'cover': els.push(...coverLogo(p, c)); break;
         case 'tagline': els.push(...tagline(p, c)); break;
         case 'message': els.push(...tagline(p, c, 'Hello, you. Thanks for wearing loud.')); break;
         default: break;
