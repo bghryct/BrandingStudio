@@ -15,9 +15,10 @@ import { compose, applyComposite } from '../finishing';
 import { Bag, type ModelInput, type ProductModel } from './common';
 import { labelPatch, labelMeshes, outOfGlass } from './bottle';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { MeshStandardMaterial } from 'three';
 import {
-  chamferFootprint, circleFootprint, fillet, flatCap, loft, polygonFootprint, roundedRectFootprint, superellipseFootprint, wrapGrid,
+  chamferFootprint, circleFootprint, fillet, flatCap, invert, loft, polygonFootprint, roundedRectFootprint, superellipseFootprint, wrapGrid,
   type Footprint, type LoftRow,
 } from '../glass/geometry';
 import { crystalMaterial, hardwareMaterial, liquidMaterial, liquidSurfaceMaterial, polishedGlass, stoneMaterial, woodMaterial } from '../glass/materials';
@@ -228,7 +229,8 @@ export function buildPerfume(input: ModelInput): ProductModel {
 
   // Heavy glass: one solid body, deep refraction in its thick base.
   const glass = polishedGlass(kind, g.wall * 2.5, input.scale, { internal: kind === 'amber' || kind === 'smoke' ? 0.5 : 0.95, base: { y: g.base, thickness: g.D * 1.2 } });
-  bag.mesh(loft(solid.fp, solid.rows, { faceted: solid.faceted }), glass, group);
+  const body = loft(solid.fp, solid.rows, { faceted: solid.faceted });
+  const glassMesh = bag.mesh(body, glass, group);
 
   // The fragrance: the cavity (inset by the wall, its foot rounded) filled to the level.
   const cavTop = g.H - g.top;
@@ -246,6 +248,17 @@ export function buildPerfume(input: ModelInput): ProductModel {
   // Its surface seen from above (raster only: the volume's own top is hidden behind the glass).
   const surf = bag.mesh(flatCap(solid.fp, inner(yL), yL + mm(0.05), false), liquidSurfaceMaterial(liquidColor, g.D, input.scale), group, false);
   surf.userData.shadowOnly = true;
+  // The path tracer's twin: the body plus the cavity's walls and ceiling above the fragrance (normals
+  // into the air), so the space over the juice is air rather than solid glass.
+  if (cavTop - yL > mm(1.5)) {
+    const crows: LoftRow[] = [{ y: yL, inset: inner(yL), crease: true }];
+    for (const r of solid.rows) if (r.y > yL + mm(0.2) && r.y < cavTop - mm(0.2)) crows.push({ y: r.y, inset: r.inset + g.wall, crease: r.crease });
+    crows.push({ y: cavTop, inset: inner(cavTop), crease: true });
+    const cav = invert(loft(solid.fp, crows, { faceted: solid.faceted, capBottom: false }));
+    const twin = mergeGeometries([body, cav]);
+    cav.dispose();
+    if (twin) glassMesh.userData.photoGeometry = bag.add(twin);
+  }
 
   // Collar (a crimped ferrule), the actuator stem and the dip tube.
   const cm = str(o, 'capMaterial', 'gold');

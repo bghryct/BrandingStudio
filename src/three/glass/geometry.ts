@@ -214,3 +214,24 @@ export function superellipseFootprint(W: number, D: number, p: number, n = 96): 
     return pts;
   };
 }
+
+/** The same surface facing the other way: winding reversed and normals flipped (in place). */
+export function invert(geo: BufferGeometry): BufferGeometry {
+  if (geo.index) {
+    const a = geo.index.array as Uint16Array | Uint32Array;
+    for (let i = 0; i + 2 < a.length; i += 3) { const t = a[i + 1]; a[i + 1] = a[i + 2]; a[i + 2] = t; }
+    geo.index.needsUpdate = true;
+  } else {
+    for (const name of Object.keys(geo.attributes)) {
+      const at = geo.getAttribute(name) as BufferAttribute;
+      const n = at.itemSize, arr = at.array as Float32Array;
+      for (let v = 0; v + 2 < at.count; v += 3) {
+        for (let k = 0; k < n; k++) { const i1 = (v + 1) * n + k, i2 = (v + 2) * n + k; const t = arr[i1]; arr[i1] = arr[i2]; arr[i2] = t; }
+      }
+      at.needsUpdate = true;
+    }
+  }
+  const nrm = geo.getAttribute('normal') as BufferAttribute | undefined;
+  if (nrm) { for (let i = 0; i < nrm.count; i++) nrm.setXYZ(i, -nrm.getX(i), -nrm.getY(i), -nrm.getZ(i)); nrm.needsUpdate = true; }
+  return geo;
+}
