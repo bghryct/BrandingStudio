@@ -125,6 +125,8 @@ import type { ProductModel } from './models';
 
 export const SCENE_UNITS_PER_PT = 1 / mm(10);
 const MARGIN = 1.12;
+/** Free space the default framing leaves around the product, per side (fraction of the frame). */
+const PAD = 0.11;
 
 interface Slot {
   model: ProductModel;
@@ -602,10 +604,12 @@ export class ProductScene {
     if (box.isEmpty()) box.set(new Vector3(-5, 0, -5), new Vector3(5, 10, 5));
     this.tight.copy(box);
     // A pour frames its whole sweep, so the camera does not pump as the product lifts and turns.
-    if (this.pourFrame && (this.mode === 'pour' || this.mode === 'fizz' || (this.mode === 'none' && this.manual.pour < 1))) box.union(this.pourFrame);
+    const sweep = !!this.pourFrame && (this.mode === 'pour' || this.mode === 'fizz' || (this.mode === 'none' && this.manual.pour < 1));
+    if (sweep) box.union(this.pourFrame!);
     const c = box.getCenter(new Vector3());
     const min = box.min.clone(), max = box.max.clone();
-    if (stable && this.slots.length === 1) {
+    const squared = stable && this.slots.length === 1;
+    if (squared) {
       const s = this.slots[0];
       const half = (Math.hypot(s.size.x, s.size.z) / 2) * SCENE_UNITS_PER_PT;
       min.x = Math.min(min.x, c.x - half); max.x = Math.max(max.x, c.x + half);
@@ -615,6 +619,24 @@ export class ProductScene {
     this.center.set((min.x + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2);
     this.corners = [];
     for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) this.corners.push(new Vector3(x, y, z));
+    // Without a rotation-proof frame, fit the content itself: every mesh's own box, transformed
+    // (much tighter than the world box around things set at an angle, such as two flyers).
+    if (!squared && this.slots.length) {
+      const hull: Vector3[] = [];
+      const add = (root: Object3D) => root.traverseVisible((o) => {
+        const m = o as Mesh;
+        if (!m.isMesh) return;
+        const im = o as InstancedMesh;
+        if (im.isInstancedMesh) { if (!im.boundingBox) im.computeBoundingBox(); }
+        else if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        const b = im.isInstancedMesh ? im.boundingBox : m.geometry.boundingBox;
+        if (!b || b.isEmpty()) return;
+        for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) hull.push(new Vector3(x, y, z).applyMatrix4(m.matrixWorld));
+      });
+      for (const sl of this.slots) add(sl.motion);
+      for (const o of this.extras) if (o.visible) add(o);
+      if (hull.length) this.corners = sweep ? [...hull, ...this.corners] : hull;
+    }
   }
 
   private static viewDir(az: number, el: number): Vector3 {
@@ -637,15 +659,56 @@ export class ProductScene {
     return dist * MARGIN;
   }
 
+  /**
+   * The framing for a view direction: the closest distance at which every corner of the content
+   * projects inside the frame less PAD on each side, and the aim panned (across the view) so the
+   * projected content sits centred, which perspective alone does not do (a tall box seen from
+   * above reaches further down the frame than up). Exact for the box's corners: for each axis of
+   * the image, the corners i, j bound the distance D by
+   *   (x_i − x_j) / (2·L·tan) + (z_i + z_j) / 2,
+   * x across and z toward the camera, L = 1 − 2·PAD the share of the frame the content may use.
+   */
+  private fitView(f: Vector3, aspect: number, center: Vector3, zoom: number): { dist: number; target: Vector3 } {
+    const tanV = Math.tan((this.camera.fov * Math.PI) / 360);
+    const tanH = tanV * aspect;
+    const up = Math.abs(f.y) > 0.999 ? new Vector3(0, 0, -1) : new Vector3(0, 1, 0);
+    const r = up.cross(f).normalize();
+    const u = new Vector3().crossVectors(f, r);
+    const L = 1 - 2 * PAD;
+    const d = new Vector3();
+    const px: number[] = [], py: number[] = [], pz: number[] = [];
+    for (const p of this.corners) {
+      d.subVectors(p, center);
+      px.push(d.dot(r)); py.push(d.dot(u)); pz.push(d.dot(f));
+    }
+    const kx = L * tanH, ky = L * tanV;
+    // The pair bound separates: max over i of (x_i / 2Lt + z_i / 2) plus max over j of (−x_j / 2Lt + z_j / 2).
+    let ax = -Infinity, bx = -Infinity, ay = -Infinity, by = -Infinity, front = -Infinity;
+    for (let i = 0; i < pz.length; i++) {
+      const hz = pz[i] / 2;
+      ax = Math.max(ax, px[i] / (2 * kx) + hz); bx = Math.max(bx, -px[i] / (2 * kx) + hz);
+      ay = Math.max(ay, py[i] / (2 * ky) + hz); by = Math.max(by, -py[i] / (2 * ky) + hz);
+      front = Math.max(front, pz[i]);
+    }
+    const dist = Math.max(0.5, front + 0.05 * this.span, ax + bx, ay + by) * zoom;
+    // The pan that centres the projected content at that distance.
+    const centre = (q: number[], k: number) => {
+      let lo = -Infinity, hi = Infinity;
+      for (let i = 0; i < q.length; i++) { const reach = k * (dist - pz[i]); lo = Math.max(lo, q[i] - reach); hi = Math.min(hi, q[i] + reach); }
+      return (lo + hi) / 2;
+    };
+    const target = center.clone().addScaledVector(r, centre(px, kx)).addScaledVector(u, centre(py, ky));
+    return { dist, target };
+  }
+
   private frameCamera(cam: CameraKey): void {
     const el = Math.max(0.02, Math.min(1.45, cam.el));
     const f = ProductScene.viewDir(cam.az, el);
-    const target = this.center.clone();
+    const { dist, target } = this.fitView(f, this.camera.aspect, this.center, cam.zoom);
     if (cam.aimY) {
       const h = Math.max(...this.corners.map((p) => p.y)) - Math.min(...this.corners.map((p) => p.y));
       target.y += h * cam.aimY;
     }
-    const dist = this.fitDistance(f, this.camera.aspect, target) * cam.zoom;
     this.camera.position.copy(target).addScaledVector(f, dist);
     this.camera.lookAt(target);
     this.controls.target.copy(target);
@@ -780,6 +843,15 @@ export class ProductScene {
     const hidden: Object3D[] = [this.ground, this.contact.group];
     // Raster stand-ins that only cast shadows (garment hem caps) would be solid to the tracer.
     this.scene.traverse((x) => { if (x.userData.shadowOnly) hidden.push(x); });
+    // Raster tricks with a physical twin for the tracer (a frame's glass: an additive reflection
+    // live, thin transmissive glass in the photo).
+    this.scene.traverse((x) => {
+      const mesh = x as Mesh, twin = x.userData.photoMaterial as Material | undefined;
+      if (!mesh.isMesh || !twin) return;
+      const live = mesh.material;
+      mesh.material = twin;
+      restore.push(() => { mesh.material = live; });
+    });
     for (const obj of hidden) { const v = obj.visible; obj.visible = false; restore.push(() => { obj.visible = v; }); }
     // The HDRI's softboxes light the photo; the raster rig's point-like key would cast hard
     // shadows, so it is only a gentle accent here.

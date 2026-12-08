@@ -8,6 +8,12 @@ slots, "front" and "back".
 
     Blender -b --python tools/blender/cloth.py -- tee|hoodie|tote [--frames N] [--preview out_dir]
 
+The defaults reproduce the shipped GLBs (no environment needed). The garments hang on a ghost-
+mannequin body form with a real torso's side profile (~22–24 cm deep at the chest for size M,
+shallower at the neck and waist; body_collider), shoulders wider than the chest and arms that
+follow the armholes in. Environment overrides for experiments: DEPTH, FORM (body | slab),
+FORM_EASE, FORM_SHOULDER, ARM_INSET, SHOULDER_PIN, SHOULDER_DROP, HOOD_SHELL, OUT_DIR, DEBUG=<dir>.
+
 Output contract (three.js after the glTF exporter's Y-up conversion; 1 unit = 1 mm):
   x = pattern x (viewer's right in the front view, x = 0 the centre line)
   y = up, the rest pattern's shoulder/neck high point at y = 0 (y = -gy); tote: bottom at 0, top hem 420
@@ -146,8 +152,113 @@ def collider(ob, grow_frames, friction=None):
     return mod
 
 
+# Side profile of the ghost-mannequin body form (size M; mm below the shoulder line → share of
+# the chest's half depth), in front of the side seams and behind them: neck base, upper chest and
+# shoulder blades, the chest (deepest just above the underarm), the waist and the hips. Without
+# it the form was a constant-depth slab and the garment a thin column from the side.
+FRONT_PROFILE = [(0, 0.40), (40, 0.58), (90, 0.80), (160, 0.96), (230, 1.0), (300, 0.97), (390, 0.91), (470, 0.87), (560, 0.88), (660, 0.92), (760, 0.93)]
+BACK_PROFILE = [(0, 0.50), (40, 0.72), (90, 0.91), (160, 1.0), (230, 0.98), (300, 0.93), (390, 0.88), (470, 0.85), (560, 0.88), (660, 0.92), (760, 0.93)]
+
+
+def profile_at(keys, gy):
+    """Catmull–Rom through (gy, value) keys, clamped at the ends."""
+    if gy <= keys[0][0]:
+        return keys[0][1]
+    if gy >= keys[-1][0]:
+        return keys[-1][1]
+    for i in range(len(keys) - 1):
+        g0, v1 = keys[i]
+        g1, v2 = keys[i + 1]
+        if gy <= g1:
+            v0 = keys[max(0, i - 1)][1]
+            v3 = keys[min(len(keys) - 1, i + 2)][1]
+            t = (gy - g0) / (g1 - g0)
+            return 0.5 * (2 * v1 + (-v0 + v2) * t + (2 * v0 - 5 * v1 + 4 * v2 - v3) * t * t + (-v0 + 3 * v1 - 3 * v2 + v3) * t * t * t)
+    return keys[-1][1]
+
+
+def body_section(a, bf, bb, n):
+    """A torso cross-section (mm): half width a, half depths bf in front (−Y, the viewer) and bb
+    behind; super-elliptic (fuller than an ellipse, a little flatter across the back)."""
+    pts = []
+    for i in range(n):
+        th = 2 * math.pi * i / n
+        c, s = math.cos(th), math.sin(th)
+        e = 2 / (FORM_SQUARE_FRONT if s < 0 else FORM_SQUARE_BACK)
+        pts.append((a * math.copysign(abs(c) ** e, c), (bf if s < 0 else bb) * math.copysign(abs(s) ** e, s)))
+    return pts
+
+
+def perimeter(pts):
+    return sum(math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) for i in range(len(pts)))
+
+
+def fit_half_width(target, bf, bb):
+    """Half width of the section whose girth is `target` (mm) at these depths."""
+    lo, hi = 20.0, 800.0
+    for _ in range(48):
+        mid = (lo + hi) / 2
+        if perimeter(body_section(mid, bf, bb, 96)) < target:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
+def body_collider(g, depth, sleeve):
+    """Ghost-mannequin body form under the garment: a real torso's side profile (FRONT_PROFILE /
+    BACK_PROFILE, `depth` mm deep at the chest) with a rounded shoulder cap narrowing to the neck.
+    Below the underarm its girth follows the garment's own (the side seams' width × 4, less
+    FORM_EASE), so the deeper the body the narrower its front, as a cloth tube of fixed girth
+    wraps it; it stops a little above the hem so the hem hangs instead of riding up."""
+    cw, length, neck = g['chest'], g['length'], g['neckW']
+    sx, sy = sleeve[0]
+    ux, uy = sleeve[3]
+    hx, hy = g['front'][5]['x'], g['front'][5]['y']
+    sm = lambda t: (lambda u: u * u * (3 - 2 * u))(max(0.0, min(1.0, t)))
+    half = depth / 2
+
+    def side_x(gy):
+        t = max(0.0, min(1.0, (gy - uy) / max(1.0, hy - uy)))
+        return ux + (hx - ux) * t
+
+    def depths(gy):
+        return half * profile_at(FRONT_PROFILE, gy), half * profile_at(BACK_PROFILE, gy)
+
+    def girth_a(gy):
+        bf, bb = depths(gy)
+        # Snug at the chest, filling the garment towards the hem: a cloth tube with girth to spare
+        # there billows out at the back, as if the garment leaned.
+        ease = FORM_EASE + (FORM_EASE_HEM - FORM_EASE) * sm((gy - uy) / max(1.0, hy - uy))
+        return fit_half_width(ease * 4 * side_x(gy), bf, bb)
+
+    a_chest = girth_a(uy)
+    # Shoulders are wider than the chest (deltoids): the form narrows from them into the armpits.
+    top = sx * SHOULDER_FIT * FORM_SHOULDER
+    rings = []
+    n = 48
+    stations = [2, 6, 12, 20, 30, sy, sy + 14, sy + 30, 70, 100, 130, 165, 200, 235, uy, 300, 350, 400, 450, 500, 560, 620, length - 90, length - 45]
+    for gy in sorted(set(s for s in stations if 0 < s <= length - 45)):
+        if gy <= sy + 30:
+            # Rounded shoulder cap: the top narrows to the neck along a quarter ellipse.
+            t = max(0.0, min(1.0, gy / (sy + 30)))
+            a = neck * 0.95 + (top - neck * 0.95) * math.sin(t * math.pi / 2)
+        elif gy < uy:
+            a = top + (a_chest - top) * sm((gy - sy - 30) / max(1.0, uy - sy - 30))
+        else:
+            a = girth_a(gy)
+        bf, bb = depths(gy)
+        rings.append([(x * MM, y * MM, -gy * MM) for x, y in body_section(a, bf, bb, n)])
+    if os.environ.get('DEBUG'):
+        for gy in (2, sy + 30, uy, 450, length - 45):
+            bf, bb = depths(gy)
+            print(f'form gy {gy}: depth {bf + bb:.0f} (front {bf:.0f}, back {bb:.0f}), width {2 * (girth_a(gy) if gy >= uy else a_chest):.0f}')
+    return ring_mesh('torso', rings), a_chest
+
+
 def torso_collider(cw, length, depth, neck, shoulder):
-    """Ghost-mannequin torso sized to the flat pattern: the top follows the shoulder line from the
+    """(FORM=slab, the earlier form: a constant-depth slab, thin from the side.)
+    Ghost-mannequin torso sized to the flat pattern: the top follows the shoulder line from the
     neck to the shoulder point, then the chest at ~95 % of the pattern's half width with a flat-ish
     elliptic section (the cloth's circumference wraps it with a little ease, so the garment keeps
     its flat width), running a little past the hem so the hem hangs instead of riding up."""
@@ -180,7 +291,7 @@ def torso_collider(cw, length, depth, neck, shoulder):
     return ring_mesh('torso', rings)
 
 
-def arm_collider(name, sleeve_poly, back=60.0, beyond=120.0, fill=0.25, mirror=False, drop=0.0, frames=(20, 34)):
+def arm_collider(name, sleeve_poly, back=60.0, beyond=120.0, fill=0.25, mirror=False, drop=0.0, frames=(20, 34), inset=0.0, inset_frames=(6, 30)):
     """An arm inside the sleeve: at each station along the sleeve axis the ring is centred
     between the sleeve's top and under seams and sized to the flat sleeve width (a tube of
     flat width w has radius w / pi; fill 0.3 leaves a little ease). It then swings down by
@@ -217,6 +328,12 @@ def arm_collider(name, sleeve_poly, back=60.0, beyond=120.0, fill=0.25, mirror=F
         rings.append(ring)
     ob = ring_mesh(name, rings)
     ob.location = (pivot[0] * MM, 0, -pivot[1] * MM)
+    if inset:
+        # The body form is narrower than the flat pattern (its girth wraps a deep chest): the arm
+        # moves in with the armhole as the form grows, taking the sleeve with it.
+        ob.keyframe_insert('location', frame=inset_frames[0])
+        ob.location.x += (inset if mirror else -inset) * MM
+        ob.keyframe_insert('location', frame=inset_frames[1])
     if drop:
         ob.rotation_euler = (0, 0, 0)
         ob.keyframe_insert('rotation_euler', frame=frames[0])
@@ -357,12 +474,12 @@ def build_garment(kind, step):
             v = s.shared[key]
             # Pinned from the neck out to SHOULDER_PIN mm: beyond it the seam rests on the form's
             # rounded shoulder instead of being held up in a straight ridge.
-            if abs(p[0]) - g['neckW'] <= SHOULDER_PIN:
+            if abs(p[0]) - g['neckW'] <= SHOULDER_PIN[kind]:
                 s.pins.add(v)
             # A natural shoulder slopes more than the flat pattern's seam: lower the pinned seam
             # towards the shoulder point on an easing curve (rounded, not a corner).
             t = max(0.0, (abs(p[0]) - g['neckW']) / max(1.0, sx - g['neckW']))
-            v.co.z -= SHOULDER_DROP * MM * (t ** 1.5)
+            v.co.z -= SHOULDER_DROP[kind] * MM * (t ** 1.5)
     allpts = [(p['x'], p['y']) for p in g['front']] + ([(p['x'], p['y']) for p in g['hood']] if kind == 'hoodie' else [])
     X0, X1 = min(p[0] for p in allpts) - 6, max(p[0] for p in allpts) + 6
     Y0, Y1 = min(p[1] for p in allpts) - 6, max(p[1] for p in allpts) + 6
@@ -371,12 +488,20 @@ def build_garment(kind, step):
 
     def colliders():
         sp = [(p['x'], p['y']) for p in g['sleevePoly']]  # shoulder, outer cuff, inner cuff, underarm
-        depth = float(os.environ.get('DEPTH', 92.0 if kind == 'tee' else 96.0))
-        obs = [torso_collider(g['chest'], g['length'], depth, g['neckW'], sp[0])]
+        if FORM == 'body':
+            depth = float(os.environ.get('DEPTH', FORM_DEPTH[kind]))
+            form, a_chest = body_collider(g, depth, sp)
+            obs = [form]
+            # The underarm seam follows the form's side in: so do the arms (less a little room).
+            inset = max(0.0, sp[3][0] - a_chest - ARM_ROOM[kind]) * ARM_INSET
+        else:
+            depth = float(os.environ.get('DEPTH', 92.0 if kind == 'tee' else 96.0))
+            obs = [torso_collider(g['chest'], g['length'], depth, g['neckW'], sp[0])]
+            inset = 0.0
         if ARMS.get(kind, True):
             drop = DROP[kind]
-            obs.append(arm_collider('arm_r', sp, fill=0.3, drop=drop))
-            obs.append(arm_collider('arm_l', sp, fill=0.3, mirror=True, drop=drop))
+            obs.append(arm_collider('arm_r', sp, fill=0.3, drop=drop, inset=inset))
+            obs.append(arm_collider('arm_l', sp, fill=0.3, mirror=True, drop=drop, inset=inset))
         return obs
 
     return s, box, uvf, colliders
@@ -665,7 +790,7 @@ def add_hood(body, box, gap=22.0, height=330.0, rows=22, cols_half=20, frames=in
     col = body.modifiers.new('Collision', 'COLLISION')
     body.collision.thickness_outer = 0.0025
     body.collision.cloth_friction = 2.0
-    simulate(hood, frames, pressure=0.0, gravity=float(os.environ.get('HOOD_GRAVITY', 1.0)), bending=float(os.environ.get('HOOD_BENDING', 1.6)), gravity_delay=False)
+    simulate(hood, frames, pressure=0.0, gravity=float(os.environ.get('HOOD_GRAVITY', 1.0)), bending=float(os.environ.get('HOOD_BENDING', 2.2)), gravity_delay=False)
     body.modifiers.remove(col)
     anchors = [hood.data.vertices[i].co.copy() for i in corners]
     return hood, anchors
@@ -759,18 +884,41 @@ def finish_and_export(ob, name, box, max_tris, extras=()):
     return path
 
 
+# The body form: 'body' = a torso with a real side profile and the garment's girth (body_collider);
+# 'slab' = the older constant-depth elliptic form (torso_collider, sized by CHEST_FIT / DEPTH).
+FORM = os.environ.get('FORM', 'body')
+# Chest depth of the body form, mm (size M); the garment adds its own ease and thickness.
+FORM_DEPTH = {'tee': 222.0, 'hoodie': 232.0}
+# The form's girth as a share of the garment's (cloth thickness and collision distance take ~1.5 %).
+FORM_EASE = float(os.environ.get('FORM_EASE', 0.95))
+FORM_EASE_HEM = float(os.environ.get('FORM_EASE_HEM', 1.0))
+# The form's shoulder width as a share of the pattern's shoulder point (× SHOULDER_FIT).
+FORM_SHOULDER = float(os.environ.get('FORM_SHOULDER', 1.0))
+# How far the arms follow the form's side in from the flat pattern's underarm (share of the
+# difference), and the room they keep from the form (mm).
+ARM_INSET = float(os.environ.get('ARM_INSET', 0.5))
+ARM_ROOM = {'tee': float(os.environ.get('ARM_ROOM', 20)), 'hoodie': float(os.environ.get('ARM_ROOM', 20))}
+# Section squareness (2 = ellipse): a torso is fuller than an ellipse, flatter across the back.
+FORM_SQUARE_FRONT = float(os.environ.get('FORM_SQUARE_FRONT', 2.3))
+FORM_SQUARE_BACK = float(os.environ.get('FORM_SQUARE_BACK', 2.6))
 # The torso's half width as a share of the pattern's: with a body-deep section the cloth's fixed
 # circumference wraps a narrower front, as on a real ghost mannequin (0.95 + a flat section keeps
-# the flat-lay width instead).
+# the flat-lay width instead). FORM=slab only.
 CHEST_FIT = float(os.environ.get('CHEST_FIT', 0.95))
-# 0 = the original shoulder line; 1 = a rounded shoulder cap, body-deep at the shoulder line.
+# 0 = the original shoulder line; 1 = a rounded shoulder cap, body-deep at the shoulder line
+# (FORM=slab; the body form always has the rounded cap).
 ROUND_SHOULDERS = float(os.environ.get('ROUND_SHOULDERS', 0))
 # Extra drop of the shoulder seam at the shoulder point (mm) over the pattern's slope.
-SHOULDER_DROP = float(os.environ.get('SHOULDER_DROP', 0))
-SHOULDER_PIN = float(os.environ.get('SHOULDER_PIN', 1e9))
+SHOULDER_DROP = {'tee': float(os.environ.get('SHOULDER_DROP', 12)), 'hoodie': float(os.environ.get('SHOULDER_DROP', 0))}
+# The shoulder seam is pinned this far out from the neck (mm); beyond, it rests on the form.
+# (The tee's seam rests on the form beyond the neck, for a natural slope; the hoodie's stays pinned
+# out to the shoulder point, so the heavier hood drapes back over a supported neckline.)
+SHOULDER_PIN = {'tee': float(os.environ.get('SHOULDER_PIN', 60)), 'hoodie': float(os.environ.get('SHOULDER_PIN', 1e9))}
 # Hoodie: a real hood sewn round the whole neckline and draped down (add_hood) instead of the
 # flat pattern flap folded over the back.
-HOOD_SHELL = os.environ.get('HOOD_SHELL', '0') == '1'
+HOOD_SHELL = os.environ.get('HOOD_SHELL', '1') == '1'
+# Where the GLBs go (default public/models); iterate elsewhere with OUT_DIR=…
+OUT = os.environ.get('OUT_DIR', OUT)
 # The form's shoulder point as a share of the pattern's: a little inside rounds the shoulder.
 SHOULDER_FIT = float(os.environ.get('SHOULDER_FIT', 0.97))
 # Long, steep hoodie sleeves are filled by pressure (arm forms poke through them); tee sleeves
