@@ -409,12 +409,40 @@ function ProductPicker() {
   );
 }
 
+/**
+ * One-click looks: lighting, backdrop, environment and refreshments that go together. Each sets
+ * only what it names, so the user's other choices stay.
+ */
+const LOOKS: { id: string; label: string; swatch: string; set: Parameters<ReturnType<typeof useScene3D.getState>['set']>[0] }[] = [
+  { id: 'clean', label: 'Clean studio', swatch: '#e6e5e2', set: { lighting: 'studio', light: {}, backdrop: 'studio-sweep', color: '#e3e2df', color2: '#bdbcb8', ground: true, env: 'auto', dew: 0, ice: 0, iceBed: false, glass: false } },
+  { id: 'cold', label: 'Ice cold', swatch: '#cfe6ee', set: { lighting: 'soft-box', light: {}, backdrop: 'gradient', color: '#dbeef3', color2: '#9fc6d4', ground: true, env: 'auto', dew: 0.8, frost: 0.4, drips: true, ice: 5, iceBed: false } },
+  { id: 'golden', label: 'Golden hour', swatch: '#e9b36a', set: { lighting: 'golden-hour', light: {}, backdrop: 'linen', ground: true, env: 'auto', dew: 0, ice: 0 } },
+  { id: 'luxe', label: 'Dark luxe', swatch: '#1c1b1f', set: { lighting: 'dramatic', light: {}, backdrop: 'solid', color: '#18171b', color2: '#0d0c0f', ground: true, env: 'auto', dew: 0, ice: 0, iceBed: false, glass: false } },
+  { id: 'gallery', label: 'Gallery', swatch: '#b9b6b0', set: { lighting: 'gallery', light: {}, backdrop: 'concrete', ground: true, env: 'auto', dew: 0, ice: 0 } },
+  { id: 'kitchen', label: 'Wood table', swatch: '#a87a52', set: { lighting: 'window', light: {}, backdrop: 'wood', ground: true, env: 'auto' } },
+  { id: 'marble', label: 'Marble', swatch: '#ecebe8', set: { lighting: 'overcast', light: {}, backdrop: 'marble', ground: true, env: 'auto', dew: 0, ice: 0 } },
+  { id: 'cutout', label: 'Cut-out', swatch: 'repeating-conic-gradient(#3a3940 0% 25%, #2b2a2f 0% 50%) 50% / 8px 8px', set: { lighting: 'studio', light: {}, backdrop: 'transparent', ground: false } },
+];
+
 function ScenePanel({ anims, mode, startMode }: { anims: typeof ANIMATIONS; mode: AnimationMode; startMode: (m: AnimationMode) => void }) {
   const st = useScene3D();
   const light = (k: keyof LightingOptions, v: number) => st.set({ light: { ...st.light, [k]: v } });
   const L = resolveLighting({ preset: st.lighting, ...st.light });
   return (
     <div>
+      <Section title="Look" id="s3d-look">
+        <div className="grid grid-cols-4 gap-1.5">
+          {LOOKS.map((l) => {
+            const on = Object.entries(l.set).every(([k, v]) => typeof v === 'object' || (st as unknown as Record<string, unknown>)[k] === v);
+            return (
+              <button key={l.id} type="button" title={l.label} onClick={() => st.set(l.set)} className={clsx('flex flex-col items-center gap-1 rounded-md border p-1 transition', on ? 'border-rubric bg-rubric/15' : 'border-ink-700 hover:border-ink-500')}>
+                <span className="h-7 w-full rounded" style={{ background: l.swatch }} />
+                <span className="w-full truncate text-center text-[9.5px] text-ink-300">{l.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </Section>
       <Section title="Animation" id="s3d-anim">
         <div className="space-y-0.5">
           {anims.map((a) => (
