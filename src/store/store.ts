@@ -10,7 +10,7 @@ import { uid } from '../lib/random';
 import { normalizeProject } from '../model/normalize';
 import { unlistedFaces } from '../engine/fonts';
 
-export type View = 'design' | '3d' | 'board' | 'book' | 'social' | 'deliver';
+export type View = 'identity' | 'design' | '3d' | 'board' | 'book' | 'social' | 'deliver';
 
 export type Tool =
   | 'select' | 'node' | 'hand' | 'zoom'
@@ -68,6 +68,8 @@ interface State {
   toast: { text: string; kind: 'info' | 'error' } | null;
   exportOpen: boolean;
   galleryOpen: boolean;
+  /** The start screen (first visit, or File › Start screen). */
+  startOpen: boolean;
   overlays: Overlays;
   ready: boolean;
 
@@ -92,6 +94,7 @@ interface State {
   setTextEditing: (id: ID | null) => void;
   setExportOpen: (open: boolean) => void;
   setGalleryOpen: (open: boolean) => void;
+  setStartOpen: (open: boolean) => void;
   setOverlay: (p: Partial<Overlays>) => void;
   notify: (text: string, kind?: 'info' | 'error') => void;
 
@@ -147,6 +150,7 @@ export const useStore = create<State>((set, get) => ({
   toast: null,
   exportOpen: false,
   galleryOpen: false,
+  startOpen: false,
   overlays: loadOverlays(),
   ready: false,
 
@@ -191,7 +195,8 @@ export const useStore = create<State>((set, get) => ({
     get().requestFit();
   },
 
-  setView: (view) => set({ view, selection: [], textEditing: null, tool: 'select' }),
+  // In 3D the inspector shows the product (its options change the model); item tabs don't apply.
+  setView: (view) => set({ view, selection: [], textEditing: null, tool: 'select', ...(view === '3d' && (get().rightTab === 'item' || get().rightTab === 'type') ? { rightTab: 'product' as const } : {}) }),
   setProduct: (id, surface) => {
     const p = get().project.products.find((x) => x.id === id) ?? get().project.products[0];
     if (!p) { set({ product: '', surface: '' }); return; }
@@ -212,6 +217,7 @@ export const useStore = create<State>((set, get) => ({
   setTextEditing: (textEditing) => set({ textEditing }),
   setExportOpen: (exportOpen) => set({ exportOpen }),
   setGalleryOpen: (galleryOpen) => set({ galleryOpen }),
+  setStartOpen: (startOpen) => set({ startOpen }),
   setOverlay: (p) => {
     const overlays = { ...get().overlays, ...p };
     set({ overlays });
