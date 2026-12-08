@@ -5,14 +5,14 @@
  * inflated silhouette (an SDF of the garment outline) with a woven / knitted micro-relief.
  */
 import {
-  CatmullRomCurve3, Color, DoubleSide, BackSide, FrontSide, ExtrudeGeometry, Group, MeshBasicMaterial, MeshPhysicalMaterial, Shape, ShapeGeometry, SphereGeometry, TubeGeometry, Vector3, type Texture,
+  Box3, CanvasTexture, CatmullRomCurve3, Color, DoubleSide, BackSide, FrontSide, SRGBColorSpace, ExtrudeGeometry, Group, MeshBasicMaterial, MeshPhysicalMaterial, Shape, ShapeGeometry, SphereGeometry, TubeGeometry, Vector3, type Texture,
 } from 'three';
 import { toteGeometry, garmentShape, garmentPrints, sleeveFrame, fabricColor, capPrints } from '../../products/apparel';
 import { mm } from '../../products/geom';
 import { str } from '../../products/types';
 import type { P2 } from '../../products/types';
 import { fbm } from '../../lib/random';
-import { mix } from '../../lib/color';
+import { luminance, mix } from '../../lib/color';
 import { grid, printMaterial } from '../build';
 import { compose, applyComposite, installDetailBump, detailUniforms, dataTexture, type DetailKind } from '../finishing';
 import { createCanvas, context2d } from '../texutil';
@@ -519,88 +519,272 @@ export function buildGarment(input: ModelInput, kind: 'tee' | 'hoodie'): Product
 /* Cap                                                                          */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * A six-panel structured cap. The crown rises from an oval head opening (longer front to back) to
+ * a button a little behind the centre, its panels filling out between the seams; the back has an
+ * arched opening over an adjustable strap with a slide buckle. The visor is pre-curved: it pitches
+ * down more towards its sides, so seen from the front it arches, with rows of stitching following
+ * its edge. UVs: u is distance round the band (0 at the back, 0.5 at the front), v is distance up
+ * the crown from the band, both in mm of the print canvas.
+ */
 export function buildCap(input: ModelInput): ProductModel {
   const o = input.options;
   const bag = new Bag();
   const group = new Group();
+  const cap = new Group();
+  group.add(cap);
   const fabric = fabricColor(o);
   const brimColor = str(o, 'brim', fabric);
   const method = str(o, 'method', 'embroidery') as Method;
-  const Rc = mm(92), theta = 1.66, sy = 0.86;
-  const yb = mm(25);
-  // Crown: a sphere cap, UVs as longitude (u) × arc length from the bottom (v).
-  const crownGeo = new SphereGeometry(Rc, 96, 48, 0, Math.PI * 2, 0, theta);
-  crownGeo.scale(1, sy, 1.06);
-  const pos = crownGeo.getAttribute('position'), uv = crownGeo.getAttribute('uv');
-  const yBottom = Math.min(...Array.from({ length: pos.count }, (_, i) => pos.getY(i)));
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    const lon = Math.atan2(x, z); // 0 = front
-    const lat = Math.asin(Math.max(-1, Math.min(1, (y / sy - 0) / Rc)));
-    const arc = (lat - Math.asin(Math.max(-1, Math.min(1, yBottom / sy / Rc)))) / theta;
-    uv.setXY(i, 0.5 + lon / (2 * Math.PI), Math.max(0, Math.min(1, arc)));
+
+  const A = mm(84), B = mm(99);          // head opening: half-width (x), half-depth (z)
+  const Htop = mm(102);                  // the crown's height at the button
+  const apexZ = -mm(12);                 // the button sits a little behind the centre
+  const archW = mm(36), archH = mm(54);  // the back opening: half-width round the band, height
+
+  // The band by arc length: u ∈ [0, 1], 0 = back (φ = −π), 0.5 = front (φ = 0).
+  const NB = 1440;
+  const acc = new Float64Array(NB + 1);
+  const phiOf = (i: number) => -Math.PI + (2 * Math.PI * i) / NB;
+  for (let i = 1; i <= NB; i++) {
+    const p0 = phiOf(i - 1), p1 = phiOf(i);
+    acc[i] = acc[i - 1] + Math.hypot(A * (Math.sin(p1) - Math.sin(p0)), B * (Math.cos(p1) - Math.cos(p0)));
   }
-  crownGeo.translate(0, yb - yBottom, 0);
-  const crownMat = fabricMaterial(fabric, 0.5);
-  crownMat.side = DoubleSide;
-  weaveNormal(bag, crownMat, 'canvas', (2 * Math.PI * Rc) / mm(1), (Rc * theta) / mm(1), 5, 0.65);
-  bag.mesh(crownGeo, crownMat, group);
-  // Button on top.
-  crownGeo.computeBoundingBox();
-  const top = crownGeo.boundingBox!.max.y;
-  const btnMat = new MeshPhysicalMaterial({ color: new Color(mix(fabric, '#000000', 0.06)), roughness: 0.9, sheen: 0.4 });
-  bag.mesh(new SphereGeometry(mm(6), 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.5, 1).translate(0, top - mm(0.6), 0), btnMat, group);
-  // Brim.
-  const lmax = (75 * Math.PI) / 180, Lb = mm(72);
-  const brimGeo = grid(1, 1, 48, 12, (s, t) => {
-    const lam = (s - 0.5) * 2 * lmax;
-    const len = Lb * Math.pow(Math.cos(lam * 0.92), 0.8);
-    const bx = Rc * Math.sin(lam), bz = Rc * 1.06 * Math.cos(lam);
-    const dx = Math.sin(lam), dz = Math.cos(lam);
-    const droop = mm(12) * Math.pow(Math.abs(lam) / lmax, 2) * t + mm(7) * t * t;
-    return { x: bx + dx * len * t, y: yb - droop, z: bz + dz * len * t, uv: [s, t] };
+  const perim = acc[NB];
+  const phiAt = (u: number) => {
+    const target = Math.max(0, Math.min(1, u)) * perim;
+    let lo = 0, hi = NB;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (acc[mid] < target) lo = mid; else hi = mid; }
+    const f = (target - acc[lo]) / Math.max(1e-9, acc[hi] - acc[lo]);
+    return phiOf(lo) + f * (phiOf(hi) - phiOf(lo));
+  };
+
+  // A profile from the band up to the button, per φ: a superellipse that leaves the band upright
+  // (fuller and more upright at the front), sampled by arc length.
+  const NP = 160;
+  const profile = (phi: number) => {
+    const bx = A * Math.sin(phi), bz = B * Math.cos(phi);
+    const dx = bx, dz = bz - apexZ, D = Math.hypot(dx, dz);
+    const n = 2.3 + 0.45 * Math.cos(phi);
+    const pts: { r: number; y: number; s: number }[] = [];
+    let s = 0;
+    for (let k = 0; k <= NP; k++) {
+      const a = (k / NP) * (Math.PI / 2);
+      const r = D * Math.pow(Math.cos(a), 2 / n), y = Htop * Math.pow(Math.sin(a), 2 / n);
+      if (k) s += Math.hypot(r - pts[k - 1].r, y - pts[k - 1].y);
+      pts.push({ r, y, s });
+    }
+    return { ex: dx / D, ez: dz / D, pts, L: s };
+  };
+  const at = (pr: ReturnType<typeof profile>, s: number) => {
+    const p = pr.pts;
+    if (s <= 0) return { r: p[0].r, y: p[0].y, k: 0 };
+    let i = 1;
+    while (i < p.length - 1 && p[i].s < s) i++;
+    const f = Math.max(0, Math.min(1, (s - p[i - 1].s) / Math.max(1e-9, p[i].s - p[i - 1].s)));
+    return { r: p[i - 1].r + f * (p[i].r - p[i - 1].r), y: p[i - 1].y + f * (p[i].y - p[i - 1].y), k: (i - 1 + f) / (p.length - 1) };
+  };
+  const Hm = profile(0).L / mm(1);       // canvas height (mm): the front profile, the longest
+  const Wm = perim / mm(1);              // canvas width (mm): round the band
+  const archU = archW / perim;
+  const archAt = (u: number) => {
+    const du = Math.min(u, 1 - u) / archU;
+    return du >= 1 ? 0 : archH * Math.sqrt(1 - du * du);
+  };
+
+  // Crown.
+  const NU = 288, NV = 72;
+  const crownGeo = grid(1, 1, NU, NV, (u, t) => {
+    const phi = phiAt(u);
+    const pr = profile(phi);
+    const s0 = Math.min(archAt(u), pr.L * 0.8);
+    const s = s0 + t * (pr.L - s0);
+    const p = at(pr, s);
+    // Each panel fills out a little between its seams, most halfway up.
+    const panel = Math.sin(Math.PI * ((u * 6) % 1));
+    const r = p.r + mm(1.6) * Math.pow(panel, 0.7) * Math.sin(Math.PI * Math.min(1, p.k * 1.25));
+    return { x: pr.ex * r, y: p.y, z: apexZ + pr.ez * r, uv: [u, s / mm(1) / Hm] };
   });
-  const brimMat = new MeshPhysicalMaterial({ color: new Color(brimColor), roughness: 0.85, sheen: 0.4, sheenColor: new Color(mix(brimColor, '#ffffff', 0.5)), side: DoubleSide });
-  weaveNormal(bag, brimMat, 'canvas', 180, 80, 4, 0.6);
-  bag.mesh(brimGeo, brimMat, group);
-  // The brim has a stiffened core: a second skin underneath and a rolled, stitched edge.
-  const brimUnder = brimGeo.clone();
-  brimUnder.translate(0, -mm(2.6), 0);
-  bag.mesh(brimUnder, brimMat, group);
-  const edgePts: Vector3[] = [];
+  // The grid winds inward for this parameterisation: turn it outward.
+  const ix = crownGeo.getIndex()!;
+  for (let i = 0; i < ix.count; i += 3) { const b = ix.getX(i + 1); ix.setX(i + 1, ix.getX(i + 2)); ix.setX(i + 2, b); }
+  crownGeo.computeVertexNormals();
+  const crownMat = fabricMaterial(fabric, 0.5);
+  weaveNormal(bag, crownMat, 'canvas', Wm, Hm, 5, 0.65);
+  bag.mesh(crownGeo, crownMat, cap);
+  // The lining, seen through the back opening and from below.
+  const lining = new MeshPhysicalMaterial({ color: new Color(mix(fabric, '#000000', 0.22)), roughness: 0.95, sheen: 0.3, sheenColor: new Color(mix(fabric, '#ffffff', 0.4)), side: BackSide });
+  bag.mesh(crownGeo, lining, cap);
+
+  // The button on top, and the binding round the back opening.
+  const trim = new MeshPhysicalMaterial({ color: new Color(mix(fabric, '#000000', 0.08)), roughness: 0.88, sheen: 0.45, sheenColor: new Color(mix(fabric, '#ffffff', 0.5)) });
+  bag.mesh(new SphereGeometry(mm(7.5), 32, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.55, 1).translate(0, Htop - mm(0.8), apexZ), trim, cap);
+  const archPts: Vector3[] = [];
   for (let i = 0; i <= 48; i++) {
-    const lam = (i / 48 - 0.5) * 2 * lmax;
-    const len = Lb * Math.pow(Math.cos(lam * 0.92), 0.8);
-    const droop = mm(12) * Math.pow(Math.abs(lam) / lmax, 2) + mm(7);
-    edgePts.push(new Vector3(Rc * Math.sin(lam) + Math.sin(lam) * len, yb - droop - mm(1.3), Rc * 1.06 * Math.cos(lam) + Math.cos(lam) * len));
+    const u = (((i / 48) * 2 - 1) * archU * 0.999 + 1) % 1;
+    const pr = profile(phiAt(u));
+    const p = at(pr, archAt(u));
+    archPts.push(new Vector3(pr.ex * (p.r + mm(0.4)), p.y, apexZ + pr.ez * (p.r + mm(0.4))));
   }
-  bag.mesh(new TubeGeometry(new CatmullRomCurve3(edgePts), 96, mm(1.4), 8, false), brimMat, group);
+  bag.mesh(new TubeGeometry(new CatmullRomCurve3(archPts), 96, mm(1.7), 8, false), trim, cap);
+
+  // The strap across the bottom of the opening, a second end lapped over it, and a slide buckle.
+  const band = (u0: number, u1: number, off: number, h: number) => grid(1, 1, 40, 2, (s, t) => {
+    const u = ((u0 + s * (u1 - u0)) % 1 + 1) % 1;
+    const phi = phiAt(u);
+    const nx = Math.sin(phi) / A, nz = Math.cos(phi) / B, nl = Math.hypot(nx, nz);
+    return { x: A * Math.sin(phi) + (nx / nl) * off, y: mm(1.5) + t * h, z: B * Math.cos(phi) + (nz / nl) * off, uv: [s, t] };
+  });
+  const strapMat = new MeshPhysicalMaterial({ color: new Color(mix(fabric, '#000000', 0.12)), roughness: 0.9, sheen: 0.4, sheenColor: new Color(mix(fabric, '#ffffff', 0.45)), side: DoubleSide });
+  weaveNormal(bag, strapMat, 'canvas', 80, 16, 3, 0.5);
+  // Both ends run inside the crown, where they are sewn.
+  bag.mesh(band(-archU * 1.25, archU * 1.25, -mm(1.4), mm(15)), strapMat, cap);
+  const lapU0 = -archU * 0.35, lapU1 = archU * 1.2;
+  bag.mesh(band(lapU0, lapU1, -mm(0.4), mm(15)), strapMat, cap);
+  {
+    const phi = phiAt((lapU0 + 1) % 1);
+    const nx = Math.sin(phi) / A, nz = Math.cos(phi) / B, nl = Math.hypot(nx, nz);
+    const c = new Vector3(A * Math.sin(phi) + (nx / nl) * mm(0.6), mm(1.5) + mm(7.5), B * Math.cos(phi) + (nz / nl) * mm(0.6));
+    const tan = new Vector3(A * Math.cos(phi), 0, -B * Math.sin(phi)).normalize();
+    const w = mm(9), h = mm(10.5), rr = mm(2.2);
+    const loop: Vector3[] = [];
+    for (let i = 0; i < 40; i++) {
+      // A rounded rectangle in the strap's plane (tangent × up).
+      const a = (i / 40) * Math.PI * 2;
+      const sx = Math.sign(Math.cos(a)) * Math.min(w - rr, Math.abs(Math.cos(a)) * 1e9) + Math.cos(a) * rr;
+      const sy = Math.sign(Math.sin(a)) * Math.min(h - rr, Math.abs(Math.sin(a)) * 1e9) + Math.sin(a) * rr;
+      loop.push(c.clone().addScaledVector(tan, sx * 0.5).add(new Vector3(0, sy * 0.5, 0)));
+    }
+    const metal = new MeshPhysicalMaterial({ color: new Color('#b9b4a8'), metalness: 1, roughness: 0.32 });
+    bag.mesh(new TubeGeometry(new CatmullRomCurve3(loop, true), 80, mm(0.9), 8, true), metal, cap);
+  }
+
+  // Visor: from the band (up to just short of the sides) out to an edge that bulges forward.
+  const phiMax = 1.48, Lv = mm(74), flare = mm(9), yv = mm(1.2), thick = mm(3);
+  const visor = (s: number, t: number) => {
+    const phi = (s - 0.5) * 2 * phiMax;
+    const ix = A * Math.sin(phi), iz = B * Math.cos(phi);
+    const ox = (A + flare) * Math.sin(phi), oz = (B + Lv) * Math.cos(phi);
+    const x = ix + t * (ox - ix), z = iz + t * (oz - iz);
+    const len = Math.hypot(ox - ix, oz - iz);
+    // Pitched down, more so towards the sides: the curve of a broken-in visor.
+    const q = phi / phiMax;
+    const pitch = 0.12 + 0.95 * q * q;
+    const y = yv - Math.tan(pitch) * len * Math.pow(t, 1.15);
+    return { x, y, z, len };
+  };
+  const visorGeo = grid(1, 1, 96, 24, (s, t) => { const p = visor(s, t); return { x: p.x, y: p.y, z: p.z, uv: [s, t] }; });
+  const underGeo = grid(1, 1, 96, 24, (s, t) => { const p = visor(1 - s, t); return { x: p.x, y: p.y - thick, z: p.z, uv: [1 - s, t] }; });
+  // The stitched top: rows of stitching following the edge, drawn on a canvas in (s, t).
+  const VW = 2048, VH = 512;
+  const vc = createCanvas(VW, VH);
+  const vx = context2d(vc);
+  vx.fillStyle = brimColor;
+  vx.fillRect(0, 0, VW, VH);
+  const groove = mix(brimColor, '#000000', 0.38), thread = mix(brimColor, luminance(brimColor) > 0.5 ? '#000000' : '#ffffff', 0.3);
+  for (let row = 0; row < 9; row++) {
+    const d = mm(4.5 + row * 6.5);
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= 200; i++) {
+      const s = i / 200, len = visor(s, 1).len;
+      if (len < d + mm(4)) continue;
+      pts.push([s * VW, (1 - (1 - d / len)) * VH]);
+    }
+    if (pts.length < 2) continue;
+    for (const [style, width, dash] of [[groove, 6, [] as number[]], [thread, 3.4, [11, 6]]] as const) {
+      vx.strokeStyle = style;
+      vx.lineWidth = width;
+      vx.setLineDash(dash as number[]);
+      vx.beginPath();
+      pts.forEach(([x, y], i) => (i ? vx.lineTo(x, y) : vx.moveTo(x, y)));
+      vx.stroke();
+    }
+  }
+  vx.setLineDash([]);
+  const vtex = bag.texture(new CanvasTexture(vc));
+  vtex.colorSpace = SRGBColorSpace;
+  vtex.anisotropy = input.anisotropy;
+  const brimMat = new MeshPhysicalMaterial({ map: vtex, roughness: 0.82, sheen: 0.45, sheenColor: new Color(mix(brimColor, '#ffffff', 0.5)) });
+  weaveNormal(bag, brimMat, 'canvas', 180, 80, 4, 0.55);
+  const underMat = new MeshPhysicalMaterial({ color: new Color(mix(brimColor, '#000000', 0.1)), roughness: 0.9, sheen: 0.35, sheenColor: new Color(mix(brimColor, '#ffffff', 0.4)) });
+  weaveNormal(bag, underMat, 'canvas', 180, 80, 4, 0.5);
+  bag.mesh(visorGeo, brimMat, cap);
+  bag.mesh(underGeo, underMat, cap);
+  // The rolled edge between the two skins.
+  const edgePts: Vector3[] = [];
+  for (let i = 0; i <= 96; i++) { const p = visor(i / 96, 1); edgePts.push(new Vector3(p.x, p.y - thick / 2, p.z)); }
+  bag.mesh(new TubeGeometry(new CatmullRomCurve3(edgePts), 160, thick / 2 + mm(0.25), 10, false), brimMat, cap);
+
+  // Rest it as a cap lies on a table: on the back of the band and the low point of the visor.
+  let low = { y: 0, z: 0 };
+  for (let i = 0; i <= 48; i++) for (let j = 0; j <= 8; j++) { const p = visor(i / 48, j / 8); if (p.y - thick < low.y) low = { y: p.y - thick, z: p.z }; }
+  cap.rotation.x = -Math.atan2(-low.y, low.z + B);
+  cap.updateMatrixWorld(true);
+  cap.position.y = -new Box3().setFromObject(cap).min.y;
+  // The inside of a cap is in its own shadow: seen through the back opening it reads dark.
+  const shade = new Shape();
+  shade.absellipse(0, 0, A - mm(1.5), B - mm(1.5), 0, Math.PI * 2, false, 0);
+  const shadeGeo = new ShapeGeometry(shade, 48).rotateX(-Math.PI / 2).translate(0, mm(0.6), 0);
+  const shadeMesh = bag.mesh(shadeGeo, new MeshBasicMaterial({ color: new Color(mix(fabric, '#000000', 0.82)) }), cap, false);
+  shadeMesh.userData.noContactShadow = true;
+
   const prints = capPrints(o);
+  // How much narrower the crown is at a height (v, 0–1) than at the band: prints there are
+  // drawn wider on the canvas so they come out true.
+  const front = profile(0);
+  const narrow = (vmm: number) => Math.max(0.35, at(front, mm(vmm)).r / front.pts[0].r);
   return {
     group,
     info: {},
     pose: () => undefined,
     applyTextures(tex) {
-      // Crown canvas: longitude × arc (mm). Circumference at the bottom ≈ 2πR.
-      const Wm = (2 * Math.PI * Rc) / mm(1), Hm = (Rc * theta) / mm(1);
-      const k = Math.min(4, 2048 / Wm);
+      const k = Math.min(4, 2400 / Wm);
+      const place = (id: string, uc: number, bottom: number, w: number, h: number): Placement => {
+        const f = narrow(bottom + h / 2);
+        return { id, x: uc * Wm - w / f / 2, y: Hm - bottom - h, w: w / f, h };
+      };
+      const fw = prints.front.w / mm(1), fh = prints.front.h / mm(1);
+      const sw = prints.side.w / mm(1), sh = prints.side.h / mm(1);
+      const bw = prints.back.w / mm(1), bh = prints.back.h / mm(1);
       const places: Placement[] = [
-        { id: 'front', x: Wm / 2 - prints.front.w / mm(1) / 2, y: Hm - 18 - prints.front.h / mm(1), w: prints.front.w / mm(1), h: prints.front.h / mm(1) },
-        { id: 'side', x: Wm * 0.75 - prints.side.w / mm(1) / 2, y: Hm - 24 - prints.side.h / mm(1), w: prints.side.w / mm(1), h: prints.side.h / mm(1) },
-        { id: 'back', x: -prints.back.w / mm(1) / 2, y: Hm - 48 - prints.back.h / mm(1), w: prints.back.w / mm(1), h: prints.back.h / mm(1) },
+        place('front', 0.5, 16, fw, fh),
+        place('side', 0.75, 22, sw, sh),
+        place('back', 0, archH / mm(1) + 7, bw, bh),
       ];
-      // The back print straddles the seam at the back (longitude ±180°): draw it at both ends.
-      places.push({ ...places[2], x: Wm - prints.back.w / mm(1) / 2 });
+      // The back print straddles the seam at the back (u = 0 and 1): draw it at both ends.
+      places.push({ ...places[2], x: places[2].x + Wm });
       const { art, masks } = panelArt(tex, places, Wm, Hm, 0, 0, k);
-      // Seams and eyelets.
+      // Seams with a row of topstitching either side, and an embroidered eyelet in each panel.
       const ctx = context2d(art);
       ctx.save();
       ctx.setTransform(k, 0, 0, k, 0, 0);
-      ctx.strokeStyle = mix(fabric, '#000000', 0.3);
-      ctx.lineWidth = 1.2;
-      for (let s = 0; s < 6; s++) { const x = (s / 6) * Wm; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, Hm); ctx.stroke(); }
-      ctx.fillStyle = mix(fabric, '#000000', 0.35);
-      for (let s = 0; s < 6; s++) { ctx.beginPath(); ctx.arc(((s + 0.5) / 6) * Wm, 26, 2.2, 0, Math.PI * 2); ctx.fill(); }
+      const dark = mix(fabric, '#000000', 0.34), light = mix(fabric, luminance(fabric) > 0.5 ? '#000000' : '#ffffff', 0.14);
+      for (let sIdx = 0; sIdx < 6; sIdx++) {
+        const x = (sIdx / 6) * Wm;
+        ctx.strokeStyle = dark; ctx.lineWidth = 1.1; ctx.setLineDash([]);
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, Hm); ctx.stroke();
+        ctx.strokeStyle = light; ctx.lineWidth = 0.45; ctx.setLineDash([1.6, 1.1]);
+        for (const dxs of [-2.4, 2.4]) {
+          ctx.beginPath();
+          for (let v = 0; v <= Hm; v += 2) { const f = narrow(Hm - v); const xx = x + dxs / f; if (v) ctx.lineTo(xx, v); else ctx.moveTo(xx, v); }
+          ctx.stroke();
+        }
+      }
+      ctx.setLineDash([]);
+      for (let sIdx = 0; sIdx < 6; sIdx++) {
+        const up = Hm * 0.7;
+        const f = narrow(up);
+        const cx = ((sIdx + 0.5) / 6) * Wm, cy = Hm - up;
+        ctx.fillStyle = mix(fabric, '#000000', 0.12);
+        ctx.beginPath(); ctx.ellipse(cx, cy, 3.4 / f, 3.4, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = light; ctx.lineWidth = 0.5;
+        for (let r = 2.1; r <= 3.3; r += 0.4) { ctx.beginPath(); ctx.ellipse(cx, cy, r / f, r, 0, 0, Math.PI * 2); ctx.stroke(); }
+        ctx.fillStyle = '#0b0a0c';
+        ctx.beginPath(); ctx.ellipse(cx, cy, 1.5 / f, 1.5, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      // The band's stitch line just above the visor and round the back.
+      ctx.strokeStyle = light; ctx.lineWidth = 0.45; ctx.setLineDash([1.6, 1.1]);
+      ctx.beginPath(); ctx.moveTo(0, Hm - 6); ctx.lineTo(Wm, Hm - 6); ctx.stroke();
       ctx.restore();
       const c = compose({ art, masks, base: fabric, roughness: 0.9, metalness: 0, clearcoat: 0, mode: method, widthPt: mm(Wm), anisotropy: input.anisotropy });
       bag.setComposite('crown', c);

@@ -59,7 +59,7 @@ All geometry is in points internally. Fields accept and display mm, cm, in, pt, 
 | Bags | Tote bag | Front and back print areas with gusset and handles, in cotton, canvas or jute, in any fabric colour. |
 | | Paper carrier bag | SOS retail bag from W × G × H: glue flap, gussets with their centre crease, a turn-in top and folded base flaps, twisted rope or flat tape handles, in kraft, white or black paper. Folds up in 3D. |
 | Apparel | T-shirt and hoodie | S–XL, front, back and left-sleeve print areas, fabric colour. Screen print, DTG or embroidery (raised thread relief). |
-| | Cap | Front, side and back panels, brim colour, embroidery or print. |
+| | Cap | A six-panel structured cap: an oval crown that fills out between its topstitched seams, embroidered eyelets and a top button, a pre-curved visor with rows of stitching that arches seen from the front, and an arched back opening over a strap with a slide buckle. Front, side and back print areas, crown and visor colours, embroidery or print. |
 | Drinkware | Coffee cup | 8, 12 and 16 oz conical wrap (it unwraps as an annular sector), white, kraft or black board, lid, optional sleeve. |
 | | Mug | 11 or 15 oz wrap with handle side marked, glaze and inside colour, gloss or matte. |
 | Stationery | Business card | EU, US, JP and square sizes, landscape or portrait, round corners, standard, thick or duplex board, coloured edge. |
