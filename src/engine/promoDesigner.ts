@@ -17,6 +17,7 @@ import { ensureFamily } from './fonts';
 import { makeCanvas, type Box } from './promo/kit';
 import { FAMILIES } from './promo/families';
 import { flyerBack, rollup } from './promo/signage';
+import { backdrop, backdropOf } from './promo/backdrop';
 
 /** Templates laid out here rather than by the packaging designer. */
 export const PROMO_TEMPLATES = new Set(['social', 'poster', 'rollup', 'flyer']);
@@ -35,6 +36,8 @@ const ORDER: Record<BrandLook['layout'], string[]> = {
 
 /** The layout family a variant gets for a product (display ads lead with a call to action). */
 export function promoFamily(product: Product, look: BrandLook, variant: number): { id: string; label: string } {
+  // Video call backgrounds have backdrop styles of their own.
+  if (product.template === 'social' && socialFormat(optionsOf(product)).id === 'video-bg') return backdropOf(variant);
   let order = ORDER[look.layout] ?? ORDER.circle;
   if (product.template === 'social' && socialFormat(optionsOf(product)).group === 'Display ads') order = ['cta', ...order.filter((f) => f !== 'cta')];
   const id = order[((variant % order.length) + order.length) % order.length];
@@ -67,7 +70,8 @@ function layout(product: Product, surface: DielineSurface, input: DesignInput): 
     const f = socialFormat(o);
     const zones: Box[] = (f.safe ?? []).map((z) => ({ x: z.x, y: z.y, w: z.w, h: z.h }));
     const pc = makeCanvas(input, { W, H, bleed: 0, zones, print: false });
-    familyOf(input.variant).run(pc);
+    if (f.id === 'video-bg') backdrop(pc);
+    else familyOf(input.variant).run(pc);
     return { elements: pc.els, background: pc.background };
   }
   if (product.template === 'rollup') {

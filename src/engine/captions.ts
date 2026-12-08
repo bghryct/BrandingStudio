@@ -116,6 +116,11 @@ export function captionFor(project: Project, product: Product): CaptionPart[] {
         { label: 'Subject line', text: fit(k % 2 ? `${variant} is here` : claim.replace(/[.!]$/, ''), 50), max: 50 },
         { label: 'Preheader', text: fit(story, 90), max: 90 },
       ];
+    case 'video-bg': {
+      const ct = copy.contact;
+      const who = ct.name.trim() && ct.name !== 'Your Name' ? ct.name.trim() : '';
+      return [{ label: 'Display name', text: fit([who, ct.title.trim() && who ? ct.title.trim() : '', name].filter(Boolean).join(' · '), 64), max: 64 }];
+    }
     case 'web-hero':
       return [
         { label: 'Headline', text: fit(claim.replace(/[.]$/, ''), 60), max: 60 },

@@ -26,7 +26,7 @@ export interface PostInfo { id: string; w: number; h: number }
 /** The part of the art canvas that is the post itself (the canvas covers the bleed box). */
 export interface ArtBox { x: number; y: number; w: number; h: number }
 
-export type ScreenLayout = 'feed' | 'story' | 'header' | 'webfeed' | 'webstory' | 'ad';
+export type ScreenLayout = 'feed' | 'story' | 'header' | 'webfeed' | 'webstory' | 'ad' | 'call';
 
 const HEADERS = ['web-hero', 'yt-banner', 'fb-cover', 'x-header', 'li-banner', 'email'];
 const ADS = ['ad-mrec', 'ad-sky', 'ad-half', 'ad-leader'];
@@ -35,6 +35,7 @@ export function screenLayout(spec: ScreenSpec, post: PostInfo): ScreenLayout {
   const a = post.w / post.h;
   const handheld = spec.device === 'phone' || (spec.device === 'tablet' && spec.h > spec.w);
   if (handheld) return a < 0.62 ? 'story' : 'feed';
+  if (post.id === 'video-bg') return 'call';
   if (ADS.includes(post.id)) return 'ad';
   if (HEADERS.includes(post.id) || a >= 2.2) return 'header';
   return a < 0.62 ? 'webstory' : 'webfeed';
@@ -97,6 +98,10 @@ const ICONS: Record<string, Icon> = {
   dots: (c) => { for (const x of [5, 12, 19]) { c.moveTo(x + 1.4, 12); c.arc(x, 12, 1.4, 0, Math.PI * 2); } },
   close: (c) => { c.moveTo(5, 5); c.lineTo(19, 19); c.moveTo(19, 5); c.lineTo(5, 19); },
   back: (c) => { c.moveTo(15, 4.5); c.lineTo(7.5, 12); c.lineTo(15, 19.5); },
+  mic: (c) => { rrPath(c, 9, 3, 6, 11, 3); c.moveTo(5.5, 11); c.bezierCurveTo(5.5, 15, 8.5, 17.5, 12, 17.5); c.bezierCurveTo(15.5, 17.5, 18.5, 15, 18.5, 11); c.moveTo(12, 17.5); c.lineTo(12, 21); },
+  cam: (c) => { rrPath(c, 2.5, 6.5, 13, 11, 2.5); c.moveTo(15.5, 10.5); c.lineTo(21.5, 7); c.lineTo(21.5, 17); c.lineTo(15.5, 13.5); },
+  share: (c) => { rrPath(c, 2.5, 4, 19, 13, 2); c.moveTo(12, 14); c.lineTo(12, 7.5); c.moveTo(9, 10); c.lineTo(12, 7); c.lineTo(15, 10); c.moveTo(8, 20.5); c.lineTo(16, 20.5); },
+  smile: (c) => { c.moveTo(21, 12); c.arc(12, 12, 9, 0, Math.PI * 2); c.moveTo(8, 14); c.bezierCurveTo(9.5, 16.5, 14.5, 16.5, 16, 14); c.moveTo(9, 9.5); c.lineTo(9, 10); c.moveTo(15, 9.5); c.lineTo(15, 10); },
   fwd: (c) => { c.moveTo(9, 4.5); c.lineTo(16.5, 12); c.lineTo(9, 19.5); },
   reload: (c) => { c.moveTo(19.5, 12); c.arc(12, 12, 7.5, 0, Math.PI * 1.6); c.moveTo(19.5, 6); c.lineTo(19.5, 12); c.lineTo(14, 12); },
   lock: (c) => { rrPath(c, 6, 10.5, 12, 10, 2); c.moveTo(8.5, 10.5); c.lineTo(8.5, 7.5); c.arc(12, 7.5, 3.5, Math.PI, 0); c.lineTo(15.5, 10.5); },
@@ -583,6 +588,96 @@ function ad(c: Ctx, s: ScreenSpec, t: Theme, art: HTMLCanvasElement | null, box:
 /* -------------------------------------------------------------------------- */
 
 /** Paint the screen: chrome and the post, at the spec's resolution. */
+/* -------------------------------------------------------------------------- */
+/* Video call                                                                  */
+/* -------------------------------------------------------------------------- */
+
+/** A person on camera, as a soft silhouette (head and shoulders) standing in front of the background. */
+function silhouette(c: Ctx, cx: number, base: number, k: number): void {
+  const g = c.createLinearGradient(0, base - k * 1.25, 0, base);
+  g.addColorStop(0, '#4a4a50');
+  g.addColorStop(1, '#2a2a2e');
+  c.fillStyle = g;
+  c.beginPath();
+  // Shoulders and chest.
+  c.moveTo(cx - k * 0.72, base);
+  c.bezierCurveTo(cx - k * 0.7, base - k * 0.36, cx - k * 0.52, base - k * 0.5, cx - k * 0.2, base - k * 0.56);
+  c.lineTo(cx - k * 0.13, base - k * 0.66);
+  c.lineTo(cx + k * 0.13, base - k * 0.66);
+  c.lineTo(cx + k * 0.2, base - k * 0.56);
+  c.bezierCurveTo(cx + k * 0.52, base - k * 0.5, cx + k * 0.7, base - k * 0.36, cx + k * 0.72, base);
+  c.closePath();
+  c.fill();
+  // Head.
+  c.beginPath();
+  c.ellipse(cx, base - k * 0.93, k * 0.22, k * 0.28, 0, 0, Math.PI * 2);
+  c.fill();
+}
+
+/** A meeting window: the background behind you on the main tile, the others in a strip, the controls below. */
+function call(c: Ctx, s: ScreenSpec, art: HTMLCanvasElement | null, box: ArtBox | null, post: PostInfo): void {
+  const ink = '#f4f4f5', mute = '#9a9aa2';
+  c.fillStyle = '#111113';
+  c.fillRect(0, 0, s.w, s.h);
+  // Title bar: window buttons, the meeting's name and its clock.
+  const top = 40;
+  c.fillStyle = '#1b1b1e';
+  c.fillRect(0, 0, s.w, top);
+  ['#ff5f57', '#febc2e', '#28c840'].forEach((col, i) => dot(c, 20 + i * 20, top / 2, 6, col));
+  c.fillStyle = ink;
+  c.font = `600 13px ${FONT}`;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText('Weekly sync', s.w / 2, top / 2);
+  c.fillStyle = mute;
+  c.font = `500 12px ${FONT}`;
+  c.textAlign = 'right';
+  c.fillText('24:16', s.w - 18, top / 2);
+  c.textAlign = 'left';
+  // Controls.
+  const ctl = 76;
+  const cy = s.h - ctl / 2;
+  const names = ['mic', 'cam', 'share', 'smile'];
+  const gap = 58;
+  const x0 = s.w / 2 - ((names.length - 1) * gap) / 2 - 44;
+  names.forEach((n, i) => { dot(c, x0 + i * gap, cy, 21, '#2c2c30'); icon(c, n, x0 + i * gap - 10, cy - 10, 20, ink); });
+  fillRR(c, x0 + names.length * gap - 6, cy - 19, 76, 38, 19, '#e5484d');
+  c.fillStyle = '#ffffff';
+  c.font = `600 13px ${FONT}`;
+  c.fillText('Leave', x0 + names.length * gap + 13, cy + 1);
+  // The others, in a strip down the right.
+  const pad = 14;
+  const stripW = Math.round(s.w * 0.17);
+  const areaH = s.h - top - ctl - pad;
+  const sx = s.w - pad - stripW;
+  const tiles = 3, th = Math.min((areaH - (tiles - 1) * 10) / tiles, stripW * 0.62);
+  const people = [['#3b5bdb', 'MK'], ['#b5651d', 'JL'], ['#2f9e44', 'RS']] as const;
+  people.forEach(([col, ini], i) => {
+    const ty = top + pad + i * (th + 10);
+    fillRR(c, sx, ty, stripW, th, 10, '#232327');
+    dot(c, sx + stripW / 2, ty + th / 2, Math.min(th, stripW) * 0.22, col);
+    c.fillStyle = '#ffffff';
+    c.font = `600 ${Math.round(Math.min(th, stripW) * 0.15)}px ${FONT}`;
+    c.textAlign = 'center';
+    c.fillText(ini, sx + stripW / 2, ty + th / 2 + 1);
+    c.textAlign = 'left';
+  });
+  // You: the background on the main tile, you in front of it.
+  const mx = pad, my = top + pad, mw = sx - 2 * pad + pad / 2, mh = areaH - pad;
+  const img = drawArt(c, art, box, post, mx, my, mw, mh, DARK, 12);
+  c.save();
+  rr(c, img.x, img.y, img.w, img.h, 12);
+  c.clip();
+  silhouette(c, img.x + img.w / 2, img.y + img.h, img.h * 0.66);
+  c.restore();
+  const tag = 'You';
+  c.font = `600 12.5px ${FONT}`;
+  const tw = c.measureText(tag).width + 22;
+  fillRR(c, img.x + 12, img.y + img.h - 38, tw, 26, 7, 'rgba(0,0,0,0.55)');
+  c.fillStyle = '#ffffff';
+  c.fillText(tag, img.x + 23, img.y + img.h - 24.5);
+}
+
 export function paintScreen(spec: ScreenSpec, art: HTMLCanvasElement | null, box: ArtBox | null, post: PostInfo): HTMLCanvasElement {
   const canvas = createCanvas(spec.w * spec.scale, spec.h * spec.scale);
   const c = context2d(canvas);
@@ -595,6 +690,7 @@ export function paintScreen(spec: ScreenSpec, art: HTMLCanvasElement | null, box
     case 'webfeed': webfeed(c, spec, t, art, box, post); break;
     case 'webstory': webstory(c, spec, t, art, box, post); break;
     case 'ad': ad(c, spec, t, art, box, post); break;
+    case 'call': call(c, spec, art, box, post); break;
   }
   // The phone's camera cut-out is part of the display's black.
   if (spec.island) fillRR(c, (spec.w - 124) / 2, 11, 124, 36, 18, '#000000');

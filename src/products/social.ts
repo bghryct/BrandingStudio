@@ -12,7 +12,7 @@ import { str } from './types';
 import { dim, panel, rectPoly, zone } from './geom';
 
 export type SocialDevice = 'phone' | 'tablet' | 'laptop' | 'monitor';
-export type SocialGroup = 'Instagram & TikTok' | 'Facebook' | 'X' | 'LinkedIn' | 'YouTube' | 'Pinterest' | 'Web & email' | 'Display ads';
+export type SocialGroup = 'Instagram & TikTok' | 'Facebook' | 'X' | 'LinkedIn' | 'YouTube' | 'Pinterest' | 'Web & email' | 'Video calls' | 'Display ads';
 
 export interface SocialFormat {
   id: string;
@@ -56,6 +56,8 @@ export const SOCIAL_FORMATS: SocialFormat[] = [
   { id: 'og', label: 'Link preview (Open Graph)', group: 'Web & email', w: 1200, h: 630, device: 'laptop' },
   { id: 'email', label: 'Email header', group: 'Web & email', w: 1200, h: 400, device: 'laptop' },
   { id: 'web-hero', label: 'Website hero', group: 'Web & email', w: 1920, h: 1080, device: 'monitor' },
+  // The person sits in the middle: type stays out of it.
+  { id: 'video-bg', label: 'Video call background', group: 'Video calls', w: 1920, h: 1080, device: 'laptop', safe: [{ x: 560, y: 250, w: 800, h: 830, label: 'You, on camera' }] },
   { id: 'ad-mrec', label: 'Display ad · 300 × 250', group: 'Display ads', w: 300, h: 250, device: 'laptop' },
   { id: 'ad-leader', label: 'Display ad · 728 × 90', group: 'Display ads', w: 728, h: 90, device: 'laptop' },
   { id: 'ad-sky', label: 'Display ad · 160 × 600', group: 'Display ads', w: 160, h: 600, device: 'laptop' },
