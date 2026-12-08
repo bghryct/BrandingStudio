@@ -480,6 +480,8 @@ export interface BrandBookSettings {
   mockups?: boolean;
   /** The brand board's range as 3D mockups rather than flat artwork. */
   boardMockups?: boolean;
+  /** The mood board: the client's reference images (asset ids), in order. */
+  mood?: { images?: ID[] };
 }
 
 export interface Project {

@@ -11,7 +11,7 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 | Mission, vision, values, voice and tone | Yes | Brand book › Brand story (editable) |
 | Brand copy: product names, claim, story, small print, contact | Yes | Identity › Copy & voice |
 | Naming | Not yet | The name is the client's input |
-| Mood board | Not yet | |
+| Mood board | Yes | Board › Mood board: reference images, colour story, textures, type, tone words, claim, icons; Deliver › Brand book |
 | Audience personas, competitor audit | Not yet | Research work, outside the tool |
 
 ## Identity
@@ -94,8 +94,7 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 
 ## Gaps, most valuable first
 
-1. **Mood board**: the atmosphere of the brand before the identity (textures, imagery, words, colour).
-2. **More merchandise**: notebook, water bottle.
-3. **Environment**: shop sign, billboard, menu.
-4. **Photography direction**: a brand book page on how the brand's pictures look.
-5. **Naming**: name ideas from a brief.
+1. **More merchandise**: notebook, water bottle.
+2. **Environment**: shop sign, billboard, menu.
+3. **Photography direction**: a brand book page on how the brand's pictures look.
+4. **Naming**: name ideas from a brief.

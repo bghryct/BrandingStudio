@@ -13,6 +13,8 @@ export interface ImportOptions {
   replaceImageId?: string;
   /** Use the (single) image as the brand logo. */
   asLogo?: boolean;
+  /** Only add the images to the project (the caller uses the returned asset ids). */
+  assetOnly?: boolean;
 }
 
 const readAsDataUrl = (f: Blob) => new Promise<string>((res, rej) => {
@@ -126,6 +128,7 @@ export async function importFiles(files: File[], opts: ImportOptions = {}): Prom
       s.update((d) => { d.assets[asset.id] = asset; if (opts.asLogo) d.brand.logo.assetId = asset.id; });
       assetIds.push(asset.id);
       if (opts.asLogo) { messages.push('Logo uploaded — every logo item now shows it.'); continue; }
+      if (opts.assetOnly) continue;
       if (opts.replaceImageId) {
         const loc = findElement(useStore.getState().project, opts.replaceImageId);
         if (loc && loc.el.type === 'image') s.updateElement(loc.el.id, { assetId: asset.id, placeholder: false } as Partial<ImageElement>);

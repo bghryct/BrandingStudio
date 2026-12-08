@@ -169,12 +169,16 @@ export default function DeliverView() {
             </Card>
 
             {/* 03 Brand book */}
-            <Card n="03" icon={<BookOpen size={15} />} title="Brand book" files={byGroup.book} on={plan.book.board || plan.book.book || plan.book.slides !== false || plan.book.letter !== false || plan.book.invoice !== false} onToggle={(on) => set('book', { board: on, book: on, slides: on, letter: on, invoice: on })}
+            <Card n="03" icon={<BookOpen size={15} />} title="Brand book" files={byGroup.book} on={plan.book.board || plan.book.book || plan.book.slides !== false || plan.book.letter !== false || plan.book.invoice !== false || plan.book.mood !== false} onToggle={(on) => set('book', { board: on, book: on, slides: on, letter: on, invoice: on, mood: on })}
               desc="The brand board on one page, the guidelines book (logo use, colour, type and the products in use), and office templates for the team: slides, letters and invoices.">
               <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                <div className={clsx('rounded-lg border p-3', plan.book.board ? 'border-ink-600 bg-ink-800/60' : 'border-ink-700')}>
+                <div className={clsx('rounded-lg border p-3', plan.book.board || plan.book.mood !== false ? 'border-ink-600 bg-ink-800/60' : 'border-ink-700')}>
                   <Toggle label={<span className="font-medium">Brand board</span>} checked={plan.book.board} onChange={(board) => set('book', { board })} />
                   <p className="mt-1.5 pl-[34px] text-[10.5px] leading-snug text-ink-400">Logo, palette, typefaces and the range{project.book?.boardMockups ? ' in 3D' : ''} · PNG + SVG</p>
+                  <div className="mt-2.5">
+                    <Toggle label={<span className="font-medium">Mood board</span>} checked={plan.book.mood !== false} onChange={(mood) => set('book', { mood })} />
+                    <p className="mt-1.5 pl-[34px] text-[10.5px] leading-snug text-ink-400">References, colour story, textures, type and tone words · PNG + SVG</p>
+                  </div>
                 </div>
                 <div className={clsx('rounded-lg border p-3', plan.book.book ? 'border-ink-600 bg-ink-800/60' : 'border-ink-700')}>
                   <Toggle label={<span className="font-medium">Brand book PDF</span>} checked={plan.book.book} onChange={(book) => set('book', { book })} />

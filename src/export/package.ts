@@ -5,7 +5,7 @@
  *     01 Logo        every variant × colourway as SVG and PNG, favicon and app icons, avatar, email signature,
  *                    the logo animation, the brand's icon set
  *     02 Colour      ASE, GPL, CSV, CSS, SCSS, JSON tokens, Tailwind, swatch sheet
- *     03 Brand book  brand board (PNG + SVG) and the brand book PDF
+ *     03 Brand book  brand board and mood board (PNG + SVG), the brand book PDF, office templates
  *     04 Print       print-ready PDF per product
  *     05 Artwork     flat artwork per product surface (SVG + PNG)
  *     06 Mockups     3D stills per product: angles, sizes, backdrop or cut-out
@@ -62,8 +62,8 @@ export interface PackagePlan {
   /** `iconSet`: the brand's icon set (missing in plans saved before it existed: on). */
   logo: { on: boolean; svg: boolean; png: boolean; icons: boolean; avatar: boolean; signature?: boolean; motion?: boolean; iconSet?: boolean };
   colour: { on: boolean; swatches: boolean; code: boolean; sheet: boolean; pattern?: boolean };
-  /** Office templates: `slides` (.pptx), `letter` (.docx), `invoice` (.xlsx). Missing in plans saved before they existed (on). */
-  book: { board: boolean; book: boolean; format: BookFormat; slides?: boolean; letter?: boolean; invoice?: boolean };
+  /** Office templates: `slides` (.pptx), `letter` (.docx), `invoice` (.xlsx), and `mood`, the mood board. Missing in plans saved before they existed (on). */
+  book: { board: boolean; book: boolean; format: BookFormat; slides?: boolean; letter?: boolean; invoice?: boolean; mood?: boolean };
   print: { on: boolean; products: Picks };
   artwork: { on: boolean; products: Picks; svg: boolean; png: boolean; dpi: number };
   mockups: { on: boolean; products: Picks; angles: number[]; sizes: number[]; frame: StillFrame; background: StillBackground };
@@ -174,7 +174,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
         ...base,
         logo: { on: true, svg: true, png: true, icons: false, avatar: false },
         colour: { on: true, swatches: true, code: false, sheet: true, pattern: true },
-        book: { board: false, book: true, format: 'a4', slides: false, letter: true, invoice: true },
+        book: { board: false, book: true, format: 'a4', slides: false, letter: true, invoice: true, mood: false },
         mockups: { ...base.mockups, on: false },
         video: { ...base.video, on: false },
         social: { ...base.social, on: false },
@@ -185,7 +185,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
         ...base,
         logo: { on: true, svg: true, png: true, icons: false, avatar: true, signature: true, motion: true, iconSet: false },
         colour: { on: true, swatches: true, code: false, sheet: true, pattern: true },
-        book: { board: false, book: false, format: 'a4', slides: false, letter: false, invoice: false },
+        book: { board: false, book: false, format: 'a4', slides: false, letter: false, invoice: false, mood: false },
         print: { ...base.print, on: false },
         artwork: { ...base.artwork, on: false },
         mockups: { ...base.mockups, angles: [0, 30], sizes: [1080, 2048], frame: 'portrait', background: 'backdrop' },
@@ -199,7 +199,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
         ...base,
         logo: { on: true, svg: true, png: true, icons: true, avatar: true, signature: true },
         colour: { on: true, swatches: false, code: true, sheet: true, pattern: true },
-        book: { board: false, book: false, format: 'a4', slides: false, letter: false, invoice: false },
+        book: { board: false, book: false, format: 'a4', slides: false, letter: false, invoice: false, mood: false },
         print: { ...base.print, on: false },
         artwork: { ...base.artwork, on: false },
         mockups: { ...base.mockups, angles: [0, 30], sizes: [2048], frame: 'square', background: 'transparent' },
@@ -482,6 +482,25 @@ export function planItems(project: Project, plan: PackagePlan, env: PlanEnv = {}
         ctx.progress(0.85);
         const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${BOARD.w}pt" height="${BOARD.h}pt" viewBox="0 0 ${BOARD.w} ${BOARD.h}">${primsToSvg(p, { pxPerPt: 2, idPrefix: 'bb', outlineText: true })}</svg>\n`;
         await ctx.add(`${brand}-brand-board.svg`, svg);
+      },
+    });
+  }
+
+  // 03 Mood board
+  if (plan.book.mood !== false) {
+    items.push({
+      id: 'mood', group: 'book', label: 'Mood board', detail: 'PNG · SVG', files: 2, seconds: 0, heavy: false, weight: 2,
+      run: async (ctx) => {
+        const [{ moodPrims, MOOD }, { boardProducts }, { cachedMockups }, { renderToCanvas, preloadImages }, { primsToSvg }] = await Promise.all([
+          import('../render/moodboard'), import('../render/board'), import('../render/book/mockups'), import('../render/canvasBackend'), import('../render/svgString'),
+        ]);
+        // 3D shots already rendered fill the picture tiles the client's images don't.
+        const p = moodPrims(project, { mockups: cachedMockups(project, boardProducts(project)) });
+        await preloadImages(p);
+        ctx.progress(0.4);
+        await ctx.add(`${brand}-mood-board.png`, await canvasPng(renderToCanvas(p, { x: 0, y: 0, ...MOOD }, 2)));
+        ctx.progress(0.8);
+        await ctx.add(`${brand}-mood-board.svg`, `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${MOOD.w}pt" height="${MOOD.h}pt" viewBox="0 0 ${MOOD.w} ${MOOD.h}">${primsToSvg(p, { pxPerPt: 2, idPrefix: 'mb', outlineText: true })}</svg>\n`);
       },
     });
   }
@@ -939,7 +958,7 @@ const GROUP_BLURB: Record<GroupId, (plan: PackagePlan, project: Project, has: (r
     plan.colour.sheet ? 'A swatch sheet as SVG and PNG.' : '',
     plan.colour.pattern ? 'Pattern: the brand mark repeat as seamless tiles on the primary colour and on light. Drag the SVG into Illustrator\'s Swatches panel (or use it as a Figma image fill, tiled); on the web: background-image: url(pattern.png); background-size: 96px.' : '',
   ].filter(Boolean).join('\n'),
-  book: (_plan, _project, has) => [has(/-brand-board\.(png|svg)$/) ? 'The brand board as PNG and SVG.' : '', has(/-brand-book\.pdf$/) ? 'The brand book (brand guidelines) as a PDF.' : '', has(/-slides\.pptx$/) ? 'The presentation template (.pptx): the brand’s colours, typefaces and logo on a slide master with nine layouts and sample slides. It opens in PowerPoint, Keynote and Google Slides; install the brand fonts first.' : '', has(/-letter\.docx$/) ? 'The letter template (.docx): the logo in the header, the contact details in the footer, the brand type as Word styles and a sample letter to type over. It opens in Word, Pages and Google Docs.' : '', has(/-invoice\.xlsx$/) ? 'The invoice template (.xlsx): the logo, your details and the brand colours, with line items whose amounts, subtotal, tax and total calculate themselves. Type the tax rate into its label cell (0.2 for 20%). It opens in Excel, Numbers and Google Sheets and prints on one page.' : ''].filter(Boolean).join('\n'),
+  book: (_plan, _project, has) => [has(/-brand-board\.(png|svg)$/) ? 'The brand board as PNG and SVG.' : '', has(/-mood-board\.(png|svg)$/) ? 'The mood board (the reference images, colour story, textures, type and tone words) as PNG and SVG.' : '', has(/-brand-book\.pdf$/) ? 'The brand book (brand guidelines) as a PDF.' : '', has(/-slides\.pptx$/) ? 'The presentation template (.pptx): the brand’s colours, typefaces and logo on a slide master with nine layouts and sample slides. It opens in PowerPoint, Keynote and Google Slides; install the brand fonts first.' : '', has(/-letter\.docx$/) ? 'The letter template (.docx): the logo in the header, the contact details in the footer, the brand type as Word styles and a sample letter to type over. It opens in Word, Pages and Google Docs.' : '', has(/-invoice\.xlsx$/) ? 'The invoice template (.xlsx): the logo, your details and the brand colours, with line items whose amounts, subtotal, tax and total calculate themselves. Type the tax rate into its label cell (0.2 for 20%). It opens in Excel, Numbers and Google Sheets and prints on one page.' : ''].filter(Boolean).join('\n'),
   print: () => 'Print-ready PDFs, one per product: CMYK, 3 mm bleed, crop and registration marks, colour bars, the dieline on the CutContour and Fold spot layers, finishes on named spot plates.',
   artwork: (plan) => `Flat artwork of every printed surface, with bleed and the dieline as separate layers${plan.artwork.svg ? ': SVG (type as outlines, 1 unit = 1 pt)' : ''}${plan.artwork.png ? `${plan.artwork.svg ? ' and' : ':'} PNG at ${plan.artwork.dpi} dpi` : ''}.`,
   mockups: (plan) => `3D product shots (${STILL_FRAMES.find((f) => f.value === plan.mockups.frame)?.label.toLowerCase()}), lit as in the 3D view${plan.mockups.background !== 'backdrop' ? '; "-cutout" files have a transparent background' : ''}.`,
