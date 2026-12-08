@@ -282,7 +282,7 @@ export default function DeliverView() {
 
             {/* 08 Social */}
             <Card n="08" icon={<Megaphone size={15} />} title="Social" files={byGroup.social} on={plan.social.on} onToggle={(on) => set('social', { on })}
-              desc="Posts, stories, covers and banners at each platform's exact pixel size, and double size for retina screens.">
+              desc="Posts, stories, covers and banners at each platform's exact pixel size, double size for retina screens, and a motion version of each for stories, reels and video feeds.">
               <ProductPicker {...picker('social', social)}
                 empty={<div className="space-y-2"><div>No social posts yet. Add a social media kit in the Social view, then come back.</div><Button onClick={() => useStore.getState().setView('social')}><Megaphone size={13} /> Open Social</Button></div>} />
               {social.length > 0 && (
@@ -294,6 +294,15 @@ export default function DeliverView() {
                   <Field label="Sizes">
                     <ChipGroup values={plan.social.scales} onChange={(scales) => set('social', { scales })}
                       options={[{ value: 1 as const, label: '1× platform size' }, { value: 2 as const, label: '2× retina' }]} />
+                  </Field>
+                  <Field label="Motion" hint="6 s each, MP4 where the browser can">
+                    <Choice value={plan.social.motion ?? 'none'} onChange={(motion) => set('social', { motion })} options={[
+                      { value: 'none', label: 'Stills only', title: 'Images only' },
+                      { value: 'rise', label: 'Rise', title: 'Each line of type rises out of its own mask; pictures settle in' },
+                      { value: 'pop', label: 'Pop', title: 'Everything springs into place, a beat apart' },
+                      { value: 'wipe', label: 'Wipe', title: 'A block of the accent colour sweeps over each line and leaves it behind' },
+                      { value: 'focus', label: 'Focus', title: 'Out of a soft blur into focus, slow and quiet' },
+                    ]} />
                   </Field>
                 </div>
               )}

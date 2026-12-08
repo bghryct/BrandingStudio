@@ -1,6 +1,6 @@
 import React from 'react';
 import clsx from 'clsx';
-import { Box, Copy, Download, LoaderCircle, MessageSquareText, PenTool, Shuffle, Trash } from 'lucide-react';
+import { Box, Clapperboard, Copy, Download, LoaderCircle, MessageSquareText, PenTool, Shuffle, Trash } from 'lucide-react';
 import { captionFor } from '../../engine/captions';
 import { useStore } from '../../store/store';
 import type { Product, Project } from '../../model/types';
@@ -24,6 +24,7 @@ export interface CardActions {
   shuffle: (id: string) => void;
   setFormat: (id: string, format: string) => void;
   exportOne: (id: string, format: 'png' | 'jpg', scale: 1 | 2) => void;
+  animate: (id: string) => void;
   shot: (id: string, sourceId: string) => void;
   duplicate: (id: string) => void;
   remove: (id: string) => void;
@@ -73,6 +74,7 @@ export function SocialCard({ project, product, active, zones, busy, look, act }:
           <span className="mr-auto truncate pr-1 text-[10.5px] text-ink-400" title="Layout family">{width >= 262 ? familyLabel(product, look) : ''}</span>
           <button type="button" className={iconBtn} title="Edit in Design" disabled={!!busy} onClick={() => act.edit(product.id)}><PenTool size={14} /></button>
           <button type="button" className={iconBtn} title="Try another layout" disabled={!!busy} onClick={() => act.shuffle(product.id)}><Shuffle size={14} /></button>
+          <button type="button" className={iconBtn} title="Animate: a motion version for stories, reels and video feeds" disabled={!!busy} onClick={() => act.animate(product.id)}><Clapperboard size={14} /></button>
           <Popover width={250} align="right" button={({ toggle, ref, open }) => (
             <button ref={ref} type="button" className={clsx(iconBtn, open && 'bg-ink-700 text-ink-100')} title="Add a 3D product shot" disabled={!!busy} onClick={toggle}><Box size={14} /></button>
           )}>

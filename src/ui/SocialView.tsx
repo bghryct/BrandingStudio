@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Download, Plus, RefreshCw, Sparkles } from 'lucide-react';
+import { MotionDialog, useMotionPrefs } from './social/MotionDialog';
+import { MOTION_STYLES } from '../export/logoMotion';
 import { useStore } from '../store/store';
 import { BRAND_PRESETS } from '../model/brands';
 import { SOCIAL_KIT } from '../products/social';
@@ -33,6 +35,8 @@ export default function SocialView() {
   const setLook = (v: string) => { setLookState(v); useDesignStyle.setState({ style: v }); };
   const [busy, setBusy] = useState<Record<string, string>>({});
   const [working, setWorking] = useState<string | null>(null);
+  const [animating, setAnimating] = useState<string | null>(null);
+  const motion = useMotionPrefs();
   const scroller = useRef<HTMLDivElement>(null);
 
   // A post picked in the products panel scrolls into view.
@@ -66,6 +70,7 @@ export default function SocialView() {
       mark(id, 'Exporting…');
       try { const name = await downloadPost(id, format, scale); if (name) s().notify(`Exported ${name}.`); } catch (e) { fail('Export failed', e); } finally { mark(id, null); }
     },
+    animate: (id) => { s().setProduct(id); setAnimating(id); },
     shot: async (id, sourceId) => {
       mark(id, 'Rendering the 3D shot…');
       try {
@@ -86,6 +91,27 @@ export default function SocialView() {
       const n = await downloadAll(format, scale, (d, t) => setWorking(`Exporting ${d} of ${t}…`));
       s().notify(`Exported ${n} image${n === 1 ? '' : 's'} (${format.toUpperCase()} ${scale}×).`);
     } catch (e) { fail('Export failed', e); } finally { setWorking(null); }
+  };
+
+  /** Every post as a video, one after the other, with the motion last chosen in Animate. */
+  const animateAll = async () => {
+    const { exportPostMotion } = await import('../export/postMotion');
+    const { downloadBlob, getVideoSupport } = await import('../export/video');
+    const support = await getVideoSupport();
+    const format = motion.format === 'mp4' && !support.mp4 ? (support.webm ? 'webm' : 'gif') : motion.format === 'webm' && !support.webm ? (support.mp4 ? 'mp4' : 'gif') : motion.format;
+    const list = s().project.products.filter(isSocial);
+    let done = 0;
+    setWorking(`Animating 1 of ${list.length}…`);
+    try {
+      for (const p of list) {
+        setWorking(`Animating ${done + 1} of ${list.length}…`);
+        const out = await exportPostMotion(s().project, p, { style: motion.style, seconds: motion.seconds, ending: motion.ending, format });
+        downloadBlob(out.blob, out.name);
+        done++;
+        await new Promise((r) => setTimeout(r, 350));
+      }
+      s().notify(`Downloaded ${done} motion post${done === 1 ? '' : 's'} (${format.toUpperCase()}).`);
+    } catch (e) { fail('The motion posts could not be made', e); } finally { setWorking(null); }
   };
 
   if (!posts.length) {
@@ -136,12 +162,15 @@ export default function SocialView() {
                 <MenuItem onClick={() => { close(); void exportAll('png', 2); }} hint="retina">PNG 2×</MenuItem>
                 <MenuItem onClick={() => { close(); void exportAll('jpg', 1); }} hint="platform size">JPG 1×</MenuItem>
                 <MenuItem onClick={() => { close(); void exportAll('jpg', 2); }} hint="retina">JPG 2×</MenuItem>
-                <p className="border-t border-ink-700 px-2 pb-1 pt-2 text-[10.5px] leading-snug text-ink-500">A single ZIP with everything is in Deliver.</p>
+                <MenuLabel>Every post, animated</MenuLabel>
+                <MenuItem onClick={() => { close(); void animateAll(); }} hint={`${MOTION_STYLES.find((m) => m.id === motion.style)?.label ?? ''} · ${motion.seconds} s`}>{motion.format === 'gif' ? 'GIF' : motion.format === 'webm' ? 'WebM' : 'MP4'} video</MenuItem>
+                <p className="border-t border-ink-700 px-2 pb-1 pt-2 text-[10.5px] leading-snug text-ink-500">Videos use the style, length and ending last chosen in Animate (the clapperboard on a post). A single ZIP with everything is in Deliver.</p>
               </div>
             )}
           </Popover>
         </div>
       </header>
+      {animating && <MotionDialog productId={animating} onClose={() => setAnimating(null)} />}
       <div ref={scroller} className="scroll-thin min-h-0 flex-1 overflow-y-auto px-5 pb-12 pt-4">
         <div className="flex flex-wrap items-start gap-x-8 gap-y-7">
         {groups.map(({ g, items }) => (

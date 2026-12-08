@@ -54,6 +54,8 @@ export type StillFrame = 'square' | 'portrait' | 'landscape';
 export type VideoFrame = 'square' | 'portrait' | 'story' | 'landscape';
 export type StillBackground = 'backdrop' | 'transparent' | 'both';
 export type BookFormat = 'a4' | 'letter' | 'slides';
+export type SocialMotion = 'none' | 'rise' | 'pop' | 'wipe' | 'focus';
+export const SOCIAL_MOTIONS: SocialMotion[] = ['none', 'rise', 'pop', 'wipe', 'focus'];
 
 export interface PackagePlan {
   logo: { on: boolean; svg: boolean; png: boolean; icons: boolean; avatar: boolean; signature?: boolean; motion?: boolean };
@@ -64,7 +66,8 @@ export interface PackagePlan {
   artwork: { on: boolean; products: Picks; svg: boolean; png: boolean; dpi: number };
   mockups: { on: boolean; products: Picks; angles: number[]; sizes: number[]; frame: StillFrame; background: StillBackground };
   video: { on: boolean; products: Picks; modes: Record<string, string>; format: VideoFormat; frames: VideoFrame[]; duration: number; endCard?: boolean };
-  social: { on: boolean; products: Picks; png: boolean; jpg: boolean; scales: (1 | 2)[] };
+  /** `motion`: a motion version of every post in that style (missing or 'none': stills only). */
+  social: { on: boolean; products: Picks; png: boolean; jpg: boolean; scales: (1 | 2)[]; motion?: SocialMotion };
   /** A one-page website from the brand (with cut-out 3D shots of the range). */
   web: { on: boolean; shots: boolean };
   source: { on: boolean };
@@ -155,7 +158,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
     artwork: { on: true, products: all(project, physical), svg: true, png: true, dpi: 300 },
     mockups: { on: true, products: all(project, physical), angles: [0, 30, 90, 180], sizes: [2048], frame: 'square', background: 'both' },
     video: { on: true, products: all(project, physical), modes: {}, format: mp4, frames: ['square'], duration: 6 },
-    social: { on: true, products: all(project, isSocial), png: true, jpg: false, scales: [1, 2] },
+    social: { on: true, products: all(project, isSocial), png: true, jpg: false, scales: [1, 2], motion: 'rise' },
     web: { on: true, shots: true },
     source: { on: true },
   };
@@ -185,7 +188,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
         artwork: { ...base.artwork, on: false },
         mockups: { ...base.mockups, angles: [0, 30], sizes: [1080, 2048], frame: 'portrait', background: 'backdrop' },
         video: { ...base.video, frames: ['square', 'story'], duration: 6 },
-        social: { ...base.social, on: hasSocial, png: true, jpg: true, scales: [1, 2] },
+        social: { ...base.social, on: hasSocial, png: true, jpg: true, scales: [1, 2], motion: 'rise' },
         web: { ...base.web, on: false },
         source: { on: false },
       };
@@ -199,7 +202,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
         artwork: { ...base.artwork, on: false },
         mockups: { ...base.mockups, angles: [0, 30], sizes: [2048], frame: 'square', background: 'transparent' },
         video: { ...base.video, on: false, format: support?.webm ? 'webm' : mp4, frames: ['landscape'] },
-        social: { ...base.social, on: hasSocial, png: true, jpg: false, scales: [1, 2] },
+        social: { ...base.social, on: hasSocial, png: true, jpg: false, scales: [1, 2], motion: 'none' },
         source: { on: false },
       };
     case 'presentation':
@@ -230,7 +233,7 @@ export function planSignature(plan: PackagePlan, project: Project): string {
     artwork: plan.artwork.on && { p: res('artwork'), s: plan.artwork.svg, n: plan.artwork.png, d: plan.artwork.dpi },
     mockups: plan.mockups.on && { p: res('mockups'), a: sorted(plan.mockups.angles), s: sorted(plan.mockups.sizes), f: plan.mockups.frame, b: plan.mockups.background },
     video: plan.video.on && { p: res('video'), m: modes, f: plan.video.format, r: [...plan.video.frames].sort(), d: plan.video.duration, e: !!plan.video.endCard },
-    social: plan.social.on && { p: res('social'), png: plan.social.png, jpg: plan.social.jpg, s: [...plan.social.scales].sort() },
+    social: plan.social.on && { p: res('social'), png: plan.social.png, jpg: plan.social.jpg, s: [...plan.social.scales].sort(), m: plan.social.motion ?? 'none' },
   });
 }
 
@@ -259,6 +262,7 @@ export function mergePlan(stored: unknown, project: Project, support?: VideoSupp
   if (!['mp4', 'webm', 'gif'].includes(out.video.format)) out.video.format = base.video.format;
   if (!VIDEO_DURATIONS.includes(out.video.duration)) out.video.duration = base.video.duration;
   if (!ARTWORK_DPI.includes(out.artwork.dpi)) out.artwork.dpi = base.artwork.dpi;
+  if (!SOCIAL_MOTIONS.includes(out.social.motion ?? 'none')) out.social.motion = base.social.motion;
   if (!out.video.modes || typeof out.video.modes !== 'object') out.video.modes = {};
   return out;
 }
@@ -661,11 +665,13 @@ export function planItems(project: Project, plan: PackagePlan, env: PlanEnv = {}
   }
 
   // 08 Social
-  if (plan.social.on && (plan.social.png || plan.social.jpg) && plan.social.scales.length) {
+  const socialMotion = plan.social.motion ?? 'none';
+  if (plan.social.on && (((plan.social.png || plan.social.jpg) && plan.social.scales.length) || socialMotion !== 'none')) {
     const s = plan.social;
     const formats = [s.png && 'png', s.jpg && 'jpg'].filter(Boolean) as ('png' | 'jpg')[];
-    const scales = [...s.scales].sort();
+    const scales = formats.length ? [...s.scales].sort() : [];
     for (const p of pickedProducts(plan, 'social', project)) {
+      if (!formats.length || !scales.length) break;
       const files = formats.length * scales.length;
       items.push({
         id: `social:${p.id}`, group: 'social', label: label(p), detail: `${formats.map((f) => f.toUpperCase()).join(' + ')} · ${scales.map((x) => `${x}×`).join(' + ')}`,
@@ -689,6 +695,22 @@ export function planItems(project: Project, plan: PackagePlan, env: PlanEnv = {}
           }
         },
       });
+    }
+    if (socialMotion !== 'none') {
+      const fmt: VideoFormat = env.support ? (env.support.mp4 ? 'mp4' : env.support.webm ? 'webm' : 'gif') : 'mp4';
+      const style = socialMotion;
+      for (const p of pickedProducts(plan, 'social', project)) {
+        items.push({
+          id: `social-motion:${p.id}`, group: 'social', label: `${label(p)} · motion`, detail: `${style[0].toUpperCase()}${style.slice(1)} · ${fmt.toUpperCase()} · 6 s`,
+          files: 1, seconds: 2, heavy: false, weight: 3, productId: p.id,
+          run: async (ctx) => {
+            aborted(ctx.signal);
+            const { exportPostMotion } = await import('./postMotion');
+            const r = await exportPostMotion(project, p, { style, seconds: 6, ending: 'hold', format: fmt, signal: ctx.signal, onProgress: (f) => ctx.progress(f) });
+            await ctx.add(`${brand}-${fileOf(p)}.${fmt}`, r.blob);
+          },
+        });
+      }
     }
     const posts = pickedProducts(plan, 'social', project);
     if (posts.length) {
@@ -911,7 +933,7 @@ const GROUP_BLURB: Record<GroupId, (plan: PackagePlan, project: Project, has: (r
   artwork: (plan) => `Flat artwork of every printed surface, with bleed and the dieline as separate layers${plan.artwork.svg ? ': SVG (type as outlines, 1 unit = 1 pt)' : ''}${plan.artwork.png ? `${plan.artwork.svg ? ' and' : ':'} PNG at ${plan.artwork.dpi} dpi` : ''}.`,
   mockups: (plan) => `3D product shots (${STILL_FRAMES.find((f) => f.value === plan.mockups.frame)?.label.toLowerCase()}), lit as in the 3D view${plan.mockups.background !== 'backdrop' ? '; "-cutout" files have a transparent background' : ''}.`,
   video: (plan) => `3D animations, ${plan.video.duration} s each${plan.video.format === 'gif' ? ', GIF loops' : plan.video.format === 'webm' ? ', WebM (VP9/VP8)' : ', MP4 (H.264)'}.`,
-  social: () => 'Social posts and banners at each platform\'s exact pixel size ("@2x" files are double size, for retina screens), and captions.txt with the words for each: captions and hashtags, bios, titles, subject lines, ad headlines.',
+  social: (plan) => `Social posts and banners at each platform's exact pixel size ("@2x" files are double size, for retina screens)${(plan.social.motion ?? 'none') !== 'none' ? ', a 6-second motion version of each (the video beside each image: the post comes together item by item, for stories, reels and video feeds)' : ''}, and captions.txt with the words for each: captions and hashtags, bios, titles, subject lines, ad headlines.`,
   web: () => 'A one-page website in the brand: open index.html to preview, upload the folder to any static host to publish (see its README.txt).',
   source: () => 'The project file: open it in Branding Studio (File › Open project) to edit everything in this kit.',
 };
