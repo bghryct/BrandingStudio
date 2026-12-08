@@ -24,6 +24,8 @@ const LIGHTS: { id: LightingPreset; label: string }[] = [
   { id: 'studio', label: 'Studio' }, { id: 'soft-box', label: 'Soft box' }, { id: 'window', label: 'Window' },
   { id: 'golden-hour', label: 'Golden hour' }, { id: 'dramatic', label: 'Dramatic' }, { id: 'top-down', label: 'Top-down' },
   { id: 'overcast', label: 'Overcast' }, { id: 'gallery', label: 'Gallery' }, { id: 'night', label: 'Night' },
+  { id: 'spotlight', label: 'Spotlight' }, { id: 'rim', label: 'Rim light' }, { id: 'neon', label: 'Neon' },
+  { id: 'sunset', label: 'Sunset' }, { id: 'noir', label: 'Noir' }, { id: 'beauty', label: 'Beauty' },
 ];
 
 const BACKDROPS: { id: BackdropPreset; label: string; color: string; color2: string }[] = [
@@ -66,7 +68,7 @@ function onSet(products: Product[], activeId: string, lineup: boolean): Product[
 const LYING = ['card', 'letterhead', 'pillow'];
 const ROLLING = ['can', 'bottle', 'jar', 'tube', 'cup'];
 const FOLDING = ['tuck-reverse', 'tuck-straight', 'mailer', 'sleeve', 'pillow', 'paper-bag'];
-const OPENING = ['sleeve', 'tube', 'card'];
+const OPENING = ['sleeve', 'tube', 'card', 'noodles'];
 const POURING = ['can', 'bottle'];
 const DRINKS = ['can', 'bottle', 'cup'];
 
@@ -421,6 +423,12 @@ const LOOKS: { id: string; label: string; swatch: string; set: Parameters<Return
   { id: 'gallery', label: 'Gallery', swatch: '#b9b6b0', set: { lighting: 'gallery', light: {}, backdrop: 'concrete', ground: true, env: 'auto', dew: 0, ice: 0 } },
   { id: 'kitchen', label: 'Wood table', swatch: '#a87a52', set: { lighting: 'window', light: {}, backdrop: 'wood', ground: true, env: 'auto' } },
   { id: 'marble', label: 'Marble', swatch: '#ecebe8', set: { lighting: 'overcast', light: {}, backdrop: 'marble', ground: true, env: 'auto', dew: 0, ice: 0 } },
+  { id: 'spot', label: 'Spotlight', swatch: 'radial-gradient(circle at 50% 30%, #6b6a70, #111014 70%)', set: { lighting: 'spotlight', light: {}, backdrop: 'solid', color: '#141317', color2: '#08070a', ground: true, env: 'auto', dew: 0, ice: 0 } },
+  { id: 'neon', label: 'Neon night', swatch: 'linear-gradient(135deg, #ff2fb4, #2a0a3c 55%, #21e3ff)', set: { lighting: 'neon', light: {}, backdrop: 'gradient', color: '#3a0d4a', color2: '#12061c', ground: true, env: 'auto', dew: 0, ice: 0 } },
+  { id: 'sunset', label: 'Sunset', swatch: 'linear-gradient(180deg, #f6a65a, #c4503a)', set: { lighting: 'sunset', light: {}, backdrop: 'gradient', color: '#f1b07a', color2: '#b95a44', ground: true, env: 'auto' } },
+  { id: 'noir', label: 'Noir', swatch: 'repeating-linear-gradient(170deg, #d8d8d8 0 4px, #101010 4px 9px)', set: { lighting: 'noir', light: {}, backdrop: 'solid', color: '#1a1a1c', color2: '#0b0b0c', ground: true, env: 'auto', dew: 0, ice: 0 } },
+  { id: 'beauty', label: 'Beauty', swatch: 'linear-gradient(180deg, #2b2a30, #0e0d11)', set: { lighting: 'beauty', light: {}, backdrop: 'gradient', color: '#2a292f', color2: '#0c0b0f', ground: true, env: 'auto', dew: 0, ice: 0 } },
+  { id: 'rim', label: 'Backlit', swatch: 'radial-gradient(circle at 50% 50%, #1a1a1e 45%, #e8e4dc 100%)', set: { lighting: 'rim', light: {}, backdrop: 'solid', color: '#121115', color2: '#070609', ground: true, env: 'auto' } },
   { id: 'cutout', label: 'Cut-out', swatch: 'repeating-conic-gradient(#3a3940 0% 25%, #2b2a2f 0% 50%) 50% / 8px 8px', set: { lighting: 'studio', light: {}, backdrop: 'transparent', ground: false } },
 ];
 
