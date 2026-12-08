@@ -42,7 +42,7 @@ const FONT_EXT = /\.(ttf|otf|woff2?|ttc|otc)$/i;
  * Record uploaded faces in the project (a face already in it is not listed twice; a revised file
  * of a face takes its place) and say what happened.
  */
-function fontMessage(results: UploadResult[], fileName: string): string {
+function fontMessage(results: UploadResult[] & { skipped?: number }, fileName: string): string {
   const s = useStore.getState();
   const fonts = s.project.fonts;
   const added: UploadResult[] = [];
@@ -61,9 +61,10 @@ function fontMessage(results: UploadResult[], fileName: string): string {
   const variable = results.some((r) => r.variable) ? ' (variable)' : '';
   const styles = added.length > 1 ? ` · ${added.length} styles` : '';
   const browser = results.some((r) => r.browserOnly) ? ' The browser sets it (this app can’t shape it), and PDFs print it as an image.' : '';
+  const skipped = results.skipped ? ` ${results.skipped} more style${results.skipped === 1 ? '' : 's'} in this very large collection were left out: upload the styles you need as separate fonts.` : '';
   if (!added.length && !updated.length) return `Font ${name} is already in this project.`;
-  if (!added.length) return `Font ${name} updated from ${fileName}.${browser}`;
-  return `Font ${name}${variable}${styles} added.${browser}`;
+  if (!added.length) return `Font ${name} updated from ${fileName}.${browser}${skipped}`;
+  return `Font ${name}${variable}${styles} added.${browser}${skipped}`;
 }
 
 /** The middle of the surface being edited, in surface coordinates. */

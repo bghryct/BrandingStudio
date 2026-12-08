@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import clsx from 'clsx';
-import { useStore, loadAutosave, startAutosave, rawAutosave, startInSafeMode, markOpening, keepRecoveredAutosave } from './store/store';
-import { ensureFamily } from './engine/fonts';
+import { useStore, loadAutosave, startAutosave, rawAutosave, startInSafeMode, markOpening, keepRecoveredAutosave, recoveredAutosave } from './store/store';
+import { ensureFamily, preferFallbacks } from './engine/fonts';
 import { ensureHyphenation } from './engine/hyphenate';
 import { TopBar } from './ui/TopBar';
 import { Toolbar } from './ui/Toolbar';
@@ -53,11 +53,15 @@ export default function App() {
       // background tab, and a project opened there would look like one that never finished.)
       setTimeout(() => markOpening(false), 1000);
     })();
+    // Characters a face lacks are filled in from the brand kit's typefaces first.
+    const prefer = () => { const f = useStore.getState().project.brand.fonts; preferFallbacks([f.body, f.headline, f.accent]); };
+    prefer();
+    const unsub = useStore.subscribe((st, prev) => { if (st.project.brand.fonts !== prev.project.brand.fonts) prefer(); });
     // Warm the faces the starter brand uses and the hyphenation patterns.
     const kit = useStore.getState().project.brand;
     for (const f of [kit.fonts.headline, kit.fonts.body, kit.fonts.accent, 'inter']) void ensureFamily(f);
     void ensureHyphenation('en-us');
-    return () => { cancelled = true; };
+    return () => { cancelled = true; unsub(); };
   }, []);
 
   return (
@@ -76,7 +80,9 @@ export default function App() {
 async function openInSafeMode(setAutosave: (on: boolean) => void) {
   const raw = await rawAutosave();
   if (!raw) return;
-  const kept = await keepRecoveredAutosave(raw);
+  // Asked for by the address (?safe) with a project already kept aside: that one stays (reloading
+  // the address would otherwise replace it with whatever was autosaved in safe mode since).
+  const kept = SAFE_MODE === 'forced' && (await recoveredAutosave()) ? true : await keepRecoveredAutosave(raw);
   let json: string | null = null;
   try { json = JSON.stringify({ format: 'branding-studio', version: 1, savedAt: new Date().toISOString(), project: raw, fonts: [] }); } catch { /* too large for one string */ }
   // Downloaded once per project and tab (an address ending in ?safe would otherwise download it on

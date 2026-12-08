@@ -152,6 +152,9 @@ export function TextStoryEditor({ elementId, anchor, viewport }: { elementId: st
         onSelect={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart)}
         onKeyDown={(e) => {
           e.stopPropagation();
+          // Korean, Japanese and Chinese input methods compose a character over several keys: Esc
+          // and Enter then belong to the input method (cancel / confirm a conversion), not to us.
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
           if (e.key === 'Escape') useStore.getState().setTextEditing(null);
           // InDesign's pair kerning keys: ⌥← / ⌥→ by 10/1000 em, with ⇧ by 50.
           if (e.altKey && !e.metaKey && !e.ctrlKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && ref.current && ref.current.selectionStart === ref.current.selectionEnd) {

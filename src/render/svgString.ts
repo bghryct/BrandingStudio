@@ -3,7 +3,7 @@
  * Used by the editor (per element, memoised) and by the SVG export (whole pages / spreads).
  */
 import type { Paint, Prim, TextRun, PathPrim, ImagePrim, RasterPrim, GroupPrim, TextPrim } from './primitives';
-import { fontFeatureCss, fontVariationCss, shape, glyphPath, canOutline, glyphKerns } from '../engine/fonts';
+import { fontFeatureCss, fontVariationCss, shape, glyphPath, canOutline, glyphKerns, expandRun } from '../engine/fonts';
 
 export interface SvgOptions {
   /** Device pixels per pt used to rasterise RasterPrims. */
@@ -126,7 +126,7 @@ function runOutlines(r: TextRun, w: Writer): string | null {
 
 function textSvg(p: TextPrim, w: Writer): string {
   let out = '';
-  for (const r of p.runs) {
+  for (const r of p.runs.flatMap((x) => expandRun(x))) {
     // Kerned runs (optical or manual pairs) are drawn from outlines so they match the PDF exactly.
     const kerned = !!r.kern && r.kern.some((k) => k);
     if (w.opts.outlineText || kerned) {

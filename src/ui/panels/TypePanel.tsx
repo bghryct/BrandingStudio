@@ -6,7 +6,8 @@ import { useStore } from '../../store/store';
 import { findElement } from '../../model/surfaces';
 import type { TextElement, TextStyle, DropCapFrame } from '../../model/types';
 import { Section, Row, NumberField, Slider, Select, Toggle, ColorField, Segmented, Hint } from '../controls';
-import { getFamily, getFace, resolveFont, useFontStore, familyOptions, familyValue } from '../../engine/fonts';
+import { getFamily, getFace, resolveFont, useFontStore, familyOptions, familyValue, coverageReport } from '../../engine/fonts';
+import type { FontRef } from '../../render/primitives';
 import { HYPHEN_LANGUAGES } from '../../engine/hyphenate';
 import { FrameStyleSection, StylesManager } from './StylesPanel';
 import type { KerningMode } from '../../model/types';
@@ -66,6 +67,7 @@ function TypeControls({ el }: { el: TextElement }) {
       <Section title="Character" id="type-char">
         <Select label="Typeface" value={familyValue(st.fontFamily)} options={familyOptions(st.fontFamily)} onChange={(v) => set((d) => { d.fontFamily = v; d.axes = {}; })} />
         <p className="text-[10.5px] leading-snug text-ink-400"><span className="text-ink-300">{fam.classification}.</span> {fam.note}</p>
+        <CoverageHint text={el.text} font={ref} family={fam.name} />
         <Row>
           <NumberField label="Size" unit="pt" value={st.fontSize} min={2} max={720} step={0.5} onScrubStart={begin} onChange={(v) => set((d) => {
             const ratio = d.leading / d.fontSize;
@@ -215,10 +217,30 @@ function TypeControls({ el }: { el: TextElement }) {
 
       <StylesManager />
 
-      <Section title="Direction" id="type-dir" defaultOpen={false}>
-        <Segmented value={st.direction} onChange={(v) => set((d) => { d.direction = v; })} options={[{ value: 'ltr', label: 'Left → right' }, { value: 'rtl', label: 'Right → left' }]} />
+      <Section title="Direction" id="type-dir" defaultOpen={st.writingMode === 'vertical'}>
+        <Segmented value={st.writingMode === 'vertical' ? 'vertical' : 'horizontal'} onChange={(v) => set((d) => { d.writingMode = v; })} options={[{ value: 'horizontal', label: 'Horizontal' }, { value: 'vertical', label: 'Vertical (縦書き)' }]} />
+        {st.writingMode === 'vertical' ? (
+          <>
+            <Toggle label="Upright figures (tate-chū-yoko)" checked={st.tateChuYoko} onChange={(v) => set((d) => { d.tateChuYoko = v; })} hint="Numbers of up to three digits sit upright across the column; longer numbers and Latin words turn sideways" />
+            <Hint>Columns run top to bottom, right to left, with vertical punctuation and line-break rules for Japanese and Chinese. Each paragraph starts a new column. Styles and italics apply to horizontal text only.</Hint>
+          </>
+        ) : (
+          <Segmented value={st.direction} onChange={(v) => set((d) => { d.direction = v; })} options={[{ value: 'ltr', label: 'Left → right' }, { value: 'rtl', label: 'Right → left' }]} />
+        )}
       </Section>
     </div>
   );
 }
 
+/** Says when the typeface lacks characters of the text, and what sets them instead. */
+function CoverageHint({ text, font, family }: { text: string; font: FontRef; family: string }) {
+  const r = coverageReport(text, font);
+  if (!r) return null;
+  const sample = r.missing.slice(0, 8).join(' ');
+  return (
+    <p className="rounded border border-ink-700 bg-ink-900 px-2 py-1.5 text-[10.5px] leading-snug text-ink-300">
+      {r.fallbacks.length > 0 && <>Some characters aren’t in {family}: they’re set in {r.fallbacks.join(', ')}. </>}
+      {r.missing.length > 0 && <>No loaded font has {sample}{r.missing.length > 8 ? ' …' : ''}: the browser draws {r.missing.length === 1 ? 'it' : 'them'}, and PDFs print {r.missing.length === 1 ? 'it' : 'them'} as an image. Upload a font that covers this script in the Fonts tab.</>}
+    </p>
+  );
+}

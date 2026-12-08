@@ -86,8 +86,13 @@ export const TUBE_TEMPLATE: ProductTemplate = {
 /* -------------------------------------------------------------------------- */
 
 export function pouchGeometry(o: Opts) {
-  const W = num(o, 'width', mm(140)), H = num(o, 'height', mm(210)), G = num(o, 'gusset', mm(40));
-  return { W, H, G, side: mm(5), top: mm(10), zip: bool(o, 'zipper', true), zipY: mm(26), notchY: mm(16) };
+  const W = num(o, 'width', mm(140)), H = num(o, 'height', mm(210));
+  const zip = bool(o, 'zipper', true), top = mm(10), zipY = mm(26);
+  // The gusset folds under the bottom of the face: it can't reach the zipper or the top seal (a
+  // 150 mm gusset on an 80 mm pouch put its fold above the panel and squashed the 3D pouch flat).
+  const maxG = Math.max(mm(10), Math.min(H * 0.45, H - (zip ? zipY + mm(12) : top + mm(20))));
+  const G = Math.min(num(o, 'gusset', mm(40)), maxG);
+  return { W, H, G, side: mm(5), top, zip, zipY, notchY: mm(16) };
 }
 
 export const POUCH_FILMS = [

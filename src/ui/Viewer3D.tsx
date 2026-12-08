@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
+import { create } from 'zustand';
 import { Play, Pause, RotateCcw, Camera, Film, Image as ImageIcon, PanelLeft } from 'lucide-react';
 import { useStore } from '../store/store';
 import { ProductScene, SCENE_UNITS_PER_PT } from '../three/ProductScene';
@@ -82,10 +83,12 @@ export default function Viewer3D() {
   /** Density the hero's textures were built at (px per pt), and the latest state the sharpener reads. */
   const densityRef = useRef<{ id: string; ppp: number }>({ id: '', ppp: 0 });
   const liveRef = useRef<{ project: typeof project; products: Product[]; fontVersion: number }>({ project, products: [], fontVersion });
-  const sharpenRef = useRef<{ busy: boolean; again: boolean }>({ busy: false, again: false });
+  const sharpenRef = useRef<{ busy: boolean; again: boolean; done: Promise<void> | null }>({ busy: false, again: false, done: null });
   const [playing, setPlaying] = useState(true);
   const [building, setBuilding] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  /** Texture failures are their own message: cleared on the next successful pass, not left over the view. */
+  const [texError, setTexError] = useState<string | null>(null);
   /** Bumps when the Blender assets (cloth garments, ice, normal maps) have loaded: models rebuild. */
   const [assetsReady, setAssetsReady] = useState(0);
   useEffect(() => { let live = true; void preloadAssets().then(() => { if (live) setAssetsReady((v) => v + 1); }); return () => { live = false; }; }, []);
@@ -143,7 +146,12 @@ export default function Viewer3D() {
       if (el) sc.resize(el.clientWidth, el.clientHeight, Math.min(2, window.devicePixelRatio || 1));
     });
     if (wrapRef.current) ro.observe(wrapRef.current);
-    return () => { ro.disconnect(); window.clearTimeout(timer); sc.onCameraChange = null; sc.dispose(); sceneRef.current = null; };
+    return () => {
+      ro.disconnect(); window.clearTimeout(timer); sc.onCameraChange = null;
+      // An export still running would keep the GPU busy on a dead renderer, then download anyway.
+      useExportJob.getState().cancel?.();
+      sc.dispose(); sceneRef.current = null;
+    };
   }, []);
 
   const refreshOpts = () => ({
@@ -192,6 +200,7 @@ export default function Viewer3D() {
     setBuilding(true);
     const t = setTimeout(async () => {
       try {
+        let failed: string | null = null;
         for (let i = 0; i < products.length; i++) {
           const p = products[i];
           const prev = texRef.current.get(p.id);
@@ -199,18 +208,22 @@ export default function Viewer3D() {
             if (i === 0) { densityRef.current = { id: p.id, ppp: prev.ppp }; void sharpen(); }
             continue;
           }
-          const want = i === 0 ? demandNow() : 0;
-          const tex = await buildProductTextures(project, p, { signal, maxPx: i === 0 ? 2560 : 1400, ppp: want || undefined });
-          if (!tex || signal.cancelled) return;
-          const ppp = i === 0 ? effectiveDensity(p, want) : 0;
-          texRef.current.set(p.id, { product: p, version: fontVersion, tex, ppp });
-          if (i === 0) densityRef.current = { id: p.id, ppp };
-          modelsRef.current[i]?.applyTextures(tex);
-          sceneRef.current?.invalidate();
+          // One product's failure leaves the others of a line-up textured.
+          try {
+            const want = i === 0 ? demandNow() : 0;
+            const tex = await buildProductTextures(project, p, { signal, maxPx: i === 0 ? 2560 : 1400, ppp: want || undefined });
+            if (!tex || signal.cancelled) return;
+            const ppp = i === 0 ? effectiveDensity(p, want) : 0;
+            texRef.current.set(p.id, { product: p, version: fontVersion, tex, ppp });
+            if (i === 0) densityRef.current = { id: p.id, ppp };
+            modelsRef.current[i]?.applyTextures(tex);
+            sceneRef.current?.invalidate();
+          } catch (e) {
+            console.error(e);
+            failed ??= `Could not render the artwork of ${p.name}: ${(e as Error).message}`;
+          }
         }
-      } catch (e) {
-        console.error(e);
-        setError(`Could not render textures: ${(e as Error).message}`);
+        if (!signal.cancelled) setTexError(failed);
       } finally {
         if (!signal.cancelled) setBuilding(false);
       }
@@ -252,7 +265,13 @@ export default function Viewer3D() {
   /** Sharpen the hero's textures for the current view (or an export of width × height). */
   async function sharpen(width?: number, height?: number): Promise<void> {
     const flight = sharpenRef.current;
-    if (flight.busy) { flight.again = true; return; }
+    if (flight.busy) {
+      // An export needs the sharpness of its own size: wait for the pass in flight, then ask again.
+      // (Returning at once sent exports out with textures sized for the screen.)
+      if (width && height && flight.done) { await flight.done.catch(() => undefined); return sharpen(width, height); }
+      flight.again = true;
+      return;
+    }
     const { project: pr, products: list, fontVersion: fv } = liveRef.current;
     const hero = list[0];
     const s = sceneRef.current;
@@ -263,6 +282,8 @@ export default function Viewer3D() {
     const eff = effectiveDensity(hero, want);
     if (eff <= cur.ppp * 1.15) return;
     flight.busy = true;
+    let settle: () => void = () => undefined;
+    flight.done = new Promise<void>((r) => { settle = r; });
     try {
       const tex = await buildProductTextures(pr, hero, { maxPx: 2560, ppp: want });
       if (!tex || liveRef.current.products[0] !== hero) return;
@@ -274,6 +295,7 @@ export default function Viewer3D() {
       console.warn('3D textures: could not sharpen', e);
     } finally {
       flight.busy = false;
+      settle();
       if (flight.again) { flight.again = false; void sharpen(); }
     }
   }
@@ -305,7 +327,9 @@ export default function Viewer3D() {
         <canvas ref={canvasRef} className="block h-full w-full" />
         {!hero && <div className="absolute inset-0 flex items-center justify-center text-[12px] text-ink-700">Add a product to see it in 3D.</div>}
         {error && <div className="absolute inset-0 flex items-center justify-center p-8 text-center text-[13px] text-ink-900">{error}</div>}
+        {!error && texError && <div className="absolute inset-x-3 top-12 rounded bg-black/60 px-2 py-1 text-center text-[11px] text-white">{texError}</div>}
         {building && !error && hero && <div className="absolute left-3 top-3 rounded bg-black/55 px-2 py-1 text-[11px] text-white">Rendering artwork…</div>}
+        {!st.panel && <ExportOverlay />}
         <div className="absolute right-3 top-3 flex items-center gap-1 rounded-lg bg-black/50 p-1 backdrop-blur">
           <button type="button" title={st.panel ? 'Hide scene panel' : 'Show scene panel'} className="rounded p-1.5 text-white/80 hover:bg-white/10" onClick={() => st.set({ panel: !st.panel })}><PanelLeft size={14} /></button>
           <button type="button" title="Reset camera" className="rounded p-1.5 text-white/80 hover:bg-white/10" onClick={() => sceneRef.current?.resetCamera()}><RotateCcw size={14} /></button>
@@ -469,6 +493,25 @@ function ScenePanel({ anims, mode, startMode }: { anims: typeof ANIMATIONS; mode
   );
 }
 
+/**
+ * The export in progress (still, photo or video), shared by the scene panel that started it and the
+ * view: hiding the panel keeps the export and shows its progress and Cancel over the view; leaving
+ * the 3D view cancels it.
+ */
+const useExportJob = create<{ label: string | null; p: number; cancel: (() => void) | null }>(() => ({ label: null, p: 0, cancel: null }));
+
+/** Progress of an export over the view while the scene panel (and its Cancel button) is hidden. */
+function ExportOverlay() {
+  const job = useExportJob();
+  if (!job.label) return null;
+  return (
+    <div className="absolute left-3 top-3 flex items-center gap-2 rounded bg-black/60 px-2 py-1 text-[11px] text-white backdrop-blur">
+      <span>Exporting {job.label.toLowerCase()} · {Math.round(job.p * 100)}%</span>
+      {job.cancel && <button type="button" className="rounded px-1.5 py-0.5 text-white/80 hover:bg-white/15" onClick={() => job.cancel?.()}>Cancel</button>}
+    </div>
+  );
+}
+
 function ExportPanel({ scene, wrap, title, mode, duration, prepare, onDone }: { scene: React.MutableRefObject<ProductScene | null>; wrap: React.RefObject<HTMLDivElement | null>; title: string; mode: AnimationMode; duration: number; prepare: (w: number, h: number) => Promise<void>; onDone: () => void }) {
   const st = useScene3D();
   const [orientation, setOrientation] = useState<OrientationId>('portrait');
@@ -487,15 +530,25 @@ function ExportPanel({ scene, wrap, title, mode, duration, prepare, onDone }: { 
   useEffect(() => { void getVideoSupport().then((s) => { setSupport(s); if (!s.mp4) setFormat(s.webm ? 'webm' : 'gif'); }); }, []);
   useEffect(() => { if (format === 'gif') { setFps(15); setVideoEdge((e) => Math.min(e, 800)); } }, [format]);
 
+  const job = useExportJob();
+  const busy = job.label != null;
   const restore = () => {
     const s = scene.current, el = wrap.current;
+    s?.endExport();
     if (s && el) s.resize(el.clientWidth, el.clientHeight, Math.min(2, window.devicePixelRatio || 1));
+    useExportJob.setState({ label: null, p: 0, cancel: null });
+  };
+  const begin = (label: string, controller: AbortController | null) => {
+    scene.current?.beginExport();
+    useExportJob.setState({ label, p: 0, cancel: controller ? () => controller.abort() : null });
   };
 
   const still = async () => {
     const s = scene.current;
     if (!s) return;
     const { w, h } = sizeFor(orientation, stillEdge);
+    if (useExportJob.getState().label) return;
+    begin('Still', null);
     try {
       // Art as sharp as the export resolution needs.
       await prepare(w, h);
@@ -514,13 +567,15 @@ function ExportPanel({ scene, wrap, title, mode, duration, prepare, onDone }: { 
     const s = scene.current;
     if (!s) return;
     const { w, h } = sizeFor(orientation, stillEdge);
+    if (useExportJob.getState().label) return;
     photoAbort.current = new AbortController();
+    begin('Photo', photoAbort.current);
     const t0 = performance.now();
     setPhoto({ p: 0, samples: 0, t0 });
     s.pause();
     try {
       await prepare(w, h);
-      const canvas = await s.renderPhoto({ width: w, height: h, samples: photoSamples, denoise: photoDenoise ? {} : false, signal: photoAbort.current.signal, onProgress: (p, n) => setPhoto({ p, samples: n, t0 }) });
+      const canvas = await s.renderPhoto({ width: w, height: h, samples: photoSamples, denoise: photoDenoise ? {} : false, signal: photoAbort.current.signal, onProgress: (p, n) => { setPhoto({ p, samples: n, t0 }); useExportJob.setState({ p }); } });
       const blob = await new Promise<Blob>((res) => canvas.toBlob((b) => res(b!), 'image/png'));
       downloadBlob(blob, `${safeName(title)}-photo-${w}x${h}.png`);
       useStore.getState().notify(`Photo rendered — ${w} × ${h}, ${photoSamples} samples in ${((performance.now() - t0) / 1000).toFixed(0)} s.`);
@@ -537,13 +592,15 @@ function ExportPanel({ scene, wrap, title, mode, duration, prepare, onDone }: { 
     const s = scene.current;
     if (!s || mode === 'none') return;
     const { w, h } = sizeFor(orientation, videoEdge);
-    await prepare(w, h);
+    if (useExportJob.getState().label) return;
     abort.current = new AbortController();
+    begin(format.toUpperCase(), abort.current);
     setProgress(0);
-    s.pause();
-    s.setAnimation(mode, { loop: false, duration });
     try {
-      const blob = await exportVideo(s, { format, width: w, height: h, fps, duration, onProgress: setProgress, signal: abort.current.signal });
+      await prepare(w, h);
+      s.pause();
+      s.setAnimation(mode, { loop: false, duration });
+      const blob = await exportVideo(s, { format, width: w, height: h, fps, duration, onProgress: (p) => { setProgress(p); useExportJob.setState({ p }); }, signal: abort.current.signal });
       downloadBlob(blob, `${safeName(title)}-${mode}-${orientation}.${format}`);
       useStore.getState().notify(`${format.toUpperCase()} exported — ${w} × ${h}, ${(blob.size / 1e6).toFixed(1)} MB.`);
     } catch (e) {
@@ -571,7 +628,7 @@ function ExportPanel({ scene, wrap, title, mode, duration, prepare, onDone }: { 
       <div className="rounded-md border border-ink-700 p-2">
         <div className="mb-1 flex items-center gap-1.5 text-[11px] text-ink-200"><ImageIcon size={12} /> Still image</div>
         <Select label="Long edge" value={String(stillEdge)} options={[1200, 1600, 2400, 3200, 4096].map((v) => ({ value: String(v), label: `${v} px` }))} onChange={(v) => setStillEdge(Number(v))} />
-        <Button variant="primary" className="mt-2 w-full" onClick={still}>Render PNG · {ss.w} × {ss.h}</Button>
+        <Button variant="primary" className="mt-2 w-full" disabled={busy} onClick={still}>Render PNG · {ss.w} × {ss.h}</Button>
       </div>
       <div className="rounded-md border border-ink-700 p-2">
         <div className="mb-1 flex items-center gap-1.5 text-[11px] text-ink-200"><Camera size={12} /> Photo (path-traced)</div>
@@ -586,7 +643,7 @@ function ExportPanel({ scene, wrap, title, mode, duration, prepare, onDone }: { 
             </div>
           </div>
         ) : (
-          <Button variant="primary" className="mt-2 w-full" onClick={renderPhoto}>Render photo · {ss.w} × {ss.h}</Button>
+          <Button variant="primary" className="mt-2 w-full" disabled={busy} onClick={renderPhoto}>Render photo · {ss.w} × {ss.h}</Button>
         )}
         <Hint>Path-traces the shot with the studio HDRI: real refraction through glass, drinks, ice and drops, and soft shadows. Uses the still&apos;s aspect and size; the live view stays fast. At 1600 px, 128 samples take a few minutes on a laptop GPU.</Hint>
       </div>
@@ -607,7 +664,7 @@ function ExportPanel({ scene, wrap, title, mode, duration, prepare, onDone }: { 
             <div className="flex items-center justify-between text-[11px] text-ink-300">Encoding… {Math.round(progress * 100)}%<Button variant="ghost" onClick={() => abort.current?.abort()}>Cancel</Button></div>
           </div>
         ) : (
-          <Button variant="primary" className="mt-2 w-full" disabled={mode === 'none' || (format === 'mp4' && support != null && !support.mp4) || (format === 'webm' && support != null && !support.webm)} onClick={video}>Render {format.toUpperCase()} · {vs.w} × {vs.h} · {duration.toFixed(1)} s</Button>
+          <Button variant="primary" className="mt-2 w-full" disabled={busy || mode === 'none' || (format === 'mp4' && support != null && !support.mp4) || (format === 'webm' && support != null && !support.webm)} onClick={video}>Render {format.toUpperCase()} · {vs.w} × {vs.h} · {duration.toFixed(1)} s</Button>
         )}
         <Hint>Frames render one by one at full quality and encode in your browser; the framing adapts to the aspect. {st.backdrop === 'transparent' ? 'WebM keeps the transparent backdrop where supported.' : ''}</Hint>
       </div>

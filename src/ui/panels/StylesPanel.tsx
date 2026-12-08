@@ -307,7 +307,7 @@ function StyleName({ name, onRename }: { name: string; onRename: (name: string) 
       <span className="text-[10.5px] text-ink-400">Name</span>
       <input className="mt-0.5 h-7 w-full rounded-[5px] border border-ink-700 bg-ink-900 px-2 text-[11.5px] text-ink-100 outline-none focus:border-ink-400" value={text}
         onChange={(e) => setText(e.target.value)} onBlur={commit}
-        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setText(name); } }} />
+        onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setText(name); } }} />
     </label>
   );
 }

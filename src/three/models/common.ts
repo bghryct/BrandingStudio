@@ -60,9 +60,23 @@ export class Bag {
   }
   texture(t: Texture): Texture { this.items.add(t); return t; }
   setComposite(key: string, c: Composite) { this.composites.get(key)?.dispose(); this.composites.set(key, c); }
+  /** Resources made for `key` on each texture pass: the previous pass's are disposed (they piled up until the model went). */
+  private readonly keyed = new Map<string, { dispose(): void }[]>();
+  keep<T extends { dispose(): void }>(key: string, ...items: T[]): T[] {
+    for (const x of this.keyed.get(key) ?? []) if (!items.includes(x as T)) x.dispose();
+    this.keyed.set(key, items);
+    return items;
+  }
+  /** One resource per key for the model's life (made on first use). */
+  once<T extends { dispose(): void }>(key: string, make: () => T): T {
+    const hit = this.keyed.get(key)?.[0] as T | undefined;
+    return hit ?? this.keep(key, make())[0];
+  }
   dispose() {
     for (const x of this.items) x.dispose();
     this.items.clear();
+    for (const list of this.keyed.values()) for (const x of list) x.dispose();
+    this.keyed.clear();
     for (const c of this.composites.values()) c.dispose();
     this.composites.clear();
   }

@@ -131,7 +131,10 @@ function layoutTextUnsafe(el: TextElement, ctx: CompileContext): FrameLayout {
 function fitLayout(el: TextElement, text: string, styles: StoryStyles | null): FrameLayout {
   const frame = frameSpecOf(el, null);
   const font = resolveFont({ family: el.style.fontFamily, weight: el.style.weight, italic: el.style.italic });
-  const words = text.replace(/\[[^\]]*\]|<[^>]*>|[*^#]/g, '').split(/\s+/).filter(Boolean);
+  // The pieces that can't break: words, but each Chinese or Japanese character on its own (the
+  // text engine breaks between them; measured as one word, a sentence shrank onto one line).
+  const words = text.replace(/\[[^\]]*\]|<[^>]*>|[*^#]/g, '').split(/\s+/).filter(Boolean)
+    .flatMap((w) => w.match(/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\u3000-\u303f\uff01-\uff60]|[^\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\u3000-\u303f\uff01-\uff60]+/gu) ?? [w]);
   const inner = el.w - el.inset * 2;
   const tr = (el.style.tracking / 1000);
   const upper = el.style.textTransform === 'uppercase';

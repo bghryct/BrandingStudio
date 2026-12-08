@@ -76,7 +76,8 @@ export function applyLabel(bag: Bag, key: string, mat: MeshPhysicalMaterial, t: 
   bag.setComposite(key, c);
   applyComposite(mat, c);
   if (die && stock.mode !== 'clear') {
-    const tex = bag.texture(dataTexture(cutMaskCanvas(s), anisotropy));
+    // The die shape doesn't change within a model: made once, not on every texture pass.
+    const tex = bag.once(`${key}:cut`, () => dataTexture(cutMaskCanvas(s), anisotropy));
     mat.alphaMap = tex;
     mat.alphaTest = 0.5;
     mat.transparent = false;

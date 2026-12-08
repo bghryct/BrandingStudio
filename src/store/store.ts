@@ -383,8 +383,9 @@ function openingTabs(): Record<string, number> {
 function setOpeningTabs(tabs: Record<string, number>) {
   try { if (Object.keys(tabs).length) localStorage.setItem(OPENING_TABS, JSON.stringify(tabs)); else localStorage.removeItem(OPENING_TABS); } catch { /* storage blocked */ }
 }
-export function startInSafeMode(): boolean {
-  if (/[?&]safe\b/.test(location.search)) return true;
+/** 'crash': the last opening stopped the app; 'forced': the address asked for it (?safe). */
+export function startInSafeMode(): 'crash' | 'forced' | false {
+  const forced = /[?&]safe\b/.test(location.search);
   const now = Date.now();
   let safe = false;
   try {
@@ -398,7 +399,7 @@ export function startInSafeMode(): boolean {
     else if (age > 30_000) { safe = true; delete tabs[tab]; }
   }
   setOpeningTabs(tabs);
-  return safe;
+  return safe ? 'crash' : forced ? 'forced' : false;
 }
 export function markOpening(on: boolean) {
   try { if (on) sessionStorage.setItem(OPENING, String(Date.now())); else sessionStorage.removeItem(OPENING); } catch { /* storage blocked */ }
@@ -482,7 +483,8 @@ export function startAutosave() {
   });
   // Closing or hiding the tab saves at once: the last edits would otherwise wait for a timer that
   // never fires. (A write started here usually completes; the page is kept alive for it.)
-  const flush = () => { if (pending && !saving) { const p = pending; pending = null; saveNow(p); } };
+  // (Even while a save is in flight: IndexedDB runs writes to one store in order.)
+  const flush = () => { if (pending) { const p = pending; pending = null; saveNow(p); } };
   window.addEventListener('pagehide', flush);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
 }

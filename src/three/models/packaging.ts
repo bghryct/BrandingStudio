@@ -174,6 +174,7 @@ export function buildPouch(input: ModelInput): ProductModel {
   const o = input.options;
   const g = pouchGeometry(o);
   const film = POUCH_FILMS.find((f) => f.value === str(o, 'film')) ?? POUCH_FILMS[0];
+  const kraft = new Map<string, ReturnType<typeof detailUniforms>>();
   const bag = new Bag();
   const group = new Group();
   const Hv = g.H - g.G * 0.5;
@@ -229,9 +230,15 @@ export function buildPouch(input: ModelInput): ProductModel {
         if (f.cut) { mats[sid].alphaMap = f.cut; mats[sid].alphaTest = 0.5; mats[sid].transparent = false; }
         if (metal) { mats[sid].anisotropy = 0.4; }
         if (film.value === 'kraft') {
-          const owned: Texture[] = [];
-          installDetailBump(mats[sid], detailUniforms('tooth', 18, 26, 0.5, input.anisotropy, owned), 'pouch-kraft');
-          owned.forEach((t) => bag.texture(t));
+          // The paper's tooth is the same on every texture pass: made once per surface.
+          let u = kraft.get(sid);
+          if (!u) {
+            const owned: Texture[] = [];
+            u = detailUniforms('tooth', 18, 26, 0.5, input.anisotropy, owned);
+            bag.keep(`kraft:${sid}`, ...owned);
+            kraft.set(sid, u);
+          }
+          installDetailBump(mats[sid], u, 'pouch-kraft');
         }
         mats[sid].needsUpdate = true;
       }

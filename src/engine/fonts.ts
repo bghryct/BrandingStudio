@@ -19,7 +19,7 @@ import { create } from 'zustand';
 import type { FontRef } from '../render/primitives';
 import type { Project } from '../model/types';
 import { idbGet, idbSet } from '../lib/idb';
-import { buildSfnt, isCollection, isSfnt, splitCollection } from '../lib/sfnt';
+import { buildSfnt, collectionFaces, isCollection, isSfnt } from '../lib/sfnt';
 
 /* -------------------------------------------------------------------------- */
 /* Types                                                                       */
@@ -83,6 +83,10 @@ export interface FaceState {
   scripts?: Script[];
   /** Uploaded faces: the file they came from. */
   fileName?: string;
+  /** PostScript name: the same name in a different file is a revised version of this face. */
+  psName?: string | null;
+  /** Texts the shaping engine failed on: three and the face goes to the browser. */
+  failures?: number;
 }
 
 export type Script = 'hangul' | 'kana' | 'han' | 'cyrillic' | 'greek' | 'arabic' | 'hebrew' | 'thai' | 'devanagari';
@@ -260,17 +264,25 @@ function inspect(state: FaceState, fk: FontkitFont) {
   state.scripts = coveredScripts(fk);
   // Shape a little text of every kind once: a face fontkit can open but not shape (a cmap, kern,
   // morx or GSUB format it doesn't support) is handed to the browser now, not mid-render.
-  const why = probe(fk);
+  const why = probe(fk, state.scripts);
   if (why) giveToBrowser(state, why, false);
 }
 
-/** Why fontkit can't shape this face, or null when it can. */
-function probe(fk: FontkitFont): string | null {
+/** Sample text per script: fontkit picks its shaper from the first strong script of a run. */
+const PROBE_TEXT: Record<Script | 'latin', string> = {
+  latin: 'Hamburg 0123 — “ä” fi', hangul: '가나 한글', kana: 'かな カナ', han: '漢字', cyrillic: 'Привет', greek: 'Ωμέγα',
+  arabic: 'سلام عليكم', hebrew: 'שלום', thai: 'สวัสดี', devanagari: 'नमस्ते',
+};
+
+/** Why fontkit can't shape this face, or null when it can: each script it covers, one by one. */
+function probe(fk: FontkitFont, scripts: Script[] = []): string | null {
   try {
     if (typeof fk.layout !== 'function') return 'not a single font';
     if (!(fk.unitsPerEm > 0)) return 'no units per em';
-    const run = fk.layout('Hamburg 0123 — “ä” 가나 かな 漢字', {});
-    for (const g of run.glyphs.slice(0, 8)) void fk.getGlyph(g.id).path;
+    for (const sc of ['latin' as const, ...scripts]) {
+      const run = fk.layout(PROBE_TEXT[sc], {});
+      for (const g of run.glyphs.slice(0, 6)) void fk.getGlyph(g.id).path;
+    }
     fk.hasGlyphForCodePoint(0x41);
     return null;
   } catch (e) {
@@ -420,11 +432,18 @@ export async function toSfnt(bytes: Uint8Array): Promise<Uint8Array> {
   throw new Error('not a TrueType, OpenType or WOFF font');
 }
 
-/** One SFNT per face: a collection (.ttc / .otc, or a WOFF2 of one) gives each of its fonts. */
-export async function sfntFaces(raw: Uint8Array): Promise<Uint8Array[]> {
+/**
+ * The faces in a font file, each extracted on demand: a collection (.ttc / .otc, or a WOFF2 of
+ * one) gives each of its fonts. Extraction copies tables the fonts share, so a big collection is
+ * taken face by face rather than all at once.
+ */
+export async function sfntFaces(raw: Uint8Array): Promise<{ size: number; extract: () => Uint8Array }[]> {
   const bytes = await toSfnt(raw);
-  return isCollection(bytes) ? splitCollection(bytes) : [bytes];
+  return isCollection(bytes) ? collectionFaces(bytes) : [{ size: bytes.length, extract: () => bytes }];
 }
+
+/** Uploaded faces extracted from one collection, at most (memory: each copy is kept three times). */
+const COLLECTION_BUDGET = 160 * 1024 * 1024;
 
 export interface UploadResult {
   familyId: string; family: string; faceKey: string; weight: number; italic: boolean; variable: boolean;
@@ -501,11 +520,34 @@ const openFont = (bytes: Uint8Array): FontkitFont | null => {
  * the weights of a family arrive as one family. `id` (a restore) keeps the face key the project uses
  * and the bytes stored under it; `legacyFamilyId` is the id earlier versions gave this font.
  */
-async function registerFace(bytes: Uint8Array, fileName: string, id?: string, legacyFamilyId?: string): Promise<UploadResult> {
+/*
+ * Registrations run one at a time: two overlapping uploads of a new family each made the family
+ * and the second orphaned the first one's face.
+ */
+let registering: Promise<unknown> = Promise.resolve();
+function registerFace(bytes: Uint8Array, fileName: string, id?: string, legacyFamilyId?: string, batch?: Set<string>): Promise<UploadResult> {
+  const run = registering.then(() => registerFaceNow(bytes, fileName, id, legacyFamilyId, batch), () => registerFaceNow(bytes, fileName, id, legacyFamilyId, batch));
+  registering = run.catch(() => undefined);
+  return run;
+}
+
+const WIDTH_CLASS = ['', 'Ultra Condensed', 'Extra Condensed', 'Condensed', 'Semi Condensed', '', 'Semi Expanded', 'Expanded', 'Extra Expanded', 'Ultra Expanded'];
+const titleCase = (s: string) => s.toLowerCase().replace(/(^|[\s-])\p{L}/gu, (m) => m.toUpperCase());
+
+async function registerFaceNow(bytes: Uint8Array, fileName: string, id?: string, legacyFamilyId?: string, batch?: Set<string>): Promise<UploadResult> {
   const fk = openFont(bytes);
-  const familyName = nameOf(fk, 'preferredFamily') ?? nameOf(fk, 'fontFamily') ?? baseName(fileName);
+  const baseFamily = nameOf(fk, 'preferredFamily') ?? nameOf(fk, 'fontFamily') ?? baseName(fileName);
   const sub = nameOf(fk, 'preferredSubfamily') ?? nameOf(fk, 'fontSubfamily') ?? 'Regular';
-  const os2 = os2Of(fk);
+  const os2 = os2Of(fk) as (Os2 & { usWidthClass?: number }) | undefined;
+  // Width styles (Condensed, Extended …) are families of their own: within one family a face is
+  // found by weight and italic alone, so "Condensed Bold" took the place of "Bold".
+  let wdthAxis = false;
+  try { wdthAxis = !!fk?.variationAxes?.wdth; } catch { /* no fvar */ }
+  const widthWord = sub.match(/\b(?:(?:ultra|extra|semi)[\s-]?)?(?:condensed|narrow|compressed|expanded|extended|wide)\b/i)?.[0];
+  const wc = Number(os2?.usWidthClass);
+  const width = wdthAxis ? '' : widthWord ? titleCase(widthWord) : Number.isInteger(wc) && wc >= 1 && wc <= 9 ? WIDTH_CLASS[wc] : '';
+  const familyName = width && !baseFamily.toLowerCase().includes(width.toLowerCase()) ? `${baseFamily} ${width}` : baseFamily;
+  const psName = nameOf(fk, 'postscriptName');
   let italic = /italic|oblique|kursiv/i.test(sub);
   try { italic ||= !!fk?.head?.macStyle?.italic || !!os2?.fsSelection?.italic; } catch { /* no head */ }
   let axes: NonNullable<FontkitFont['variationAxes']> = {};
@@ -518,19 +560,19 @@ async function registerFace(bytes: Uint8Array, fileName: string, id?: string, le
   const familyId = `up-${slug(familyName)}`;
 
   let def = families.get(familyId);
-  // An upload (not a restore) of a font already loaded is that face again; a different file of the
-  // same face (a revised version) replaces it.
+  // An upload (not a restore) of a font already loaded is that face again; a different file with
+  // the same PostScript name (a revised version) replaces it — never a face of the same upload.
   let replaced: string | undefined;
   if (!id && def) {
     for (const f of def.faces) {
       const st = faces.get(f.key);
       if (st?.bytes && sameBytes(st.bytes, bytes)) return { familyId, family: familyName, faceKey: f.key, weight, italic, variable, existing: true, browserOnly: st.browserOnly };
     }
-    replaced = def.faces.find((f) => f.italic === italic && JSON.stringify(f.weight) === JSON.stringify(weightDef))?.key;
+    if (psName) replaced = def.faces.find((f) => !batch?.has(f.key) && faces.get(f.key)?.psName === psName && f.italic === italic)?.key;
   }
   const faceKey = id ?? `${familyId}-${slug(sub)}-${Math.random().toString(36).slice(2, 7)}`;
   const state: FaceState = {
-    def: { key: faceKey, weight: weightDef, italic }, family: familyId, status: 'loading', bytes, fk: null, axes: [], features: [], named: {}, metrics: DEFAULT_METRICS, fileName,
+    def: { key: faceKey, weight: weightDef, italic }, family: familyId, status: 'loading', bytes, fk: null, axes: [], features: [], named: {}, metrics: DEFAULT_METRICS, fileName, psName,
   };
   if (fk) inspect(state, fk);
   else giveToBrowser(state, 'the shaping engine could not open it', false);
@@ -567,6 +609,7 @@ async function registerFace(bytes: Uint8Array, fileName: string, id?: string, le
   clearShapes();
   useFontStore.getState().bump();
   if (!id) await idbSet('fonts', faceKey, { bytes, fileName }).catch(() => undefined);
+  batch?.add(faceKey);
   return { familyId, family: familyName, faceKey, weight, italic, variable, replaced, browserOnly: state.browserOnly };
 }
 
@@ -596,22 +639,36 @@ const isHidden = (bytes: Uint8Array) => {
  * Register an uploaded font file: every face of it (a collection gives all its fonts). Faces
  * sharing a family name are grouped into one family.
  */
-export async function registerUploadedFonts(raw: Uint8Array, fileName: string): Promise<UploadResult[]> {
+export async function registerUploadedFonts(raw: Uint8Array, fileName: string): Promise<UploadResult[] & { skipped?: number }> {
   const list = await sfntFaces(raw);
-  const visible = list.length > 1 ? list.filter((b) => !isHidden(b)) : list;
-  const results: UploadResult[] = [];
+  const results: UploadResult[] & { skipped?: number } = [];
+  const batch = new Set<string>();
   let firstError: unknown = null;
-  for (const bytes of visible.length ? visible : list) {
-    try { results.push(await registerFace(bytes, fileName)); } catch (e) { firstError ??= e; }
+  let used = 0, skipped = 0, hidden: Uint8Array | null = null;
+  for (const face of list) {
+    // Past the budget (a "super" CJK collection holds dozens of 20 MB faces) the rest are left out.
+    if (list.length > 1 && used + face.size > COLLECTION_BUDGET && results.length) { skipped++; continue; }
+    let bytes: Uint8Array;
+    try { bytes = face.extract(); } catch (e) { firstError ??= e; continue; }
+    if (list.length > 1 && isHidden(bytes)) { hidden ??= bytes; continue; }
+    used += face.size;
+    try { results.push(await registerFace(bytes, fileName, undefined, undefined, batch)); } catch (e) { firstError ??= e; }
+  }
+  // A collection of nothing but hidden faces: take them after all.
+  if (!results.length && hidden) {
+    try { results.push(await registerFace(hidden, fileName, undefined, undefined, batch)); } catch (e) { firstError ??= e; }
   }
   if (!results.length) throw firstError ?? new Error('no usable fonts in this file');
+  if (skipped) results.skipped = skipped;
   return results;
 }
 
 /** Register one uploaded font (the first face of a collection). */
 export async function registerUploadedFont(raw: Uint8Array, fileName: string, id?: string): Promise<UploadResult> {
   const list = await sfntFaces(raw);
-  const bytes = (list.length > 1 ? list.find((b) => !isHidden(b)) : null) ?? list[0];
+  let bytes: Uint8Array | null = null;
+  if (list.length > 1) for (const f of list) { const b = f.extract(); if (!isHidden(b)) { bytes = b; break; } }
+  bytes ??= list[0].extract();
   // The id earlier versions gave this font: from its legacy (English, name ID 1) family name, or
   // the file name for a collection, which they could not read.
   const legacyName = isCollection(raw) || list.length > 1 ? null : (() => { try { return (fontkit.create(bytes) as FontkitFont).familyName || null; } catch { return null; } })();
@@ -779,6 +836,8 @@ export interface Shaped {
  */
 let shapeCache = new Map<string, Shaped>();
 let shapeOld = new Map<string, Shaped>();
+/** Runs the shaping engine failed on: not tried again (the browser sets them). */
+const failedShapes = new Set<string>();
 function clearShapes() { shapeCache.clear(); shapeOld.clear(); }
 function remember(key: string, shaped: Shaped) {
   shapeCache.set(key, shaped);
@@ -794,6 +853,7 @@ export function shape(text: string, ref: FontRef): Shaped | null {
   if (hit) return hit;
   const old = shapeOld.get(key);
   if (old) { remember(key, old); return old; }
+  if (failedShapes.has(key)) return null;
   try {
     const upm = fk.unitsPerEm;
     let complete = true;
@@ -817,10 +877,12 @@ export function shape(text: string, ref: FontRef): Shaped | null {
     remember(key, shaped);
     return shaped;
   } catch (e) {
-    // Some text this font can't shape (a lookup or table format fontkit lacks): the whole face goes
-    // to the browser rather than the app going down mid-render.
+    // Some text this font can't shape (a lookup or table format fontkit lacks): that run goes to
+    // the browser; after three such runs the whole face does, rather than the app going down.
+    if (failedShapes.size > 5000) failedShapes.clear();
+    failedShapes.add(key);
     const st = getFace(ref.face);
-    if (st) giveToBrowser(st, (e as Error)?.message || String(e), true);
+    if (st && (st.failures = (st.failures ?? 0) + 1) >= 3) giveToBrowser(st, (e as Error)?.message || String(e), true);
     return null;
   }
 }
@@ -840,7 +902,150 @@ export function measure(text: string, ref: FontRef, size: number): number {
   if (!text) return 0;
   const s = shape(text, ref);
   if (s && s.complete) return s.advance * size;
+  // Characters the face lacks, set in a face that has them (as `expandRun` draws them).
+  const runs = s ? fallbackRuns(text, ref) : null;
+  if (runs) return runs.reduce((w, r) => w + measureOne(text.slice(r.start, r.end), r.font, size), 0);
   return measureWithCanvas(text, ref, size);
+}
+
+function measureOne(text: string, ref: FontRef, size: number): number {
+  const s = shape(text, ref);
+  return s && s.complete ? s.advance * size : measureWithCanvas(text, ref, size);
+}
+
+/**
+ * A text run split where its face lacks characters and a loaded face has them, each piece placed
+ * after the one before. Back-ends draw runs through this, so text made outside the text engine
+ * (logos, patterns, barcodes) uses fallback faces too. Rotated and compressed runs stay whole.
+ */
+export function expandRun<R extends { x: number; text: string; font: FontRef; size: number; width: number; letterSpacing?: number; kern?: number[]; rotate?: number; scaleX?: number }>(r: R): R[] {
+  if (r.rotate || (r.scaleX && r.scaleX !== 1) || canOutline(r.text, r.font)) return [r];
+  const runs = fallbackRuns(r.text, r.font);
+  if (!runs) return [r];
+  const ls = r.letterSpacing ?? 0;
+  let x = r.x;
+  return runs.map((run) => {
+    const text = r.text.slice(run.start, run.end);
+    const kern = r.kern?.slice(run.start, run.end);
+    const w = measureOne(text, run.font, r.size) + ls * [...text].length + (kern ? kern.reduce((a, b) => a + b, 0) : 0);
+    const piece = { ...r, x, text, font: run.font, width: w, kern };
+    x += w;
+    return piece;
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Fallback for characters a face lacks                                        */
+/* -------------------------------------------------------------------------- */
+
+/*
+ * Text set in a face without some of its characters (Korean typed in a Latin brand face, an
+ * accented capital a display font lacks) is split into runs: what the face covers stays in it, the
+ * rest goes to a loaded face that has those characters, chosen once per character and preferring
+ * uploaded fonts, matched for weight and italic. Those runs are then shaped, outlined and printed
+ * as vectors like any other. With no loaded face to take them, the characters stay with the face
+ * and the browser draws them as before.
+ */
+const fallbackFor = new Map<string, string | null>();
+let fallbackVersion = -1;
+const NEUTRAL = /[\p{Script=Common}\p{Script=Inherited}]/u;
+
+function coversCp(fk: FontkitFont | null, cp: number): boolean {
+  if (!fk) return false;
+  try { return fk.hasGlyphForCodePoint(cp); } catch { return false; }
+}
+
+/** Families tried first for fallback (the brand kit's typefaces). */
+let preferred: string[] = [];
+/** Prefer these families (e.g. the brand kit's) when filling in characters a face lacks. */
+export function preferFallbacks(ids: string[]) {
+  // Kept as given and resolved when used: an uploaded brand face may still be loading now.
+  const next = ids.filter((id) => typeof id === 'string' && id);
+  if (next.join('|') === preferred.join('|')) return;
+  preferred = next;
+  fallbackFor.clear();
+  queueMicrotask(() => useFontStore.getState().bump());
+}
+
+/** A family (other than `exclude`) with a loaded, shapeable face covering `cp`, or null. */
+function familyCovering(cp: number, exclude: string): string | null {
+  let builtin: string | null = null;
+  const pref = preferred.filter(hasFamily).map(getFamily);
+  const ordered = [...pref, ...families.values()];
+  for (const fam of ordered) {
+    if (fam.id === exclude || fam.system) continue;
+    const st = fam.faces.map((f) => faces.get(f.key)).find((x) => x?.status === 'ready' && x.fk);
+    if (!st || !coversCp(st.fk, cp)) continue;
+    if (!fam.builtin || pref.includes(fam)) return fam.id;
+    builtin ??= fam.id;
+  }
+  return builtin;
+}
+
+export interface FallbackRun { start: number; end: number; font: FontRef }
+
+/**
+ * Runs of `text` (UTF-16 offsets) and the face each is set in, or null when the face covers it all
+ * (or can't tell: a browser-set or system face).
+ */
+export function fallbackRuns(text: string, ref: FontRef): FallbackRun[] | null {
+  const fk = shaperFor(ref);
+  if (!fk || !text) return null;
+  const s = shape(text, ref);
+  if (!s || s.complete) return null;
+  const v = useFontStore.getState().version;
+  if (v !== fallbackVersion) { fallbackFor.clear(); fallbackVersion = v; }
+  const fonts = new Map<string, FontRef>([[ref.family, ref]]);
+  const fontOf = (family: string) => {
+    let f = fonts.get(family);
+    if (!f) {
+      f = resolveFont({ family, weight: ref.weight, italic: ref.italic, features: ref.features });
+      fonts.set(family, f);
+    }
+    return f;
+  };
+  const runs: FallbackRun[] = [];
+  let at = 0;
+  for (const ch of text) {
+    const cp = ch.codePointAt(0)!;
+    let family = ref.family;
+    const prev = runs[runs.length - 1];
+    if (prev && /\p{M}/u.test(ch)) {
+      // A combining mark stays with the letter it sits on, whatever face that is.
+      family = prev.font.family;
+    } else if (cp > 32 && !coversCp(fk, cp)) {
+      const key = `${ref.family}|${cp}`;
+      let alt = fallbackFor.get(key);
+      if (alt === undefined) { alt = familyCovering(cp, ref.family); fallbackFor.set(key, alt); }
+      if (alt) family = alt;
+    } else if (prev && prev.font.family !== ref.family && (cp <= 32 || NEUTRAL.test(ch)) && coversCp(shaperFor(prev.font), cp)) {
+      // Spaces, punctuation and figures between characters of a fallback run stay in that run.
+      family = prev.font.family;
+    }
+    if (prev && prev.font.family === family) prev.end = at + ch.length;
+    else runs.push({ start: at, end: at + ch.length, font: fontOf(family) });
+    at += ch.length;
+  }
+  return runs.length > 1 || runs[0]?.font.family !== ref.family ? runs : null;
+}
+
+/**
+ * How a face copes with a text: the faces that set the characters it lacks, and the characters no
+ * loaded face has (the browser draws those). Null when the face covers everything or can't tell.
+ */
+export function coverageReport(text: string, ref: FontRef): { fallbacks: string[]; missing: string[] } | null {
+  const fk = shaperFor(ref);
+  if (!fk || !text) return null;
+  const fallbacks = new Set<string>(), missing = new Set<string>();
+  for (const ch of new Set(text)) {
+    const cp = ch.codePointAt(0)!;
+    if (cp <= 32 || coversCp(fk, cp)) continue;
+    const key = `${ref.family}|${cp}`;
+    let alt = fallbackFor.get(key);
+    if (alt === undefined) { alt = familyCovering(cp, ref.family); fallbackFor.set(key, alt); }
+    if (alt) fallbacks.add(families.get(alt)?.name ?? alt); else missing.add(ch);
+  }
+  return fallbacks.size || missing.size ? { fallbacks: [...fallbacks], missing: [...missing] } : null;
 }
 
 /** True when the canvas/PDF back-ends can draw this run from real glyph outlines. */

@@ -41,7 +41,8 @@ function dustFlap(x: number, y: number, w: number, h: number, dir: -1 | 1, angle
 
 /** Tuck flap on a hinge at y spanning x … x+w, with rounded free corners and lock shoulders. */
 function tuckFlap(x: number, y: number, w: number, h: number, dir: -1 | 1): P2[] {
-  const s = mm(1.2), r = Math.min(h * 0.55, mm(9));
+  // Corners no wider than half the flap: on a narrow box they crossed into a bow-tie cut line.
+  const s = mm(1.2), r = Math.max(0, Math.min(h * 0.55, mm(9), (w - 2 * s) / 2));
   const yy = (v: number) => y + dir * v;
   const pts: P2[] = [{ x: x + s * 0.4, y }, { x: x + s, y: yy(mm(1.5)) }];
   // Rounded far corners.

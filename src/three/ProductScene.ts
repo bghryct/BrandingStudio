@@ -191,6 +191,9 @@ export class ProductScene {
   private raf = 0;
   private offline = false;
   private disposed = false;
+  /** Exports in progress: the canvas belongs to them, so a resize of the view waits. */
+  private exports = 0;
+  private resizeDeferred = false;
   private live = { w: 300, h: 150, pr: 1 };
   private lastPose = '';
   private readonly tmpV = new Vector3();
@@ -665,10 +668,26 @@ export class ProductScene {
   /* Rendering                                                                */
   /* ----------------------------------------------------------------------- */
 
+  /**
+   * An export (still, photo, video) takes the canvas: until `endExport`, resizing the view only
+   * records the new size. (A resize mid-photo reset the path tracer to the view's size, and the
+   * photo came out stretched.)
+   */
+  beginExport(): void { this.exports++; }
+  endExport(): void {
+    this.exports = Math.max(0, this.exports - 1);
+    if (!this.exports && this.resizeDeferred && !this.disposed) {
+      this.resizeDeferred = false;
+      this.resize(this.live.w, this.live.h, this.live.pr);
+    }
+  }
+  get exporting(): boolean { return this.exports > 0; }
+
   resize(width: number, height: number, pixelRatio?: number): void {
-    this.offline = false;
     const w = Math.max(1, Math.round(width)), h = Math.max(1, Math.round(height));
     const pr = Math.min(2, Math.max(0.5, pixelRatio ?? (typeof window !== 'undefined' ? window.devicePixelRatio : 1)));
+    if (this.exports > 0) { this.live = { w, h, pr }; this.resizeDeferred = true; return; }
+    this.offline = false;
     const fromAspect = this.camera.aspect;
     this.live = { w, h, pr };
     this.renderer.setPixelRatio(pr);
@@ -693,6 +712,7 @@ export class ProductScene {
 
   /** Video export: pose at t, render exactly w × h into the scene canvas and return it. */
   renderFrame(t: number, width: number, height: number): HTMLCanvasElement {
+    if (this.disposed) throw new DOMException('The 3D view was closed during the export.', 'AbortError');
     this.offline = true;
     const w = Math.max(2, Math.round(width)), h = Math.max(2, Math.round(height));
     const liveAspect = this.live.w / this.live.h;
@@ -911,7 +931,8 @@ export class ProductScene {
       let half: DenoisedPhoto | null = null;
       restore.push(() => half?.dispose());
       while (pt.samples < o.samples) {
-        if (o.signal?.aborted) { aborted = true; break; }
+        // Stopped, or the 3D view was closed (its renderer is gone).
+        if (o.signal?.aborted || this.disposed) { aborted = true; break; }
         if (lost) throw new Error('The GPU reset during the photo render; try fewer samples or a smaller size.');
         const t0 = performance.now(), before = pt.samples;
         let n = 0;

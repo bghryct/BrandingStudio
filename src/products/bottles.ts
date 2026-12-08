@@ -127,9 +127,14 @@ export function bottleLabels(o: Opts) {
   const prof = sampleProfile(def.profile);
   const R = mm(def.profile.find((p) => p[0] >= def.body[0])?.[1] ?? 30);
   const maxW = Math.PI * R * 2 * 0.46;
+  // A label stays on the straight body: its bottom edge is kept low enough for at least 10 mm of
+  // label below the shoulder (set higher, it floated above short bottles or wrapped the neck).
   const clampH = (y: number, h: number) => {
-    const y0 = Math.max(mm(def.body[0]), y), y1 = Math.min(mm(def.body[1]), y0 + h);
-    return { y: y0, h: Math.max(mm(10), y1 - y0) };
+    const lo = mm(def.body[0]), hi = mm(def.body[1]);
+    const minH = Math.max(1, Math.min(mm(10), hi - lo));
+    const y0 = Math.min(Math.max(lo, y), hi - minH);
+    const y1 = Math.min(hi, y0 + Math.max(minH, h));
+    return { y: y0, h: Math.max(minH, y1 - y0) };
   };
   const fw = Math.min(maxW, num(o, 'frontW', mm(def.front.w)));
   const fv = clampH(num(o, 'frontY', mm(def.front.y)), num(o, 'frontH', mm(def.front.h)));

@@ -5,7 +5,7 @@
  */
 import type { BlendMode } from '../model/types';
 import type { Paint, Prim, TextRun } from './primitives';
-import { shape, glyphPath, canOutline, glyphKerns } from '../engine/fonts';
+import { shape, glyphPath, canOutline, glyphKerns, expandRun } from '../engine/fonts';
 import { getImage, loadImage } from './images';
 
 export interface CanvasOptions {
@@ -124,7 +124,7 @@ function drawPrim(ctx: CanvasRenderingContext2D, p: Prim, opts: CanvasOptions) {
         break;
       }
       case 'text':
-        for (const r of p.runs) drawRun(ctx, r);
+        for (const r of p.runs) for (const piece of expandRun(r)) drawRun(ctx, piece);
         break;
       case 'image': {
         const img = getImage(p.href);

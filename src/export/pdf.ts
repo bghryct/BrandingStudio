@@ -30,7 +30,7 @@ import { renderToCanvas, preloadImages } from '../render/canvasBackend';
 import { loadImage } from '../render/images';
 import { parsePath } from '../lib/pathData';
 import { parseColor, rgbToCmyk } from '../lib/color';
-import { shape, glyphPath, canOutline, faceBytes, getFace, glyphKerns, ensureProjectFonts } from '../engine/fonts';
+import { shape, glyphPath, canOutline, faceBytes, getFace, glyphKerns, ensureProjectFonts, expandRun } from '../engine/fonts';
 import { dielineOf, bleedPath, piecePath, cutSegments, optionsOf, getTemplate } from '../products';
 import type { DielineSurface } from '../products/types';
 import { polyToPath } from '../products/geom';
@@ -296,7 +296,7 @@ async function emitPrim(w: PageWriter, p: Prim, st: EmitState) {
       // Runs the font engine can outline become vectors; the rest (system fonts, e.g. Japanese
       // Mincho) are rasterised together as one image rather than glyph by glyph.
       const raster: TextRun[] = [];
-      for (const r of p.runs) {
+      for (const r of p.runs.flatMap((x) => expandRun(x))) {
         if (canOutline(r.text, r.font)) await emitRun(w, r, alpha, blend, st);
         else raster.push(r);
       }
