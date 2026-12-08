@@ -329,3 +329,61 @@ export async function exportLogoMotion(project: Project, o: LogoMotionExport): P
     signal: o.signal, onProgress: o.onProgress,
   });
 }
+
+/** Seconds the end card adds after a product film (the crossfade is inside it). */
+export const END_CARD_SECONDS = 3.2;
+const END_CARD_FADE = 0.45;
+
+/**
+ * A film with the logo as its end card: plays `inner` for `mainSeconds`, then crossfades from its
+ * last frame into the logo animation. Wraps the 3D scene for ad-ready product videos.
+ */
+export class EndCardScene implements VideoScene {
+  private out = document.createElement('canvas');
+  private last: HTMLCanvasElement | null = null;
+  constructor(private inner: VideoScene, private card: LogoMotionScene, private mainSeconds: number) {}
+  /** The live canvas (so the exporter restores its on-screen size). */
+  get canvas(): HTMLCanvasElement { return this.inner.canvas; }
+  renderFrame(t: number, width: number, height: number): HTMLCanvasElement {
+    if (this.out.width !== width || this.out.height !== height) { this.out.width = width; this.out.height = height; this.last = null; }
+    const ctx = this.out.getContext('2d')!;
+    if (t < this.mainSeconds) {
+      ctx.drawImage(this.inner.renderFrame(t, width, height), 0, 0, width, height);
+      return this.out;
+    }
+    const tc = t - this.mainSeconds;
+    if (tc < END_CARD_FADE) {
+      if (!this.last) {
+        // The film's final pose, kept for the crossfade.
+        this.last = document.createElement('canvas');
+        this.last.width = width; this.last.height = height;
+        this.last.getContext('2d')!.drawImage(this.inner.renderFrame(this.mainSeconds, width, height), 0, 0, width, height);
+      }
+      ctx.globalAlpha = 1;
+      ctx.drawImage(this.last, 0, 0);
+      ctx.globalAlpha = tc / END_CARD_FADE;
+      ctx.drawImage(this.card.renderFrame(tc, width, height), 0, 0);
+      ctx.globalAlpha = 1;
+      return this.out;
+    }
+    ctx.drawImage(this.card.renderFrame(tc, width, height), 0, 0);
+    return this.out;
+  }
+  resize(width: number, height: number, pixelRatio?: number): void { this.inner.resize(width, height, pixelRatio); }
+  /** The card is opaque, so the film is too. */
+  hasTransparentBackground(): boolean { return false; }
+  isPlaying(): boolean { return this.inner.isPlaying(); }
+  play(): void { this.inner.play(); }
+  pause(): void { this.inner.pause(); }
+}
+
+export interface EndCard {
+  style: MotionStyle;
+  ground: MotionGround;
+}
+
+/** Wrap a scene with the logo end card (fonts and artwork prepared first). */
+export async function withEndCard(project: Project, inner: VideoScene, mainSeconds: number, card: EndCard): Promise<EndCardScene> {
+  const parts = await logoMotionParts(project, card.ground, { tagline: true });
+  return new EndCardScene(inner, new LogoMotionScene(parts, card.style), mainSeconds);
+}

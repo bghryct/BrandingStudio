@@ -249,6 +249,12 @@ export default function DeliverView() {
                 <Field label="Duration">
                   <Choice value={plan.video.duration} onChange={(duration) => set('video', { duration })} options={VIDEO_DURATIONS.map((d) => ({ value: d, label: `${d} s` }))} />
                 </Field>
+                <Field label="Ending">
+                  <Choice value={plan.video.endCard ? 'card' : 'none'} onChange={(e) => set('video', { endCard: e === 'card' })} options={[
+                    { value: 'none', label: 'The product', title: 'The film ends on its last frame' },
+                    { value: 'card', label: 'Logo end card', title: 'Crossfades into the logo animation on the brand colour (+3.2 s): ready for ads and reels' },
+                  ]} />
+                </Field>
               </div>
               <Field label="Frames" hint="One video per frame and product">
                 <ChipGroup values={plan.video.frames} onChange={(frames) => set('video', { frames })}

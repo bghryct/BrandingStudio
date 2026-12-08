@@ -62,7 +62,7 @@ export interface PackagePlan {
   print: { on: boolean; products: Picks };
   artwork: { on: boolean; products: Picks; svg: boolean; png: boolean; dpi: number };
   mockups: { on: boolean; products: Picks; angles: number[]; sizes: number[]; frame: StillFrame; background: StillBackground };
-  video: { on: boolean; products: Picks; modes: Record<string, string>; format: VideoFormat; frames: VideoFrame[]; duration: number };
+  video: { on: boolean; products: Picks; modes: Record<string, string>; format: VideoFormat; frames: VideoFrame[]; duration: number; endCard?: boolean };
   social: { on: boolean; products: Picks; png: boolean; jpg: boolean; scales: (1 | 2)[] };
   /** A one-page website from the brand (with cut-out 3D shots of the range). */
   web: { on: boolean; shots: boolean };
@@ -228,7 +228,7 @@ export function planSignature(plan: PackagePlan, project: Project): string {
     print: plan.print.on && res('print'),
     artwork: plan.artwork.on && { p: res('artwork'), s: plan.artwork.svg, n: plan.artwork.png, d: plan.artwork.dpi },
     mockups: plan.mockups.on && { p: res('mockups'), a: sorted(plan.mockups.angles), s: sorted(plan.mockups.sizes), f: plan.mockups.frame, b: plan.mockups.background },
-    video: plan.video.on && { p: res('video'), m: modes, f: plan.video.format, r: [...plan.video.frames].sort(), d: plan.video.duration },
+    video: plan.video.on && { p: res('video'), m: modes, f: plan.video.format, r: [...plan.video.frames].sort(), d: plan.video.duration, e: !!plan.video.endCard },
     social: plan.social.on && { p: res('social'), png: plan.social.png, jpg: plan.social.jpg, s: [...plan.social.scales].sort() },
   });
 }
@@ -567,7 +567,7 @@ export function planItems(project: Project, plan: PackagePlan, env: PlanEnv = {}
       const mode = animationOf(plan, p);
       const modeLabel = ANIMATIONS.find((a) => a.id === mode)?.label ?? mode;
       items.push({
-        id: `video:${p.id}`, group: 'video', label: label(p), detail: `${modeLabel} · ${format.toUpperCase()} · ${frames.map((f) => f.label.split(' ')[0].toLowerCase()).join(', ')} · ${v.duration} s`,
+        id: `video:${p.id}`, group: 'video', label: label(p), detail: `${modeLabel} · ${format.toUpperCase()} · ${frames.map((f) => f.label.split(' ')[0].toLowerCase()).join(', ')} · ${v.duration} s${v.endCard ? ' + logo end card' : ''}`,
         files: frames.length, seconds: secs, heavy: true, weight: secs, productId: p.id,
         run: async (ctx) => {
           const studio = await ctx.studio();
@@ -580,6 +580,7 @@ export function planItems(project: Project, plan: PackagePlan, env: PlanEnv = {}
             try {
               const blob = await studio.video({
                 format, width: f.w, height: f.h, mode, duration: v.duration, fps: format === 'gif' ? 15 : 30, signal: ctx.signal,
+                endCard: v.endCard ? { project, style: 'rise', ground: 'primary' } : undefined,
                 onProgress: (x) => ctx.progress(0.02 + (0.98 * (i + x)) / frames.length, `${f.label} · ${Math.round(x * 100)}%`),
               });
               await ctx.add(`${label(p)}/${brand}-${fileOf(p)}-${mode}-${f.value}.${format}`, blob);

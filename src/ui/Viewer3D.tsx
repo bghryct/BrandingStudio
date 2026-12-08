@@ -13,6 +13,7 @@ import { preloadAssets } from '../three/assets';
 import { LIQUIDS, type LiquidKind } from '../three/pour';
 import { useFontStore } from '../engine/fonts';
 import { exportVideo, getVideoSupport, type VideoFormat, type VideoSupport } from '../export/video';
+import { END_CARD_SECONDS, MOTION_GROUNDS, MOTION_STYLES, withEndCard, type MotionGround, type MotionStyle } from '../export/logoMotion';
 import { downloadBlob, safeName } from './projectIO';
 import { Button, Select, Slider, Toggle, Section, ColorField, Hint } from './controls';
 import { resolveLighting } from '../three/lighting';
@@ -562,6 +563,10 @@ function ExportPanel({ scene, wrap, title, mode, duration, prepare, onDone }: { 
   const [support, setSupport] = useState<VideoSupport | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const abort = useRef<AbortController | null>(null);
+  const [endCard, setEndCard] = useState(false);
+  const [cardStyle, setCardStyle] = useState<MotionStyle>('rise');
+  const [cardGround, setCardGround] = useState<MotionGround>('primary');
+  const total = duration + (endCard ? END_CARD_SECONDS : 0);
   const [photoSamples, setPhotoSamples] = useState(128);
   const [photoDenoise, setPhotoDenoise] = useState(true);
   const [photo, setPhoto] = useState<{ p: number; samples: number; t0: number } | null>(null);
@@ -642,8 +647,10 @@ function ExportPanel({ scene, wrap, title, mode, duration, prepare, onDone }: { 
       await prepare(w, h);
       s.pause();
       s.setAnimation(mode, { loop: false, duration });
-      const blob = await exportVideo(s, { format, width: w, height: h, fps, duration, onProgress: (p) => { setProgress(p); useExportJob.setState({ p }); }, signal: abort.current.signal });
-      downloadBlob(blob, `${safeName(title)}-${mode}-${orientation}.${format}`);
+      // With the end card, the film crossfades into the logo animation.
+      const film = endCard ? await withEndCard(useStore.getState().project, s, duration, { style: cardStyle, ground: cardGround }) : s;
+      const blob = await exportVideo(film, { format, width: w, height: h, fps, duration: total, onProgress: (p) => { setProgress(p); useExportJob.setState({ p }); }, signal: abort.current.signal });
+      downloadBlob(blob, `${safeName(title)}-${mode}${endCard ? '-endcard' : ''}-${orientation}.${format}`);
       markMilestone('3d');
       useStore.getState().notify(`${format.toUpperCase()} exported — ${w} × ${h}, ${(blob.size / 1e6).toFixed(1)} MB.`);
     } catch (e) {
@@ -701,13 +708,20 @@ function ExportPanel({ scene, wrap, title, mode, duration, prepare, onDone }: { 
           <Select label="Long edge" value={String(videoEdge)} options={(format === 'gif' ? [480, 640, 800] : [720, 1080, 1920, 2160]).map((v) => ({ value: String(v), label: `${v} px` }))} onChange={(v) => setVideoEdge(Number(v))} />
           <Select label="Frame rate" value={String(fps)} options={(format === 'gif' ? [10, 12, 15, 20] : [24, 25, 30, 60]).map((f) => ({ value: String(f), label: `${f} fps` }))} onChange={(v) => setFps(Number(v))} />
         </div>
+        <div className="mt-2"><Toggle label="End on the logo" checked={endCard} onChange={setEndCard} hint={`Crossfades into the logo animation for ${END_CARD_SECONDS} s: ready for ads and reels`} /></div>
+        {endCard && (
+          <div className="mt-1 grid grid-cols-2 gap-2">
+            <Select<MotionStyle> label="Logo motion" value={cardStyle} options={MOTION_STYLES.map((m) => ({ value: m.id, label: m.label }))} onChange={setCardStyle} />
+            <Select<MotionGround> label="Ground" value={cardGround} options={MOTION_GROUNDS.map((g) => ({ value: g.id, label: g.label }))} onChange={setCardGround} />
+          </div>
+        )}
         {progress != null ? (
           <div className="mt-2 space-y-1.5">
             <div className="h-1.5 overflow-hidden rounded bg-ink-700"><div className="h-full bg-rubric" style={{ width: `${Math.round(progress * 100)}%` }} /></div>
             <div className="flex items-center justify-between text-[11px] text-ink-300">Encoding… {Math.round(progress * 100)}%<Button variant="ghost" onClick={() => abort.current?.abort()}>Cancel</Button></div>
           </div>
         ) : (
-          <Button variant="primary" className="mt-2 w-full" disabled={busy || mode === 'none' || (format === 'mp4' && support != null && !support.mp4) || (format === 'webm' && support != null && !support.webm)} onClick={video}>Render {format.toUpperCase()} · {vs.w} × {vs.h} · {duration.toFixed(1)} s</Button>
+          <Button variant="primary" className="mt-2 w-full" disabled={busy || mode === 'none' || (format === 'mp4' && support != null && !support.mp4) || (format === 'webm' && support != null && !support.webm)} onClick={video}>Render {format.toUpperCase()} · {vs.w} × {vs.h} · {total.toFixed(1)} s</Button>
         )}
         <Hint>Frames render one by one at full quality and encode in your browser; the framing adapts to the aspect. {st.backdrop === 'transparent' ? 'WebM keeps the transparent backdrop where supported.' : ''}</Hint>
       </div>

@@ -21,6 +21,7 @@ import { buildProductTextures } from '../render/productTextures';
 import { dielineOf, optionsOf } from '../products';
 import { useScene3D } from '../ui/scene3d';
 import { exportVideo, type VideoFormat } from '../export/video';
+import { END_CARD_SECONDS, withEndCard, type MotionGround, type MotionStyle } from '../export/logoMotion';
 import { ensureProjectFonts } from '../engine/fonts';
 
 export interface StillOptions {
@@ -39,6 +40,8 @@ export interface StudioVideoOptions {
   fps?: number;
   onProgress?: (fraction: number) => void;
   signal?: AbortSignal;
+  /** End on the logo animation (adds END_CARD_SECONDS). */
+  endCard?: { project: Project; style: MotionStyle; ground: MotionGround };
 }
 
 export class OffscreenStudio {
@@ -119,7 +122,9 @@ export class OffscreenStudio {
     try {
       const duration = o.duration ?? 6;
       s.setAnimation(o.mode ?? 'turntable', { loop: false, duration });
-      return await exportVideo(s, { format: o.format, width: o.width, height: o.height, fps: o.fps ?? 30, duration, onProgress: o.onProgress, signal: o.signal });
+      const scene = o.endCard ? await withEndCard(o.endCard.project, s, duration, o.endCard) : s;
+      const total = duration + (o.endCard ? END_CARD_SECONDS : 0);
+      return await exportVideo(scene, { format: o.format, width: o.width, height: o.height, fps: o.fps ?? 30, duration: total, onProgress: o.onProgress, signal: o.signal });
     } finally {
       s.endExport();
       s.setAnimation('none', {});
