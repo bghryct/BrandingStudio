@@ -19,6 +19,7 @@ import { cropToContent } from '../lib/crop';
 import { canvasPng, logoArt, logoArtCanvas, logoArtSvg, logoVariantsOf } from './logoPack';
 import { safeName } from '../ui/projectIO';
 import type { OffscreenStudio } from '../three/offscreen';
+import { newsletterHtml, type NewsletterInput } from './newsletter';
 
 export interface SiteFile { path: string; data: Blob | string }
 
@@ -43,7 +44,7 @@ export function siteFileCount(project: Project, shots: boolean): number {
   const k = project.brand.fonts;
   const fams = [...new Map([k.headline, k.body, k.accent].map((id) => getFamily(id)).filter((d) => !d.system).map((d) => [d.id, d])).values()];
   const fonts = fams.reduce((n, d) => n + d.faces.length + (d.builtin ? 1 : 0), 0);
-  return 9 + fonts + (shots ? siteProducts(project).length : 0);
+  return 11 + fonts + (shots ? siteProducts(project).length : 0);
 }
 
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -380,7 +381,7 @@ ${values}
 /* Build                                                                       */
 /* -------------------------------------------------------------------------- */
 
-interface Built { model: SiteModel; assets: SiteFile[]; notes: string[] }
+interface Built { model: SiteModel; assets: SiteFile[]; notes: string[]; mail: { logo: NewsletterInput['logo']; products: { name: string; kind: string; path: string | null; w?: number; h?: number }[] } }
 
 async function build(project: Project, o: WebsiteOptions): Promise<Built> {
   const kit = project.brand;
@@ -401,6 +402,7 @@ async function build(project: Project, o: WebsiteOptions): Promise<Built> {
   assets.push({ path: 'assets/og.png', data: await canvasPng(og) });
   const products = siteProducts(project);
   const shots = new Map<string, string>();
+  const sizes = new Map<string, { w: number; h: number }>();
   if (o.shots !== false && products.length) {
     const blobs = await productShots(project, products, o);
     for (const p of products) {
@@ -409,12 +411,21 @@ async function build(project: Project, o: WebsiteOptions): Promise<Built> {
       const path = `assets/products/${safeName(p.name)}.png`;
       assets.push({ path, data: b });
       shots.set(p.id, path);
+      try { const bm = await createImageBitmap(b); sizes.set(p.id, { w: bm.width, h: bm.height }); bm.close(); } catch { /* the email falls back to a square */ }
     }
   }
+  // The newsletter's logo: a PNG (mail apps don't show SVG), about 40 px tall, drawn at 2×.
+  const lv = logoVariantsOf(project)[0];
+  const lart = logoArt(project, lv.id, lv.w, lv.h, 'full-colour');
+  const lr = lart.box.w / Math.max(1e-6, lart.box.h);
+  let lh = 40, lw = Math.round(lh * lr);
+  if (lw > 220) { lw = 220; lh = Math.max(16, Math.round(lw / lr)); }
+  assets.push({ path: 'email/logo.png', data: await canvasPng(logoArtCanvas(lart, { long: Math.max(lw, lh) * 2 })) });
+  const mail = { logo: { src: 'email/logo.png', w: lw, h: lh }, products: products.map((p) => ({ name: p.name, kind: getTemplate(p.template).name, path: shots.get(p.id) ?? null, ...sizes.get(p.id) })) };
   for (const f of fonts) assets.push({ path: f.path, data: new Blob([f.bytes as BlobPart], { type: `font/${f.format === 'opentype' ? 'otf' : 'ttf'}` }) });
   assets.push(...licences);
   const notes = uploaded.length ? [`Your own typefaces (${uploaded.join(', ')}) are included as files: check that their licences allow use on a website.`] : [];
-  return { model: { project, fonts, shots, products, uploadedFonts: uploaded }, assets, notes };
+  return { model: { project, fonts, shots, products, uploadedFonts: uploaded }, assets, notes, mail };
 }
 
 function readme(project: Project, notes: string[]): string {
@@ -433,6 +444,9 @@ function readme(project: Project, notes: string[]): string {
     'styles.css   colours, type and layout (brand colours are custom properties at the top)',
     'assets/      logo SVGs, favicon, link-preview image, product shots',
     'fonts/       the brand typefaces and their licences',
+    'email/       newsletter.html, an email template (600 px, tables and inline styles), and its PNG logo.',
+    '             Host the images (or upload them to your email platform) and use their full URLs before',
+    '             sending, and swap the unsubscribe link for your platform\'s tag.',
     '',
     'Set og:image to the full address of assets/og.png once the site is live (some platforms need an absolute URL).',
     ...(notes.length ? ['', ...notes] : []),
@@ -449,6 +463,8 @@ export async function buildWebsite(project: Project, o: WebsiteOptions = {}): Pr
   const files: SiteFile[] = [
     { path: 'index.html', data: html(b.model, rel, '<link rel="stylesheet" href="styles.css">') },
     { path: 'styles.css', data: css(b.model, (p) => p) },
+    // The newsletter sits in email/, so its images are one folder up (or next to it).
+    { path: 'email/newsletter.html', data: newsletterHtml(project, { logo: { ...b.mail.logo, src: 'logo.png' }, products: b.mail.products.map((p) => ({ ...p, src: p.path ? `../${p.path}` : null })) }) },
     ...b.assets,
     { path: 'README.txt', data: readme(project, b.notes) },
   ];
@@ -457,7 +473,7 @@ export async function buildWebsite(project: Project, o: WebsiteOptions = {}): Pr
 }
 
 /** A live preview: the page with its assets as blob URLs (revoke when done). */
-export async function previewWebsite(project: Project, o: WebsiteOptions = {}): Promise<{ html: string; url: string; revoke: () => void }> {
+export async function previewWebsite(project: Project, o: WebsiteOptions = {}): Promise<{ html: string; url: string; emailUrl: string; revoke: () => void }> {
   const b = await build(project, o);
   const urls = new Map<string, string>();
   for (const a of b.assets) {
@@ -467,5 +483,7 @@ export async function previewWebsite(project: Project, o: WebsiteOptions = {}): 
   const url = (p: string) => urls.get(p) ?? p;
   const page = html(b.model, url, `<style>\n${css(b.model, url)}</style>`);
   const pageUrl = URL.createObjectURL(new Blob([page], { type: 'text/html' }));
-  return { html: page, url: pageUrl, revoke: () => { for (const u of urls.values()) URL.revokeObjectURL(u); URL.revokeObjectURL(pageUrl); } };
+  const mail = newsletterHtml(project, { logo: { ...b.mail.logo, src: url(b.mail.logo.src) }, products: b.mail.products.map((p) => ({ ...p, src: p.path ? url(p.path) : null })) });
+  const emailUrl = URL.createObjectURL(new Blob([mail], { type: 'text/html' }));
+  return { html: page, url: pageUrl, emailUrl, revoke: () => { for (const u of urls.values()) URL.revokeObjectURL(u); URL.revokeObjectURL(pageUrl); URL.revokeObjectURL(emailUrl); } };
 }

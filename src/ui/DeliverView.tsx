@@ -276,7 +276,7 @@ export default function DeliverView() {
 
             {/* 09 Website */}
             <Card n="09" icon={<Globe size={15} />} title="Website" files={byGroup.web} on={plan.web.on} onToggle={(on) => set('web', { on })}
-              desc="A one-page website in the brand: the claim and a 3D hero shot, the range, the story and values, contact details. Plain HTML and CSS with the brand's own fonts, ready for any static host.">
+              desc="A one-page website in the brand (the claim and a 3D hero shot, the range, the story and values, contact details) and a newsletter email template. Plain HTML and CSS with the brand's own fonts, ready for any static host.">
               <Field label="Product shots" hint={siteProducts(project).length ? `${siteProducts(project).length} product${siteProducts(project).length === 1 ? '' : 's'} from the range, rendered as cut-outs with the 3D look` : 'No packaging or apparel in the project yet: the logo carries the page'}>
                 <Toggle label="Render 3D shots of the range" checked={plan.web.shots} onChange={(shots) => set('web', { shots })} />
               </Field>
