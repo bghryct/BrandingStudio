@@ -37,14 +37,21 @@ export const SOCIAL_FORMATS: SocialFormat[] = [
   { id: 'fb-post', label: 'Facebook post', group: 'Facebook', w: 1200, h: 630, device: 'laptop' },
   {
     id: 'fb-cover', label: 'Facebook cover', group: 'Facebook', w: 1640, h: 624, device: 'laptop',
-    safe: [{ x: 0, y: 0, w: 1640, h: 624, label: 'Mobile crops the sides: keep copy in the middle 1200 px' }],
+    safe: [{ x: 0, y: 0, w: 220, h: 624, label: 'Cropped on phones' }, { x: 1420, y: 0, w: 220, h: 624, label: 'Cropped on phones' }],
   },
   { id: 'x-post', label: 'X post 16:9', group: 'X', w: 1600, h: 900, device: 'phone' },
   { id: 'x-header', label: 'X header', group: 'X', w: 1500, h: 500, device: 'laptop', safe: [{ x: 0, y: 380, w: 520, h: 120, label: 'Profile picture' }] },
   { id: 'li-post', label: 'LinkedIn post', group: 'LinkedIn', w: 1200, h: 627, device: 'laptop' },
   { id: 'li-banner', label: 'LinkedIn banner', group: 'LinkedIn', w: 1584, h: 396, device: 'laptop', safe: [{ x: 0, y: 200, w: 560, h: 196, label: 'Profile picture' }] },
   { id: 'yt-thumb', label: 'YouTube thumbnail', group: 'YouTube', w: 1280, h: 720, device: 'laptop', safe: [{ x: 1100, y: 640, w: 180, h: 80, label: 'Duration' }] },
-  { id: 'yt-banner', label: 'YouTube channel art', group: 'YouTube', w: 2560, h: 1440, device: 'monitor', safe: [{ x: 0, y: 0, w: 2560, h: 1440, label: 'Safe on every device: the middle 1546 × 423 px' }] },
+  {
+    id: 'yt-banner', label: 'YouTube channel art', group: 'YouTube', w: 2560, h: 1440, device: 'monitor',
+    // Every device shows the middle 1546 × 423 px; desktops the full-width band; TVs everything.
+    safe: [
+      { x: 0, y: 0, w: 2560, h: 508, label: 'Shown on TVs only' }, { x: 0, y: 932, w: 2560, h: 508, label: 'Shown on TVs only' },
+      { x: 0, y: 508, w: 507, h: 424, label: 'Cropped on phones' }, { x: 2053, y: 508, w: 507, h: 424, label: 'Cropped on phones' },
+    ],
+  },
   { id: 'pin', label: 'Pinterest pin 2:3', group: 'Pinterest', w: 1000, h: 1500, device: 'phone' },
   { id: 'og', label: 'Link preview (Open Graph)', group: 'Web & email', w: 1200, h: 630, device: 'laptop' },
   { id: 'email', label: 'Email header', group: 'Web & email', w: 1200, h: 400, device: 'laptop' },
