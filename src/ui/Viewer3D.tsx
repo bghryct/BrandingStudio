@@ -97,6 +97,8 @@ export default function Viewer3D() {
   const [assetsReady, setAssetsReady] = useState(0);
   useEffect(() => { let live = true; void preloadAssets().then(() => { if (live) setAssetsReady((v) => v + 1); }); return () => { live = false; }; }, []);
   const [scrub, setScrub] = useState(0);
+  /** A still posed by hand (fold, pour, open): the label the bar shows instead of the animation's. */
+  const [posed, setPosed] = useState<string | null>(null);
   const [fold, setFold] = useState(1);
   const [open, setOpen] = useState(0);
   const [pour, setPour] = useState(1);
@@ -174,6 +176,7 @@ export default function Viewer3D() {
 
   const startMode = (m: AnimationMode, play = true) => {
     st.set({ mode: m });
+    setPosed(null);
     const s = sceneRef.current;
     if (!s) return;
     const base = anims.find((a) => a.id === m)?.duration ?? 6;
@@ -312,6 +315,7 @@ export default function Viewer3D() {
     if (mode === 'none') return;
     if (s.isPlaying()) { s.pause(); setPlaying(false); return; }
     // Resume from where the time slider stands.
+    setPosed(null);
     const d = baseDuration / st.speed;
     s.setAnimation(mode, { loop: st.loop, duration: d });
     if (scrub > 0 && scrub < 0.999) s.seek(scrub * d);
@@ -325,7 +329,7 @@ export default function Viewer3D() {
       {st.panel && (
         <aside className={clsx('scroll-thin w-[268px] shrink-0 overflow-y-auto border-r border-ink-700 bg-ink-850', narrow && 'absolute inset-y-0 left-0 z-10 max-w-[85%] shadow-2xl')}>
           <ProductPicker />
-          <ScenePanel anims={anims} mode={mode} startMode={(m) => startMode(m)} />
+          <ScenePanel anims={anims} mode={mode} posed={!!posed} startMode={(m) => startMode(m)} />
           <ExportPanel scene={sceneRef} wrap={wrapRef} title={`${project.brand.name}-${hero?.name ?? 'product'}`} mode={mode} duration={baseDuration / st.speed} prepare={(w, h) => sharpen(w, h)} onDone={() => { applyAll(); startMode(mode, playing); }} />
         </aside>
       )}
@@ -347,12 +351,13 @@ export default function Viewer3D() {
         {hero && (
           <div className="absolute bottom-3 left-1/2 flex w-[min(680px,calc(100%-24px))] -translate-x-1/2 flex-wrap items-center gap-3 rounded-xl bg-black/55 px-3 py-2 text-white backdrop-blur">
             <button type="button" onClick={togglePlay} className="rounded-full bg-white/15 p-1.5 hover:bg-white/25" title={playing ? 'Pause' : 'Play'}>{playing ? <Pause size={14} /> : <Play size={14} />}</button>
-            <span className="min-w-[80px] truncate text-[11.5px] text-white/80">{anims.find((a) => a.id === mode)?.label ?? 'Still'}</span>
+            <span className="min-w-[80px] truncate text-[11.5px] text-white/80" title={posed ? 'Posed by hand: press Play to run the animation again' : undefined}>{posed ?? anims.find((a) => a.id === mode)?.label ?? 'Still'}</span>
             <label className="flex min-w-[120px] flex-1 items-center gap-1.5 text-[10.5px] text-white/70" title="Scrub the animation">
               Time
               <input type="range" className="w-full" min={0} max={1} step={0.001} value={scrub} onChange={(e) => {
                 const v = parseFloat(e.target.value);
                 setScrub(v);
+                setPosed(null);
                 const s = sceneRef.current;
                 if (!s) return;
                 if (!s.isPlaying() && mode !== 'none') s.setAnimation(mode, { loop: st.loop, duration: baseDuration / st.speed });
@@ -365,7 +370,7 @@ export default function Viewer3D() {
               <label className="flex items-center gap-1.5 text-[10.5px] text-white/70">Fold
                 <input type="range" className="w-20" min={0} max={1} step={0.01} value={fold} onChange={(e) => {
                   const v = parseFloat(e.target.value);
-                  setFold(v); setPlaying(false);
+                  setFold(v); setPlaying(false); setPosed(`Fold · ${Math.round(v * 100)} %`);
                   sceneRef.current?.setAnimation('none');
                   sceneRef.current?.setManual({ fold: v });
                 }} />
@@ -375,7 +380,7 @@ export default function Viewer3D() {
               <label className="flex items-center gap-1.5 text-[10.5px] text-white/70" title="A still of the pour: 0 = empty glass, the middle = mid-pour, 1 = full">Pour
                 <input type="range" className="w-20" min={0} max={1} step={0.01} value={pour} onChange={(e) => {
                   const v = parseFloat(e.target.value);
-                  setPour(v); setPlaying(false);
+                  setPour(v); setPlaying(false); setPosed(`Pour · ${Math.round(v * 100)} %`);
                   sceneRef.current?.setAnimation('none');
                   sceneRef.current?.setManual({ pour: v });
                 }} />
@@ -385,7 +390,7 @@ export default function Viewer3D() {
               <label className="flex items-center gap-1.5 text-[10.5px] text-white/70">Open
                 <input type="range" className="w-20" min={0} max={1} step={0.01} value={open} onChange={(e) => {
                   const v = parseFloat(e.target.value);
-                  setOpen(v); setPlaying(false);
+                  setOpen(v); setPlaying(false); setPosed(`Open · ${Math.round(v * 100)} %`);
                   sceneRef.current?.setAnimation('none');
                   sceneRef.current?.setManual({ open: v });
                 }} />
@@ -436,7 +441,7 @@ const LOOKS: { id: string; label: string; swatch: string; set: Parameters<Return
   { id: 'cutout', label: 'Cut-out', swatch: 'repeating-conic-gradient(#3a3940 0% 25%, #2b2a2f 0% 50%) 50% / 8px 8px', set: { lighting: 'studio', light: {}, backdrop: 'transparent', ground: false, mono: false } },
 ];
 
-function ScenePanel({ anims, mode, startMode }: { anims: typeof ANIMATIONS; mode: AnimationMode; startMode: (m: AnimationMode) => void }) {
+function ScenePanel({ anims, mode, posed, startMode }: { anims: typeof ANIMATIONS; mode: AnimationMode; posed: boolean; startMode: (m: AnimationMode) => void }) {
   const st = useScene3D();
   const light = (k: keyof LightingOptions, v: number) => st.set({ light: { ...st.light, [k]: v } });
   const L = resolveLighting({ preset: st.lighting, ...st.light });
@@ -459,7 +464,7 @@ function ScenePanel({ anims, mode, startMode }: { anims: typeof ANIMATIONS; mode
         <div className="space-y-0.5">
           {anims.map((a) => (
             <button key={a.id} type="button" title={a.description} onClick={() => startMode(a.id)}
-              className={clsx('flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-[11.5px]', mode === a.id ? 'bg-rubric/25 text-ink-100' : 'text-ink-300 hover:bg-ink-750')}>
+              className={clsx('flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-[11.5px]', mode === a.id && !posed ? 'bg-rubric/25 text-ink-100' : mode === a.id ? 'text-ink-100 ring-1 ring-inset ring-ink-600' : 'text-ink-300 hover:bg-ink-750')}>
               <span>{a.label}</span>
               <span className="tabular-nums text-[10px] text-ink-500">{(a.duration / st.speed).toFixed(1)} s</span>
             </button>

@@ -285,9 +285,34 @@ function letterCanvas(g: EnvelopeGeometry, x0: number, y0: number, w: number, h:
   const c = document.createElement('canvas');
   c.width = Math.round(w * k); c.height = Math.round(h * k);
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#fbfbf9';
+  // Office paper: a cooler, brighter white than the envelope, so the letter reads as another sheet.
+  ctx.fillStyle = '#f6f8f9';
   ctx.fillRect(0, 0, c.width, c.height);
   if (g.window) {
+    // The recess under the window's cut edge: a soft shadow inside the opening, heavier at the top
+    // and left where the edge shades the letter, and a fine dark line at the cut itself.
+    const wx = (g.window.x - x0) * k, wy = (g.window.y - y0) * k, ww = g.window.w * k, wh = g.window.h * k;
+    const wr = Math.min(g.window.r * k, ww / 2, wh / 2);
+    const rr = (x: number, y: number, w: number, h: number, r: number) => {
+      ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+    };
+    ctx.save();
+    ctx.beginPath(); rr(wx, wy, ww, wh, wr); ctx.clip();
+    ctx.shadowColor = 'rgba(30, 32, 36, 0.32)';
+    ctx.shadowBlur = mm(1.4) * k;
+    ctx.shadowOffsetX = mm(0.35) * k; ctx.shadowOffsetY = mm(0.45) * k;
+    ctx.beginPath();
+    ctx.rect(wx - ww, wy - wh, ww * 3, wh * 3);
+    rr(wx, wy, ww, wh, wr);
+    ctx.fillStyle = '#000';
+    ctx.fill('evenodd');
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath(); rr(wx, wy, ww, wh, wr);
+    ctx.strokeStyle = 'rgba(30, 32, 36, 0.28)';
+    ctx.lineWidth = Math.max(1, mm(0.18) * k);
+    ctx.stroke();
+    ctx.restore();
     const fs = mm(3.3) * k;
     ctx.fillStyle = '#26262a';
     ctx.font = `500 ${fs}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
@@ -329,7 +354,8 @@ export function buildEnvelope(input: ModelInput): ProductModel {
     bag.add(m);
     inside = m;
   } else inside = plainPaper(bag, g.stock.inside, ob.w, ob.h);
-  const film = new MeshPhysicalMaterial({ color: new Color('#ffffff'), roughness: 0.16, metalness: 0, transparent: true, opacity: 0.16, clearcoat: 0.6, clearcoatRoughness: 0.08, side: DoubleSide, depthWrite: false });
+  // Glassine window film: a faint cool haze with a glossy face that catches the studio lights.
+  const film = new MeshPhysicalMaterial({ color: new Color('#e4ebf0'), roughness: 0.1, metalness: 0, transparent: true, opacity: 0.3, clearcoat: 1, clearcoatRoughness: 0.05, side: DoubleSide, depthWrite: false });
   bag.add(film);
   let letterMat: MeshStandardMaterial | null = null;
   const letterBox = { x: fx + mm(3), y: fy + mm(2.5), w: W - mm(6), h: H - mm(5) };
