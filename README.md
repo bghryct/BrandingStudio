@@ -35,9 +35,9 @@ The top bar follows the work: **Create** (Identity, Design, 3D Mockup) · **Pres
 - **Design**: the flat editor on real dielines (below).
 - **3D Mockup**: photoreal models with studio lighting, backdrops, refreshments, animations, stills, path-traced photos and video.
 - **Board**: logo, palette, type and the whole range on one board (PNG, SVG).
-- **Brand book**: guidelines as pages and a PDF.
-- **Social**: every platform's formats, designed from the kit.
-- **Deliver**: one ZIP with logos, colour files, the brand book, print PDFs, artwork, 3D stills and videos, and social posts.
+- **Brand book**: guidelines a studio would hand a client — cover, contents, brand story (mission, vision, values, voice and tone, editable), logo and its six variations, clear space and minimum sizes, misuse, colour with proportions and WCAG pairings, typefaces and type scale, graphic elements, applications (flat artwork or 3D mockups), social, stationery and contact. Choose sections and their order; A4, US Letter or 16:9 slides; export a PDF or page PNGs.
+- **Social**: every platform's formats grouped by platform, each laid out from the kit in five layout families (statement, product hero, colour block, editorial, call to action) that adapt from stories to leaderboards; platform safe zones; another layout or a 3D product shot in one click; PNG or JPG at 1× or 2×.
+- **Deliver**: one ZIP in numbered folders with a README index: the logo pack (every layout in colour, black, white and on brand colour as SVG and PNG, favicon.ico and app icons, a social avatar), colour files (ASE, GPL, CSV, CSS, SCSS, JSON tokens, Tailwind, a swatch sheet), the brand book, print-ready PDFs, flat artwork, 3D stills at chosen angles and sizes (also as cut-outs), 3D videos (MP4, WebM or GIF), social posts and the project file. Presets: everything, print, social, web, presentation.
 
 ## Products
 
