@@ -175,7 +175,8 @@ export function moodPrims(project: Project, o: { mockups?: Record<string, string
     const ground = contrast(c.accent, c.primary) >= 1.4 ? c.accent : c.secondary;
     const to = tile(b, ground);
     const words = (copy.claim || k.tagline || k.name).trim();
-    text(to, `“${words}”`, { x: b.x + 22, y: b.y + 20, w: b.w - 44, h: b.h - 58 }, { fontFamily: k.fonts.headline, fontSize: 34, leading: 36, weight: Math.max(500, k.logo.weight), color: onColor(ground), tracking: -10 }, true);
+    // A wide inset: the opening quote hangs into the margin.
+    text(to, `“${words}”`, { x: b.x + 40, y: b.y + 22, w: b.w - 64, h: b.h - 60 }, { fontFamily: k.fonts.headline, fontSize: 34, leading: 36, weight: Math.max(500, k.logo.weight), color: onColor(ground), tracking: -10 }, true);
     label(to, 'In our words', b, mix(onColor(ground), ground, 0.35));
   }
 

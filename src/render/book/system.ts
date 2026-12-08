@@ -416,7 +416,7 @@ export function iconPages(b: Book, no: string): Draft[] {
   const ist = iconStyle(b.brand, sc.ground);
   const set = brandIconSet(b.project);
   const round = ist.corners === 'round';
-  header(pg, no, 'Iconography', 'Icons', `${set.length} icons drawn to match the logo: a ${units(ist.stroke)} line with ${round ? 'round ends and corners' : 'square ends and sharp corners'}, in the brand's colours. Draw any new icon the same way, and never mix in icons from another set.`);
+  header(pg, no, 'Iconography', 'Icons', `${set.length} icons drawn to match the logo: a ${+ist.stroke.toFixed(2)}-unit line with ${round ? 'round ends and corners' : 'square ends and sharp corners'}, in the brand's colours. Draw any new icon the same way, and never mix in icons from another set.`);
   const st = styles(b, sc);
   const capH = 36, gap = 16;
   const avail = contentBottom(b) - CT;
