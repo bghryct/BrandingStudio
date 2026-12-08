@@ -605,6 +605,16 @@ export function planItems(project: Project, plan: PackagePlan, env: PlanEnv = {}
         },
       });
     }
+    const posts = pickedProducts(plan, 'social', project);
+    if (posts.length) {
+      items.push({
+        id: 'social:captions', group: 'social', label: 'Captions', detail: 'captions.txt · the words for every post', files: 1, seconds: 0, heavy: false, weight: 0.5,
+        run: async (ctx) => {
+          const { captionsText } = await import('../engine/captions');
+          await ctx.add('captions.txt', captionsText(project, posts));
+        },
+      });
+    }
   }
 
   // 09 Website
@@ -814,7 +824,7 @@ const GROUP_BLURB: Record<GroupId, (plan: PackagePlan, project: Project, has: (r
   artwork: (plan) => `Flat artwork of every printed surface, with bleed and the dieline as separate layers${plan.artwork.svg ? ': SVG (type as outlines, 1 unit = 1 pt)' : ''}${plan.artwork.png ? `${plan.artwork.svg ? ' and' : ':'} PNG at ${plan.artwork.dpi} dpi` : ''}.`,
   mockups: (plan) => `3D product shots (${STILL_FRAMES.find((f) => f.value === plan.mockups.frame)?.label.toLowerCase()}), lit as in the 3D view${plan.mockups.background !== 'backdrop' ? '; "-cutout" files have a transparent background' : ''}.`,
   video: (plan) => `3D animations, ${plan.video.duration} s each${plan.video.format === 'gif' ? ', GIF loops' : plan.video.format === 'webm' ? ', WebM (VP9/VP8)' : ', MP4 (H.264)'}.`,
-  social: () => 'Social posts and banners at each platform\'s exact pixel size ("@2x" files are double size, for retina screens).',
+  social: () => 'Social posts and banners at each platform\'s exact pixel size ("@2x" files are double size, for retina screens), and captions.txt with the words for each: captions and hashtags, bios, titles, subject lines, ad headlines.',
   web: () => 'A one-page website in the brand: open index.html to preview, upload the folder to any static host to publish (see its README.txt).',
   source: () => 'The project file: open it in Branding Studio (File › Open project) to edit everything in this kit.',
 };

@@ -1,6 +1,8 @@
 import React from 'react';
 import clsx from 'clsx';
-import { Box, Copy, Download, LoaderCircle, PenTool, Shuffle, Trash } from 'lucide-react';
+import { Box, Copy, Download, LoaderCircle, MessageSquareText, PenTool, Shuffle, Trash } from 'lucide-react';
+import { captionFor } from '../../engine/captions';
+import { useStore } from '../../store/store';
 import type { Product, Project } from '../../model/types';
 import { SOCIAL_FORMATS } from '../../products/social';
 import { dielineOf } from '../../products';
@@ -90,6 +92,11 @@ export function SocialCard({ project, product, active, zones, busy, look, act }:
               </div>
             )}
           </Popover>
+          <Popover width={300} align="right" button={({ toggle, ref, open }) => (
+            <button ref={ref} type="button" className={clsx(iconBtn, open && 'bg-ink-700 text-ink-100')} title="Caption & copy for this post" onClick={toggle}><MessageSquareText size={14} /></button>
+          )}>
+            {() => <Captions project={project} product={product} />}
+          </Popover>
           <Popover width={210} align="right" button={({ toggle, ref, open }) => (
             <button ref={ref} type="button" className={clsx(iconBtn, open && 'bg-ink-700 text-ink-100')} title="Export" disabled={!!busy} onClick={toggle}><Download size={14} /></button>
           )}>
@@ -108,6 +115,39 @@ export function SocialCard({ project, product, active, zones, busy, look, act }:
           <button type="button" className={clsx(iconBtn, 'hover:text-[#f08a73]')} title="Delete" disabled={!!busy} onClick={() => act.remove(product.id)}><Trash size={14} /></button>
         </div>
       </div>
+    </div>
+  );
+}
+
+const copyText = (text: string, what: string) => {
+  navigator.clipboard?.writeText(text).then(
+    () => useStore.getState().notify(`${what} copied.`),
+    () => useStore.getState().notify('The clipboard is blocked here: select the text and copy it.', 'error'),
+  );
+};
+
+/** The words for a post (caption, title, bio…), with the platform's limits and copy buttons. */
+function Captions({ project, product }: { project: Project; product: Product }) {
+  const parts = captionFor(project, product);
+  return (
+    <div>
+      <MenuLabel>Words for this post</MenuLabel>
+      <div className="max-h-[360px] space-y-2 overflow-y-auto px-1.5 pb-1 scroll-thin">
+        {parts.map((p) => {
+          const n = Array.from(p.text).length;
+          return (
+            <div key={p.label} className="rounded-md border border-ink-700 bg-ink-900 p-2">
+              <div className="mb-1 flex items-center gap-2">
+                <span className="flex-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-400">{p.label}</span>
+                {p.max && <span className={clsx('font-mono text-[9.5px] tabular-nums', n > p.max ? 'text-[#f08a73]' : 'text-ink-500')}>{n}/{p.max}</span>}
+                <button type="button" title={`Copy the ${p.label.toLowerCase()}`} className="rounded p-0.5 text-ink-400 hover:bg-ink-700 hover:text-ink-100" onClick={() => copyText(p.text, p.label)}><Copy size={12} /></button>
+              </div>
+              <p className="select-text whitespace-pre-wrap text-[11.5px] leading-snug text-ink-200">{p.text}</p>
+            </div>
+          );
+        })}
+      </div>
+      <p className="border-t border-ink-700 px-2 pb-1 pt-2 text-[10.5px] leading-snug text-ink-500">Written from Identity › Copy &amp; voice. Deliver adds every post&rsquo;s words to the package as captions.txt.</p>
     </div>
   );
 }
