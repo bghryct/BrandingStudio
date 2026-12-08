@@ -9,6 +9,7 @@ import { primsToSvg } from '../render/svgString';
 import { ensureFamily, useFontStore } from '../engine/fonts';
 import { luminance } from '../lib/color';
 import { loadProjectFile } from './projectIO';
+import { DirectionsFlow } from './DirectionsFlow';
 
 /** A starter brand as a little brand card: its logo on its primary colour, and its palette. */
 function PresetCard({ preset, onPick }: { preset: BrandPreset; onPick: () => void }) {
@@ -78,7 +79,9 @@ export function StartScreen() {
           ))}
         </div>
 
-        <h2 className="mb-3 mt-9 text-[12px] font-semibold uppercase tracking-[0.14em] text-ink-400">Start from a brand</h2>
+        <div className="mt-8"><DirectionsFlow onDone={done} /></div>
+
+        <h2 className="mb-3 mt-9 text-[12px] font-semibold uppercase tracking-[0.14em] text-ink-400">Or start from a finished brand</h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {BRAND_PRESETS.map((p) => <PresetCard key={p.id} preset={p} onPick={() => pick(p.id)} />)}
         </div>
@@ -86,7 +89,7 @@ export function StartScreen() {
         <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <button type="button" onClick={blank} className="flex items-center gap-3 rounded-xl border border-ink-700 bg-ink-850 p-4 text-left hover:border-ink-400">
             <FilePlus size={20} className="text-rubric" />
-            <span><span className="block text-[13px] font-semibold text-ink-100">Blank brand</span><span className="text-[11px] text-ink-400">Start with your own name, colours and type</span></span>
+            <span><span className="block text-[13px] font-semibold text-ink-100">Blank brand</span><span className="text-[11px] text-ink-400">An empty kit to build by hand</span></span>
           </button>
           <button type="button" onClick={() => fileRef.current?.click()} className="flex items-center gap-3 rounded-xl border border-ink-700 bg-ink-850 p-4 text-left hover:border-ink-400">
             <FolderOpen size={20} className="text-ink-300" />
