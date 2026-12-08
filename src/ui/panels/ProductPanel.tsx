@@ -1,5 +1,5 @@
-import React from 'react';
-import { Copy, Trash, Wand2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { Copy, SwatchBook, Trash, Wand2 } from 'lucide-react';
 import { useStore } from '../../store/store';
 import { productOf } from '../../model/surfaces';
 import { dielineOf, getTemplate, optionsOf } from '../../products';
@@ -9,6 +9,8 @@ import { Section, NumberField, Slider, Select, Toggle, ColorField, TextInput, Bu
 import { BRAND_PRESETS, brandCopy } from '../../model/brands';
 import { designProduct } from '../../engine/designer';
 import { create } from 'zustand';
+import { rangeable, rangeNoun } from '../../engine/flavours';
+import { RangeDialog } from '../RangeDialog';
 
 const GROUP_ORDER: OptionSpec['group'][] = ['Size', 'Construction', 'Material', 'Print', 'Contents', 'Closure'];
 
@@ -31,10 +33,15 @@ function ProductControls({ product, unit }: { product: Product; unit: Unit }) {
   const set = (key: string, v: OptionValue, history = true) => s().setOption(product.id, key, v, { history });
   const groups = GROUP_ORDER.map((g) => ({ g, items: t.options.filter((x) => x.group === g && (!x.when || x.when(o))) })).filter((x) => x.items.length);
   const style = useDesignStyle();
+  const [ranging, setRanging] = useState(false);
+  const canRange = rangeable(product.template);
+  const noun = rangeNoun(product.template);
   return (
     <div>
+      {ranging && <RangeDialog productId={product.id} onClose={() => setRanging(false)} />}
       <Section title={t.name} id="prod-head" right={
         <div className="flex">
+          {canRange && <button type="button" title={`Make a range: this design in several ${noun.many}`} className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-300 hover:bg-ink-700" onClick={() => setRanging(true)}><SwatchBook size={13} /></button>}
           <button type="button" title="Duplicate product" className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-300 hover:bg-ink-700" onClick={() => s().duplicateProduct(product.id)}><Copy size={13} /></button>
           <button type="button" title="Delete product" className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-300 hover:bg-ink-700" onClick={() => { if (confirm(`Delete “${product.name}” and its artwork?`)) s().deleteProduct(product.id); }}><Trash size={13} /></button>
         </div>
@@ -67,6 +74,12 @@ function ProductControls({ product, unit }: { product: Product; unit: Unit }) {
           </div>
         )}
       </Section>
+      {canRange && (
+        <Section title="Range" id="prod-range">
+          <p className="text-[10.5px] leading-snug text-ink-400">This design in several {noun.many}, each with its own name and colour: the colour of the pack, with its tints and mixes, changes; the layout stays. Previewed flat and as a 3D line-up first.</p>
+          <Button className="w-full" onClick={() => setRanging(true)}><SwatchBook size={12} /> Make a range of {noun.many}…</Button>
+        </Section>
+      )}
       <Section title="Starter design" id="prod-design" defaultOpen={false}>
         <p className="text-[10.5px] leading-snug text-ink-400">Lay this product out again from the brand kit: hero front, back panel copy and barcode, side wordmarks, logos on lids. Undo restores your artwork.</p>
         <Select label="Look" value={style.style} options={BRAND_PRESETS.map((b) => ({ value: b.id, label: `${b.label} look` }))} onChange={(v) => useDesignStyle.setState({ style: v })} />

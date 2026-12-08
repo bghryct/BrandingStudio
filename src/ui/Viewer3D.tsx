@@ -15,7 +15,7 @@ import { cssFamily, useFontStore } from '../engine/fonts';
 import { exportVideo, getVideoSupport, type VideoFormat, type VideoSupport } from '../export/video';
 import { END_CARD_SECONDS, MOTION_GROUNDS, MOTION_STYLES, withEndCard, type MotionGround, type MotionStyle } from '../export/logoMotion';
 import { downloadBlob, safeName } from './projectIO';
-import { Button, Select, Slider, Toggle, Section, ColorField, Hint } from './controls';
+import { Button, Select, Slider, Toggle, Section, ColorField, Hint, Segmented } from './controls';
 import { resolveLighting } from '../three/lighting';
 import { useScene3D } from './scene3d';
 import { dielineOf, getTemplate, optionsOf } from '../products';
@@ -59,11 +59,23 @@ function sizeFor(o: OrientationId, longEdge: number) {
 }
 const focal = (fov: number) => Math.round(12 / Math.tan((fov * Math.PI) / 360));
 
-/** Products on set: the active one, or the whole range for a line-up. */
-function onSet(products: Product[], activeId: string, lineup: boolean): Product[] {
+/**
+ * Products on set: the active one, or a line-up: the whole range with the active product first, or
+ * only the products of its kind in their own order (a range of flavours, left to right).
+ */
+function onSet(products: Product[], activeId: string, lineup: boolean, kind: 'all' | 'same'): Product[] {
   const active = products.find((p) => p.id === activeId) ?? products[0];
   if (!active) return [];
   if (!lineup) return [active];
+  if (kind === 'same') {
+    const same = products.filter((p) => p.template === active.template);
+    if (same.length > 1) {
+      // Seven at most, keeping the active one on set.
+      const i = same.findIndex((p) => p.id === active.id);
+      const start = Math.max(0, Math.min(i - 3, same.length - 7));
+      return same.slice(start, start + 7);
+    }
+  }
   return [active, ...products.filter((p) => p.id !== active.id)].slice(0, 7);
 }
 
@@ -112,11 +124,12 @@ export default function Viewer3D() {
     return () => ro.disconnect();
   }, []);
 
-  const products = useMemo(() => onSet(project.products, activeId, st.lineup), [project.products, activeId, st.lineup]);
+  const products = useMemo(() => onSet(project.products, activeId, st.lineup, st.lineupKind), [project.products, activeId, st.lineup, st.lineupKind]);
   liveRef.current = { project, products, fontVersion };
   const hero = products[0] ?? null;
   const geoKey = products.map((p) => `${p.id}:${p.template}`).join(',');
-  const optionsKey = products.map((p) => p.options);
+  // One string, so the effect's dependency list keeps its length as the line-up grows or shrinks.
+  const optionsKey = JSON.stringify(products.map((p) => p.options));
   const traits = useMemo(() => {
     if (!hero) return {};
     const id = hero.template;
@@ -201,7 +214,7 @@ export default function Viewer3D() {
       console.error(e);
       setError(`Could not build the 3D model: ${(e as Error).message}`);
     }
-  }, [geoKey, assetsReady, project.brand.name, project.brand.fonts.body, ...optionsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [geoKey, assetsReady, project.brand.name, project.brand.fonts.body, optionsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Textures follow every visual change (debounced).
   useEffect(() => {
@@ -408,14 +421,24 @@ export default function Viewer3D() {
 /* Panels                                                                      */
 /* -------------------------------------------------------------------------- */
 
+/** "Stand-up pouch" → "Stand-up pouches", "Cup noodles" stays. */
+const plural = (n: string) => (/s$/i.test(n) ? n : /(ch|sh|x)$/i.test(n) ? `${n}es` : `${n}s`);
+
 function ProductPicker() {
   const products = useStore((s) => s.project.products);
   const active = useStore((s) => s.product);
   const st = useScene3D();
+  const activeProduct = products.find((p) => p.id === active);
+  const sameKind = activeProduct ? products.filter((p) => p.template === activeProduct.template).length : 0;
+  const kindName = activeProduct ? plural(getTemplate(activeProduct.template).name) : '';
   return (
     <Section title="On set" id="s3d-product">
       <Select label="Product" value={active} options={products.map((p) => ({ value: p.id, label: p.name }))} onChange={(v) => useStore.getState().setProduct(v)} />
       {products.length > 1 && <Toggle label="Line-up: the whole range side by side" checked={st.lineup} onChange={(v) => st.set({ lineup: v })} />}
+      {products.length > 1 && st.lineup && sameKind > 1 && (
+        <Segmented size="sm" value={st.lineupKind} onChange={(v) => st.set({ lineupKind: v })}
+          options={[{ value: 'all', label: 'Everything', title: 'Every product, this one first' }, { value: 'same', label: `${kindName} (${sameKind})`, title: 'Only this kind of product, in order: a range of flavours side by side' }]} />
+      )}
       <Hint>Glass, liquids, closures, coatings and print methods are in the Product tab on the right.</Hint>
     </Section>
   );
