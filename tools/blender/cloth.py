@@ -156,12 +156,26 @@ def torso_collider(cw, length, depth, neck, shoulder):
     rings = []
     n = 44
     stations = [2, 6, 12, 18, sy, sy + 14, sy + 32, 70, 100, 140, 200, 300, 420, 540, length - 90, length - 45]
+    rnd = ROUND_SHOULDERS
     for gy in sorted(set(stations)):
-        if gy <= sy:
+        if rnd > 0:
+            # A rounded shoulder cap: the top narrows to the neck along a quarter ellipse and the
+            # section is already body-deep at the shoulder line, so the cloth drapes over a
+            # curve instead of breaking over a corner.
+            top = sx * SHOULDER_FIT * (1 - 0.12 * rnd)
+            if gy <= sy + 30:
+                t = max(0.0, min(1.0, gy / (sy + 30)))
+                a = neck * 0.95 + (top - neck * 0.95) * math.sin(t * math.pi / 2)
+            else:
+                a = top + (cw * CHEST_FIT - top) * sm((gy - sy - 30) / 50.0)
+            b0 = 9.0 + 26.0 * rnd
+            b = b0 + (depth / 2 - b0) * sm(gy / (80.0 - 20.0 * rnd))
+        elif gy <= sy:
             a = neck * 0.95 + (sx * SHOULDER_FIT - neck * 0.95) * sm(gy / sy)
+            b = 9.0 + (depth / 2 - 9.0) * sm(gy / 80.0)
         else:
             a = sx * SHOULDER_FIT + (cw * CHEST_FIT - sx * SHOULDER_FIT) * sm((gy - sy) / 46.0)
-        b = 9.0 + (depth / 2 - 9.0) * sm(gy / 80.0)
+            b = 9.0 + (depth / 2 - 9.0) * sm(gy / 80.0)
         rings.append([(a * math.cos(2 * math.pi * i / n) * MM, b * math.sin(2 * math.pi * i / n) * MM, -gy * MM) for i in range(n)])
     return ring_mesh('torso', rings)
 
@@ -306,7 +320,12 @@ def build_garment(kind, step):
     s = Sewn()
     front_chain = [(F['seam_r'], True), (F['cuff_r'], False), (F['side_r'], True), (F['hem'], False), (F['side_l'], True), (F['cuff_l'], False), (F['seam_l'], True), (F['neck'], False)]
     s.layer(front_chain, step, -1, 0, 1)
-    if kind == 'hoodie':
+    if kind == 'hoodie' and HOOD_SHELL:
+        # The hood is sewn on and draped in a second pass (add_hood): the body gets a plain
+        # back neckline here.
+        back_chain = [(B['seam_r'], True), (B['cuff_r'], False), (B['side_r'], True), (B['hem'], False), (B['side_l'], True), (B['cuff_l'], False), (B['seam_l'], True), (B['neck'], False)]
+        s.layer(back_chain, step, +1, 1, 2)
+    elif kind == 'hoodie':
         hood = [(p['x'], p['y']) for p in g['hood']]
         arc = hood[1:-1]  # (-133,-20) over the head to (133,-20)
         nl = B['seam_l'][-1]  # (-nw, 0)
@@ -331,10 +350,19 @@ def build_garment(kind, step):
         s.layer(back_chain, step, +1, 1, 2)
     # Pin the shoulder seams between the neck and the shoulder points (an invisible form).
     shoulder = resample([F['seam_r'][0], F['seam_r'][1]], step) + resample([F['seam_l'][1], F['seam_l'][2]], step)
+    sx = F['seam_r'][1][0]
     for p in shoulder:
         key = (round(p[0], 3), round(p[1], 3))
         if key in s.shared:
-            s.pins.add(s.shared[key])
+            v = s.shared[key]
+            # Pinned from the neck out to SHOULDER_PIN mm: beyond it the seam rests on the form's
+            # rounded shoulder instead of being held up in a straight ridge.
+            if abs(p[0]) - g['neckW'] <= SHOULDER_PIN:
+                s.pins.add(v)
+            # A natural shoulder slopes more than the flat pattern's seam: lower the pinned seam
+            # towards the shoulder point on an easing curve (rounded, not a corner).
+            t = max(0.0, (abs(p[0]) - g['neckW']) / max(1.0, sx - g['neckW']))
+            v.co.z -= SHOULDER_DROP * MM * (t ** 1.5)
     allpts = [(p['x'], p['y']) for p in g['front']] + ([(p['x'], p['y']) for p in g['hood']] if kind == 'hoodie' else [])
     X0, X1 = min(p[0] for p in allpts) - 6, max(p[0] for p in allpts) + 6
     Y0, Y1 = min(p[1] for p in allpts) - 6, max(p[1] for p in allpts) + 6
@@ -533,7 +561,169 @@ def measure_pattern(ob, box, cw, length):
     return out
 
 
-def finish_and_export(ob, name, box, max_tris):
+def rest_coords(ob, box):
+    """Vertex index -> rest pattern position (gx, gy), read back through the UVs."""
+    me = ob.data
+    uv = me.uv_layers.active.data
+    rest = {}
+    for poly in me.polygons:
+        for li in poly.loop_indices:
+            u, v = uv[li].uv
+            rest[me.loops[li].vertex_index] = (box['X0'] + u * box['W'], box['Y0'] + (1 - v) * box['H'])
+    return rest
+
+
+def add_hood(body, box, gap=22.0, height=330.0, rows=22, cols_half=20, frames=int(os.environ.get('HOOD_FRAMES', 110))):
+    """A hood sewn round the neckline (all but a small gap at the front centre), built standing
+    as if over a head, then draped with gravity onto the garment it is sewn to: it falls back over
+    the shoulders as a rolled collar with its face opening round the neck, as on a ghost mannequin.
+    Returns the hood object (metres, material 'hood') and its front-corner anchor points."""
+    rest = rest_coords(body, box)
+    me = body.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.verts.ensure_lookup_table()
+    neck = [v.co.copy() for v in bm.verts if v.is_boundary and v.index in rest and rest[v.index][1] < 110 and abs(rest[v.index][0]) < 130]
+    bm.free()
+    cx = sum(p.x for p in neck) / len(neck)
+    cy = sum(p.y for p in neck) / len(neck)
+    # Arc-length polyline; keep the span outside the front gap.
+    span = [p for p in neck if not (p.y < cy and abs(p.x - cx) < gap * MM)]
+    # From one side of the front gap round the back to the other: by angle from the front centre.
+    span.sort(key=lambda p: (math.atan2(-(p.x - cx), -(p.y - cy)) + 2 * math.pi) % (2 * math.pi))
+    L = [0.0]
+    for a, b in zip(span, span[1:]):
+        L.append(L[-1] + (b - a).length)
+    n = 2 * cols_half + 1
+
+    def at(s):
+        s = max(0.0, min(L[-1], s))
+        for i in range(1, len(L)):
+            if L[i] >= s:
+                t = (s - L[i - 1]) / max(1e-9, L[i] - L[i - 1])
+                return span[i - 1].lerp(span[i], t)
+        return span[-1].copy()
+
+    ring = [at(L[-1] * i / (n - 1)) for i in range(n)]
+    back_i = cols_half
+    up = Vector((0, 0, 1))
+    zb = ring[back_i].z
+    H = height * MM
+    flare = float(os.environ.get('HOOD_FLARE', 70))  # how far the standing hood bulges round a head (mm)
+    hb = bmesh.new()
+    grid = []
+    for k in range(rows + 1):
+        t = k / rows
+        row = []
+        for i in range(n):
+            if k == rows and i > back_i:
+                row.append(row[2 * back_i - i])  # sewn over the top: the crown seam
+                continue
+            p = ring[i]
+            d = Vector((p.x - cx, p.y - cy, 0))
+            d = d.normalized() if d.length > 1e-9 else Vector((0, 1, 0))
+            j = abs(i - back_i) / back_i  # 0 at the back, 1 at the face opening
+            q = p + up * (H * t) + Vector((0, 40 * MM * t, 0)) + d * (flare * MM * math.sin(math.pi * t) * (1 - 0.4 * j))
+            seam = Vector((cx, cy + (110 - 150 * j) * MM, zb + H - 60 * MM * j * j))
+            w = 0.0 if t < 0.6 else ((t - 0.6) / 0.4) ** 2 * (3 - 2 * (t - 0.6) / 0.4)
+            row.append(hb.verts.new(q.lerp(seam, w)) if k > 0 else hb.verts.new(p))
+        grid.append(row)
+    for k in range(rows):
+        for i in range(n - 1):
+            a, b, c, d2 = grid[k][i], grid[k][i + 1], grid[k + 1][i + 1], grid[k + 1][i]
+            for tri in ((a, b, c), (a, c, d2)):
+                if len(set(tri)) == 3:
+                    try:
+                        hb.faces.new(tri)
+                    except ValueError:
+                        pass
+    bmesh.ops.recalc_face_normals(hb, faces=hb.faces[:])
+    hb.verts.index_update()
+    hme = bpy.data.meshes.new('hood')
+    hb.to_mesh(hme)
+    pinned = [v.index for v in grid[0]]
+    corners = [grid[2][0].index, grid[2][n - 1].index]
+    hb.free()
+    hood = bpy.data.objects.new('hood', hme)
+    bpy.context.scene.collection.objects.link(hood)
+    for p in hme.polygons:
+        p.use_smooth = True
+    hme.materials.append(bpy.data.materials.new('hood'))
+    uvl = hme.uv_layers.new(name='UVMap')
+    for l in uvl.data:
+        l.uv = (0.01, 0.99)  # plain fabric corner of the panel canvas
+    vg = hood.vertex_groups.new(name='pin')
+    vg.add(pinned, 1.0, 'REPLACE')
+    # Its free edges (face opening) are a stiffer, double-stitched hem.
+    hb2 = bmesh.new()
+    hb2.from_mesh(hme)
+    edge = set(v for v in hb2.verts if v.is_boundary)
+    hem = hood.vertex_groups.new(name='hem')
+    hem.add([v.index for v in edge], 1.0, 'REPLACE')
+    hb2.free()
+    # The garment is what it falls onto.
+    col = body.modifiers.new('Collision', 'COLLISION')
+    body.collision.thickness_outer = 0.0025
+    body.collision.cloth_friction = 2.0
+    simulate(hood, frames, pressure=0.0, gravity=float(os.environ.get('HOOD_GRAVITY', 1.0)), bending=float(os.environ.get('HOOD_BENDING', 1.6)), gravity_delay=False)
+    body.modifiers.remove(col)
+    anchors = [hood.data.vertices[i].co.copy() for i in corners]
+    return hood, anchors
+
+
+def add_cords(body, anchors, length=300.0, radius=3.5):
+    """Drawcords from the hood's front corners, lying down the chest over the garment."""
+    me = body.data
+    verts = [v.co for v in me.vertices]
+    cy = sum(v.y for v in verts) / len(verts)
+    objs = []
+    for a in anchors:
+        side = 1 if a.x > 0 else -1
+        pts = []
+        steps = int(length / 10)
+        prev_y = a.y
+        for k in range(steps + 1):
+            s = k / steps
+            x = a.x * 0.85 + side * 12 * MM * s
+            z = a.z - length * MM * s - 6 * MM
+            near = [v.y for v in verts if v.y < cy and abs(v.x - x) < 14 * MM and abs(v.z - z) < 14 * MM]
+            y = (min(near) - (radius + 1.5) * MM) if near else prev_y
+            if k == 0:
+                y = min(y, a.y - 2 * MM)
+            prev_y = y
+            pts.append(Vector((x, y, z)))
+        cu = bpy.data.curves.new('cord', 'CURVE')
+        cu.dimensions = '3D'
+        cu.bevel_depth = radius * MM
+        cu.bevel_resolution = 2
+        cu.use_fill_caps = True
+        sp = cu.splines.new('POLY')
+        sp.points.add(len(pts) - 1)
+        for i, p in enumerate(pts):
+            sp.points[i].co = (p.x, p.y, p.z, 1)
+        ob = bpy.data.objects.new('cord', cu)
+        bpy.context.scene.collection.objects.link(ob)
+        objs.append(ob)
+        # Aglet: a slightly thicker tip.
+        tip = pts[-1]
+        bpy.ops.mesh.primitive_cylinder_add(radius=(radius + 0.7) * MM, depth=24 * MM, location=(tip.x, tip.y, tip.z + 10 * MM), vertices=12)
+        objs.append(bpy.context.active_object)
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.object.convert(target='MESH')
+    bpy.ops.object.join()
+    cords = bpy.context.view_layer.objects.active
+    cords.name = 'cords'
+    cords.data.materials.clear()
+    cords.data.materials.append(bpy.data.materials.new('cord'))
+    for p in cords.data.polygons:
+        p.use_smooth = True
+    return cords
+
+
+def finish_and_export(ob, name, box, max_tris, extras=()):
     tris = sum(len(p.vertices) - 2 for p in ob.data.polygons)
     if tris > max_tris:
         dec = ob.modifiers.new('Decimate', 'DECIMATE')
@@ -550,9 +740,17 @@ def finish_and_export(ob, name, box, max_tris):
     bpy.context.scene['uvbox'] = json.dumps(box)
     with open(os.path.join(DATA, f'{name}.uvbox.json'), 'w') as f:
         json.dump(box, f, indent=1)
+    for e in extras:
+        e.scale = (1 / MM, 1 / MM, 1 / MM)
+        bpy.ops.object.select_all(action='DESELECT')
+        e.select_set(True)
+        bpy.context.view_layer.objects.active = e
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     path = os.path.join(OUT, f'{name}.glb')
     bpy.ops.object.select_all(action='DESELECT')
     ob.select_set(True)
+    for e in extras:
+        e.select_set(True)
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_apply=True, export_normals=True,
                               export_texcoords=True, export_materials='EXPORT', export_yup=True, export_extras=True,
                               export_cameras=False, export_lights=False)
@@ -565,6 +763,14 @@ def finish_and_export(ob, name, box, max_tris):
 # circumference wraps a narrower front, as on a real ghost mannequin (0.95 + a flat section keeps
 # the flat-lay width instead).
 CHEST_FIT = float(os.environ.get('CHEST_FIT', 0.95))
+# 0 = the original shoulder line; 1 = a rounded shoulder cap, body-deep at the shoulder line.
+ROUND_SHOULDERS = float(os.environ.get('ROUND_SHOULDERS', 0))
+# Extra drop of the shoulder seam at the shoulder point (mm) over the pattern's slope.
+SHOULDER_DROP = float(os.environ.get('SHOULDER_DROP', 0))
+SHOULDER_PIN = float(os.environ.get('SHOULDER_PIN', 1e9))
+# Hoodie: a real hood sewn round the whole neckline and draped down (add_hood) instead of the
+# flat pattern flap folded over the back.
+HOOD_SHELL = os.environ.get('HOOD_SHELL', '0') == '1'
 # The form's shoulder point as a share of the pattern's: a little inside rounds the shoulder.
 SHOULDER_FIT = float(os.environ.get('SHOULDER_FIT', 0.97))
 # Long, steep hoodie sleeves are filled by pressure (arm forms poke through them); tee sleeves
@@ -582,6 +788,7 @@ def main():
     frames = int(argv[argv.index('--frames') + 1]) if '--frames' in argv else (50 if name == 'tote' else 70)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
+    extras = []
     sc.gravity = (0, 0, -9.81)
     if name == 'tote':
         s, box, uvf, make_colliders = build_tote(step=7.0)
@@ -614,9 +821,16 @@ def main():
         smooth_open_edges(ob, rings=6, iterations=28)
         g = json.load(open(os.path.join(DATA, 'garments_M.json')))[name]
         m = measure_pattern(ob, box, g['chest'], g['length'])
+        if name == 'hoodie' and HOOD_SHELL:
+            hood, anchors = add_hood(ob, box)
+            smooth_open_edges(hood, rings=2, iterations=8)
+            extras.append(hood)
+            if os.environ.get('CORDS', '1') == '1':
+                extras.append(add_cords(ob, anchors))
+            m['hood_top'] = round(max(v.co.z for v in hood.data.vertices) / MM, 1)
     print(f'[{name}] measure {m}')
     os.makedirs(OUT, exist_ok=True)
-    finish_and_export(ob, name, box, 25000)
+    finish_and_export(ob, name, box, 25000, extras)
 
 
 main()

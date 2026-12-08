@@ -14,12 +14,18 @@ export type DetailMap = 'jersey' | 'canvas' | 'fleece' | 'paper' | 'kraft' | 'br
 
 const textures = new Map<DetailMap, Texture>();
 const loader = new TextureLoader();
+/** Clones made before their image arrived: flagged for upload once it does. */
+const waiting = new Map<DetailMap, Texture[]>();
 
 /** A tileable normal map (shared source; clone it to give it its own repeat). */
 export function detailNormal(name: DetailMap): Texture {
   let t = textures.get(name);
   if (!t) {
-    t = loader.load(`${base()}textures/${name}-normal.png`, () => { assetVersion.value++; });
+    t = loader.load(`${base()}textures/${name}-normal.png`, () => {
+      for (const c of waiting.get(name) ?? []) c.needsUpdate = true;
+      waiting.delete(name);
+      assetVersion.value++;
+    });
     t.wrapS = t.wrapT = RepeatWrapping;
     t.colorSpace = NoColorSpace;
     t.anisotropy = 8;
@@ -32,7 +38,9 @@ export function detailNormal(name: DetailMap): Texture {
 export function tiledNormal(name: DetailMap, rx: number, ry: number): Texture {
   const t = detailNormal(name).clone();
   t.repeat.set(rx, ry);
-  t.needsUpdate = true;
+  // Uploading before the image is in only makes three.js warn; flag it when it lands.
+  if (t.image) t.needsUpdate = true;
+  else waiting.set(name, [...(waiting.get(name) ?? []), t]);
   return t;
 }
 

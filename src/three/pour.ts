@@ -25,11 +25,11 @@ export type LiquidKind = 'cola' | 'lager' | 'juice' | 'water' | 'sparkling';
  * its thin edges and in the stream; lager golden; juice cloudy.
  */
 export const LIQUIDS: Record<LiquidKind, { label: string; color: string; distance: number; bubbles: number; foam: number; foamColor: string; cloudy: number }> = {
-  cola: { label: 'Cola', color: '#7a3510', distance: 0.75, bubbles: 0.7, foam: 2.5, foamColor: '#eadcc3', cloudy: 0 },
+  cola: { label: 'Cola', color: '#7a3510', distance: 0.75, bubbles: 0.7, foam: 0, foamColor: '#eadcc3', cloudy: 0 },
   lager: { label: 'Lager', color: '#f0b23a', distance: 3.2, bubbles: 1, foam: 20, foamColor: '#f8f2e4', cloudy: 0.04 },
   juice: { label: 'Juice', color: '#f69420', distance: 0.6, bubbles: 0, foam: 0, foamColor: '#ffd9a0', cloudy: 0.6 },
   water: { label: 'Water', color: '#eef8f8', distance: 300, bubbles: 0, foam: 0, foamColor: '#ffffff', cloudy: 0 },
-  sparkling: { label: 'Sparkling', color: '#f2faf5', distance: 300, bubbles: 1.5, foam: 1, foamColor: '#ffffff', cloudy: 0 },
+  sparkling: { label: 'Sparkling', color: '#f2faf5', distance: 300, bubbles: 1.5, foam: 0, foamColor: '#ffffff', cloudy: 0 },
 };
 
 /**
@@ -117,6 +117,8 @@ function flowNormal(): CanvasTexture {
   return t;
 }
 
+const clampAbs = (v: number, lim: number) => Math.max(-lim, Math.min(lim, v));
+
 export class PourRig {
   readonly group = new Group();
   /** Where the glass stands (pt, set coordinates). */
@@ -124,15 +126,16 @@ export class PourRig {
   private readonly owned: { dispose(): void }[] = [];
   private readonly liquidMat: MeshPhysicalMaterial;
   private readonly liquidMesh: Mesh;
-  private readonly surfaceMesh: Mesh;
   private readonly foam: Mesh;
   private readonly foamTop: Mesh;
   private readonly streamMesh: Mesh;
   private readonly streamMat: MeshPhysicalMaterial;
   private readonly bubbles: InstancedMesh;
+  /** Surface fizz on headless carbonated drinks (small, matte, not glowing like rising bubbles). */
+  private readonly fizz: InstancedMesh;
   private readonly splash: InstancedMesh;
   private readonly ice: ReturnType<typeof iceInGlass>;
-  private readonly bubbleSeeds: { a: number; r: number; v: number; ph: number; s: number }[] = [];
+  private readonly bubbleSeeds: { a: number; r: number; v: number; ph: number; s: number; surface?: boolean }[] = [];
   private readonly splashSeeds: { a: number; v: number; up: number; ph: number; s: number }[] = [];
   /** Glass shape (pt): inner radius at a height, inner floor, rim height, outer radius. */
   readonly rIn: (y: number) => number;
@@ -174,10 +177,11 @@ export class PourRig {
       thickness: Rt * 2, attenuationColor: col, attenuationDistance: kind.distance, side: DoubleSide, specularIntensity: 1,
     });
     thinEdges(this.liquidMat);
+    // One closed volume, its top a meniscus climbing the glass (a separate surface over a flat
+    // top made a thin double layer that caught the light as a ring).
     this.liquidMesh = new Mesh(new CylinderGeometry(1, 1, 1, 8), this.liquidMat);
-    this.surfaceMesh = new Mesh(this.meniscus(1), this.liquidMat);
-    this.liquidMesh.castShadow = this.surfaceMesh.castShadow = false;
-    this.group.add(this.liquidMesh, this.surfaceMesh);
+    this.liquidMesh.castShadow = false;
+    this.group.add(this.liquidMesh);
     this.owned.push(this.liquidMat);
 
     // Foam head: a layer of small bubbles (a thin light-tan fizz on cola, a creamy head on lager).
@@ -185,13 +189,14 @@ export class PourRig {
     foamTex.repeat.set(6, kind.foam > 8 ? 2 : 0.6);
     const foamMat = new MeshPhysicalMaterial({ color: new Color(kind.foamColor), roughness: 0.55, sheen: 0.6, sheenColor: new Color('#ffffff'), sheenRoughness: 0.5, normalMap: foamTex, normalScale: new Vector2(0.9, 0.9), clearcoat: 0.4, clearcoatRoughness: 0.3 });
     this.owned.push(foamTex);
+    // The head's side follows the glass's taper (rebuilt as it rises): a straight band poked out
+    // through a tapered glass at its foot and left a gap at its top.
     const foamGeo = new CylinderGeometry(1, 1, 1, 64, 1, true);
-    foamGeo.translate(0, 0.5, 0);
     this.foam = new Mesh(foamGeo, foamMat);
     const topGeo = new LatheGeometry([0, 0.3, 0.6, 0.85, 1].map((r, i) => new Vector2(Math.max(0.001, r), [1.12, 1.1, 1.06, 0.98, 0.85][i] - 0.85)), 64);
     this.foamTop = new Mesh(topGeo, foamMat);
     this.group.add(this.foam, this.foamTop);
-    this.owned.push(foamGeo, topGeo, foamMat);
+    this.owned.push(topGeo, foamMat);
 
     // Stream.
     const flow = flowNormal();
@@ -222,7 +227,14 @@ export class PourRig {
     // Most bubbles rise in columns from a dozen nucleation points on the floor and walls; the
     // rest drift up on their own. All fine (0.1–0.3 mm), growing a little as they rise.
     const columns = Array.from({ length: 12 }, () => ({ a: r() * Math.PI * 2, rr: 0.15 + r() * 0.8 }));
-    for (let i = 0; i < nb; i++) {
+    // Carbonated drinks without a head (cola, sparkling water) fizz at the surface instead: a
+    // sparse scatter of small bubbles, most where the stream lands, not a collar round the glass.
+    const fizzTop = kind.foam === 0 && kind.bubbles > 0 ? Math.round(nb * 0.22) : 0;
+    for (let i = 0; i < nb + fizzTop; i++) {
+      if (i >= nb) {
+        this.bubbleSeeds.push({ a: r() * Math.PI * 2, r: Math.sqrt(r()) * 0.85, v: 0, ph: r(), s: mm(0.15 + Math.pow(r(), 3) * 0.4), surface: true });
+        continue;
+      }
       const col2 = i < nb * 0.85 ? columns[i % columns.length] : null;
       this.bubbleSeeds.push({
         a: col2 ? col2.a + (r() - 0.5) * 0.03 : r() * Math.PI * 2,
@@ -232,6 +244,14 @@ export class PourRig {
     }
     this.group.add(this.bubbles);
     this.owned.push(bubbleGeo, bubbleMat);
+    const fizzMat = new MeshStandardMaterial({ color: new Color(kind.foamColor), roughness: 0.25, metalness: 0 });
+    this.fizz = new InstancedMesh(bubbleGeo, fizzMat, Math.max(1, fizzTop));
+    this.fizz.count = fizzTop;
+    this.fizz.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.fizz.castShadow = false;
+    this.fizz.frustumCulled = false;
+    this.group.add(this.fizz);
+    this.owned.push(fizzMat);
 
     // Splash droplets.
     const splashMat = new MeshPhysicalMaterial({ color: kind.cloudy > 0.3 ? col.clone() : new Color(col).lerp(new Color('#ffffff'), 0.4), roughness: 0.05, transmission: 0.6 - kind.cloudy * 0.4, ior: 1.333, thickness: mm(1), attenuationColor: col, attenuationDistance: 2 });
@@ -245,14 +265,35 @@ export class PourRig {
     this.owned.push(splashGeo, splashMat);
 
     // Ice in the glass.
-    this.ice = iceInGlass(Math.min(5, Math.max(0, Math.round(opts.ice))), this.rIn(Hg * 0.5), mm(1), 3, { color: col, distance: kind.distance });
+    this.ice = iceInGlass(Math.min(5, Math.max(0, Math.round(opts.ice))), this.rIn(Hg * 0.5), mm(1), 3, { color: col, distance: kind.distance, cloudy: kind.cloudy > 0.3 });
     if (this.ice) { this.group.add(this.ice.group); this.owned.push(this.ice); }
   }
 
-  /** Liquid surface: flat, rising into a meniscus against the glass (unit radius, y at 0). */
-  private meniscus(r: number): BufferGeometry {
-    const pts = [0, 0.5, 0.8, 0.92, 0.97, 1].map((t, i) => new Vector2(Math.max(0.001, t * r), [0, 0, 0.02, 0.06, 0.12, 0.22][i] * mm(4)));
+  /**
+   * The drink as one closed lathe: its floor just over the glass's inner floor, up the wall a hair
+   * inside the glass, then the surface curving up into a meniscus at the glass.
+   */
+  private liquidGeometry(level: number): BufferGeometry {
+    const f = this.floor, r = this.rIn;
+    const gap = -mm(0.15);
+    const pts: Vector2[] = [new Vector2(0.001, f + mm(0.05)), new Vector2(r(f) - mm(2.3), f + mm(0.05)), new Vector2(r(f + mm(2)) + gap, f + mm(2))];
+    const y0 = f + mm(2);
+    for (let i = 1; i <= 6; i++) { const y = y0 + ((level - y0) * i) / 6; pts.push(new Vector2(r(y) + gap, y)); }
+    const rl = r(level) + gap, rise = mm(0.9);
+    for (const [t, k] of [[1, 1], [0.97, 0.55], [0.92, 0.27], [0.8, 0.09], [0.5, 0], [0, 0]] as const) pts.push(new Vector2(Math.max(0.001, t * rl), level + rise * k));
     return new LatheGeometry(pts, 64);
+  }
+
+  private level = 0;
+  private rebuildLiquid(): void {
+    const level = this.level, depth = level - this.floor;
+    if (Math.abs(level - this.lastLevel) <= 1e-3) return;
+    this.lastLevel = level;
+    this.liquidMesh.geometry.dispose();
+    if (depth > mm(0.5)) {
+      this.liquidMesh.geometry = this.liquidGeometry(level);
+      this.liquidMesh.visible = true;
+    } else { this.liquidMesh.geometry = new CylinderGeometry(1, 1, 1, 8); this.liquidMesh.visible = false; }
   }
 
   /** Place the glass beside a product of radius `r` standing at the origin. */
@@ -293,40 +334,42 @@ export class PourRig {
     const fillTo = this.floor + (this.top - this.floor) * 0.86;
     const level = this.floor + (fillTo - this.floor) * smooth(pourK) * (p <= 0 ? 0 : 1);
     const depth = level - this.floor;
-    // Liquid body as a lathe up the inner wall.
-    if (Math.abs(level - this.lastLevel) > 1e-3) {
-      this.lastLevel = level;
-      this.liquidMesh.geometry.dispose();
-      if (depth > mm(0.5)) {
-        const pts: Vector2[] = [new Vector2(0.001, this.floor + mm(0.05)), new Vector2(this.rIn(this.floor) - mm(2.3), this.floor + mm(0.05))];
-        for (let i = 0; i <= 6; i++) { const y = this.floor + mm(1.5) + ((level - this.floor - mm(1.5)) * i) / 6; pts.push(new Vector2(this.rIn(y) - mm(0.15), y)); }
-        pts.push(new Vector2(0.001, level));
-        this.liquidMesh.geometry = new LatheGeometry(pts, 64);
-        this.liquidMesh.visible = true;
-      } else { this.liquidMesh.geometry = new CylinderGeometry(1, 1, 1, 8); this.liquidMesh.visible = false; }
-    }
-    const rl = this.rIn(level) - mm(0.15);
-    this.surfaceMesh.visible = depth > mm(0.5);
-    this.surfaceMesh.geometry.dispose();
-    this.surfaceMesh.geometry = this.meniscus(rl);
-    this.surfaceMesh.position.y = level;
+    this.level = level;
+    this.rebuildLiquid();
     // Foam: builds during the pour, settles a little after.
     const foamH = mm(kind.foam) * smooth(pourK * 1.3) * (1 - 0.25 * clamp01((p - 0.75) / 0.25)) * (depth > mm(5) ? 1 : 0);
     this.foam.visible = this.foamTop.visible = foamH > mm(0.4);
     if (this.foam.visible) {
-      const rf = this.rIn(level + foamH / 2) - mm(0.2);
-      this.foam.scale.set(rf, foamH, rf);
+      const rb = this.rIn(level) - mm(0.25), rt = this.rIn(level + foamH) - mm(0.25);
+      this.foam.geometry.dispose();
+      this.foam.geometry = new CylinderGeometry(rt, rb, foamH, 64, 1, true).translate(0, foamH / 2, 0);
       this.foam.position.y = level;
-      this.foamTop.scale.set(rf, Math.max(mm(2), foamH * 0.4), rf);
+      this.foamTop.scale.set(rt, Math.max(mm(2), foamH * 0.4), rt);
       this.foamTop.position.y = level + foamH;
-      this.surfaceMesh.visible = false;
     }
     // Bubbles rise through the liquid (and cling to the walls), more while it is poured.
     const m4 = new Matrix4(), q = new Quaternion(), pos = new Vector3(), scl = new Vector3();
     const live = depth > mm(4);
     const fizz = 0.55 + 0.45 * Math.sin(t * 0.7);
+    const pouringNow = clamp01((p - 0.16) / 0.04) * (1 - clamp01((p - 0.68) / 0.05));
+    const lip = this.rIn(level) - mm(1.2);
+    const nb = this.bubbles.count;
     for (let i = 0; i < this.bubbleSeeds.length; i++) {
       const b = this.bubbleSeeds[i];
+      if (b.surface) {
+        // Surface fizz: gathers around the landing point while pouring, thins out after; a few
+        // pop and re-form.
+        const on = live && ((b.ph + t * 0.35) % 1) < 0.35 + 0.55 * Math.max(pouringNow, 0.3);
+        if (!on) { m4.makeScale(0, 0, 0); this.fizz.setMatrixAt(i - nb, m4); continue; }
+        const cx = mouthWorld ? clampAbs(mouthWorld.x - this.group.position.x, lip * 0.6) * pouringNow : 0;
+        const rr = b.r * lip * (0.45 + 0.55 * (1 - pouringNow));
+        pos.set(cx + Math.sin(b.a) * rr, level + b.s * 0.35, Math.cos(b.a) * rr);
+        if (Math.hypot(pos.x, pos.z) > lip) { const k = lip / Math.hypot(pos.x, pos.z); pos.x *= k; pos.z *= k; }
+        scl.set(b.s, b.s * 0.6, b.s);
+        m4.compose(pos, q, scl);
+        this.fizz.setMatrixAt(i - nb, m4);
+        continue;
+      }
       if (!live || (i % 3 === 2 && fizz < 0.5)) { m4.makeScale(0, 0, 0); this.bubbles.setMatrixAt(i, m4); continue; }
       const f = (b.ph + (t * b.v) / Math.max(mm(10), depth)) % 1;
       const y = this.floor + mm(1) + f * (depth - mm(1.5));
@@ -338,6 +381,7 @@ export class PourRig {
       this.bubbles.setMatrixAt(i, m4);
     }
     this.bubbles.instanceMatrix.needsUpdate = true;
+    this.fizz.instanceMatrix.needsUpdate = true;
     // Stream along the ballistic arc from the mouth to the surface.
     const pouring = clamp01((p - 0.16) / 0.04) * (1 - clamp01((p - 0.68) / 0.05));
     this.streamMesh.visible = pouring > 0.01 && !!mouthWorld;
@@ -407,7 +451,8 @@ export class PourRig {
 
   dispose(): void {
     this.liquidMesh.geometry.dispose();
-    this.surfaceMesh.geometry.dispose();
+    this.foam.geometry.dispose();
+    this.fizz.dispose();
     this.streamMesh.geometry.dispose();
     this.bubbles.dispose();
     this.splash.dispose();

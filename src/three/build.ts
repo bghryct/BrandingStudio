@@ -123,7 +123,8 @@ export type GlassKind = 'flint' | 'amber' | 'green' | 'blue' | 'frosted' | 'blac
 
 const GLASS: Record<GlassKind, { tint: string; dist: number; rough: number; transmission: number }> = {
   flint: { tint: '#f4fbf8', dist: 900, rough: 0.02, transmission: 1 },
-  amber: { tint: '#b4621c', dist: 60, rough: 0.03, transmission: 1 },
+  // Amber glass is dark: light through both walls of an empty bottle is a deep brown.
+  amber: { tint: '#a0501a', dist: 22, rough: 0.03, transmission: 1 },
   green: { tint: '#3d6a2d', dist: 55, rough: 0.03, transmission: 1 },
   blue: { tint: '#2850a8', dist: 60, rough: 0.03, transmission: 1 },
   frosted: { tint: '#eef4f2', dist: 600, rough: 0.42, transmission: 1 },

@@ -235,9 +235,11 @@ export function buildBottle(input: ModelInput): ProductModel {
     pose({ pour }) {
       const p = pour ?? 0;
       closureGroup.visible = p <= 0;
-      // The bottle empties as it pours (its liquid is part of the glass): fade the fill out.
-      if (band) band.material = p > 0.25 ? glass : (band.userData.liquid ?? band.material);
-      if (menMesh) menMesh.visible = p <= 0.25;
+      // The drink is part of the glass (its colour over the body's depth): it stays in the body
+      // through the pour, as a tilted bottle still holds most of it, and is gone once the bottle
+      // lifts off. The level's meniscus would hang sideways in a tilted bottle, so it goes.
+      if (band) band.material = p > 0.7 ? glass : (band.userData.liquid ?? band.material);
+      if (menMesh) menMesh.visible = p <= 0.02;
     },
     applyTextures(tex) {
       for (const l of labels) {

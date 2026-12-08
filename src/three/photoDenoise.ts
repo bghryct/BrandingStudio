@@ -44,19 +44,28 @@ const PASS_VERT = /* glsl */ `
 varying vec2 vUv;
 void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }`;
 
-/** mode 0: demodulate (colour / albedo); mode 1: remodulate (filtered × albedo). */
+/**
+ * mode 0: demodulate (colour / albedo) and estimate each pixel's noise: the accumulation at half
+ * the samples and the final one differ by about one standard deviation of the final mean, so
+ * alpha carries that variance into the filter. mode 1: remodulate (filtered × albedo).
+ */
 const MOD_FRAG = /* glsl */ `
 uniform sampler2D tColor;
+uniform sampler2D tHalf;
 uniform sampler2D tAlb;
 uniform sampler2D tND;
 uniform float mode;
+uniform float useVar;
 varying vec2 vUv;
+float lum( vec3 c ) { return dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); }
 void main() {
   vec4 c = texture2D( tColor, vUv );
   vec4 nd = texture2D( tND, vUv );
-  if ( nd.a <= 0.0 ) { gl_FragColor = c; return; }
-  vec3 a = max( texture2D( tAlb, vUv ).rgb, vec3( 0.03 ) );
-  gl_FragColor = vec4( mode < 0.5 ? c.rgb / a : c.rgb * a, c.a );
+  vec3 a = nd.a > 0.0 ? max( texture2D( tAlb, vUv ).rgb, vec3( 0.03 ) ) : vec3( 1.0 );
+  if ( mode > 0.5 ) { gl_FragColor = vec4( c.rgb * a, 1.0 ); return; }
+  float v = 0.0;
+  if ( useVar > 0.5 && nd.a != 0.0 ) { float d = lum( texture2D( tHalf, vUv ).rgb / a ) - lum( c.rgb / a ); v = d * d; }
+  gl_FragColor = vec4( c.rgb / a, v );
 }`;
 
 /**
@@ -102,8 +111,18 @@ uniform vec2 texel;
 uniform float stepPx;
 uniform float sigmaC;
 uniform float specToo;
+uniform float useVar;
 varying vec2 vUv;
 float lum( vec3 c ) { return dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); }
+/** Variance around the pixel, 3×3 Gaussian (the per-pixel estimate is itself noisy). */
+float varianceAt( vec2 uv ) {
+  float v = 0.0;
+  for ( int dy = - 1; dy <= 1; dy ++ ) for ( int dx = - 1; dx <= 1; dx ++ ) {
+    float k = ( dx == 0 ? 0.5 : 0.25 ) * ( dy == 0 ? 0.5 : 0.25 );
+    v += k * texture2D( tColor, uv + vec2( float( dx ), float( dy ) ) * texel ).a;
+  }
+  return v;
+}
 void main() {
   vec4 cp = texture2D( tColor, vUv );
   vec4 ndp = texture2D( tND, vUv );
@@ -118,6 +137,10 @@ void main() {
   vec3 np = texture2D( tNrm, vUv ).xyz * 2.0 - 1.0;
   float lp = lum( cp.rgb );
   float sc = specP ? sigmaC * 0.35 : sigmaC;
+  // With a noise estimate, neighbours are compared against the pixel's own noise (σ 4, as in
+  // SVGF; tighter on glass and ice, whose detail is in the lighting).
+  float sl = ( specP ? 2.0 : 4.0 ) * sqrt( max( varianceAt( vUv ), 1e-10 ) ) + 1e-4;
+  float vsum = 0.0;
   float k[ 3 ];
   k[ 0 ] = 0.375; k[ 1 ] = 0.25; k[ 2 ] = 0.0625;
   vec3 sum = vec3( 0.0 );
@@ -137,12 +160,14 @@ void main() {
       vec3 da = ap - texture2D( tAlb, uv ).rgb;
       w *= exp( - dot( da, da ) * 40.0 );
       float l = lum( c.rgb );
-      w *= exp( - abs( lp - l ) / ( sc * 0.5 * ( lp + l ) + 0.003 ) );
+      w *= useVar > 0.5 ? exp( - abs( lp - l ) / sl ) : exp( - abs( lp - l ) / ( sc * 0.5 * ( lp + l ) + 0.003 ) );
       sum += c.rgb * w;
+      vsum += w * w * c.a;
       wsum += w;
     }
   }
-  gl_FragColor = vec4( wsum > 1e-6 ? sum / wsum : cp.rgb, cp.a );
+  // The filtered variance goes on to the next, coarser level.
+  gl_FragColor = wsum > 1e-6 ? vec4( sum / wsum, useVar > 0.5 ? vsum / ( wsum * wsum ) : cp.a ) : cp;
 }`;
 
 function target(w: number, h: number, depth = false): WebGLRenderTarget {
@@ -227,6 +252,23 @@ function renderGuides(renderer: WebGLRenderer, scene: Scene, camera: Camera, w: 
   return { albedo, nd, nrm };
 }
 
+/** A copy of an accumulation texture (the half-way photo, for the noise estimate). */
+export function snapshotTexture(renderer: WebGLRenderer, tex: Texture, w: number, h: number): DenoisedPhoto {
+  const rt = target(w, h);
+  const copy = new ShaderMaterial({
+    uniforms: { t: { value: tex } }, vertexShader: PASS_VERT, depthTest: false, depthWrite: false, toneMapped: false,
+    fragmentShader: 'uniform sampler2D t; varying vec2 vUv; void main() { gl_FragColor = texture2D( t, vUv ); }',
+  });
+  const quad = new FullScreenQuad(copy);
+  const prev = renderer.getRenderTarget();
+  renderer.setRenderTarget(rt);
+  quad.render(renderer);
+  renderer.setRenderTarget(prev);
+  quad.dispose();
+  copy.dispose();
+  return { texture: rt.texture, dispose: () => rt.dispose() };
+}
+
 export interface DenoisedPhoto {
   texture: Texture;
   dispose(): void;
@@ -236,17 +278,18 @@ export interface DenoisedPhoto {
  * Denoise the path tracer's linear accumulation `color` (w × h) for the current scene and camera.
  * `strength` scales how far the filter reaches (1 = five à-trous levels, up to ~60 px).
  */
-export function denoisePhoto(renderer: WebGLRenderer, scene: Scene, camera: Camera, color: Texture, w: number, h: number, strength = 1): DenoisedPhoto {
+export function denoisePhoto(renderer: WebGLRenderer, scene: Scene, camera: Camera, color: Texture, w: number, h: number, strength = 1, half: Texture | null = null): DenoisedPhoto {
   const { albedo, nd, nrm } = renderGuides(renderer, scene, camera, w, h);
   const a = target(w, h), b = target(w, h);
+  const useVar = half ? 1 : 0;
   const mod = new ShaderMaterial({
-    uniforms: { tColor: { value: color }, tAlb: { value: albedo.texture }, tND: { value: nd.texture }, mode: { value: 0 } },
+    uniforms: { tColor: { value: color }, tHalf: { value: half ?? color }, tAlb: { value: albedo.texture }, tND: { value: nd.texture }, mode: { value: 0 }, useVar: { value: useVar } },
     vertexShader: PASS_VERT, fragmentShader: MOD_FRAG, depthTest: false, depthWrite: false, toneMapped: false,
   });
   const atrous = new ShaderMaterial({
     uniforms: {
       tColor: { value: null }, tAlb: { value: albedo.texture }, tND: { value: nd.texture }, tNrm: { value: nrm.texture },
-      texel: { value: [1 / w, 1 / h] }, stepPx: { value: 1 }, sigmaC: { value: 1 }, specToo: { value: 1 },
+      texel: { value: [1 / w, 1 / h] }, stepPx: { value: 1 }, sigmaC: { value: 1 }, specToo: { value: 1 }, useVar: { value: useVar },
     },
     vertexShader: PASS_VERT, fragmentShader: ATROUS_FRAG, depthTest: false, depthWrite: false, toneMapped: false,
   });
@@ -273,7 +316,9 @@ export function denoisePhoto(renderer: WebGLRenderer, scene: Scene, camera: Came
       atrous.uniforms.tColor.value = src.texture;
       atrous.uniforms.stepPx.value = 1 << i;
       atrous.uniforms.sigmaC.value = 1.1 * Math.pow(0.7, i);
-      atrous.uniforms.specToo.value = i < 2 ? 1 : 0;
+      // Glass and ice: only the two finest levels on the luminance-only guess; three once the noise is
+      // measured — not the coarse ones, which smear what glass and ice show into blotches.
+      atrous.uniforms.specToo.value = i < 2 || (useVar && i < 4) ? 1 : 0;
       renderer.setRenderTarget(dst);
       quad.render(renderer);
       [src, dst] = [dst, src];
