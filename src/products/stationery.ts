@@ -105,6 +105,7 @@ export const LETTERHEAD_TEMPLATE: ProductTemplate = {
   options: [
     { key: 'size', label: 'Size', group: 'Size', kind: 'select', default: 'a4', choices: PAPER_SIZES.map((s) => ({ value: s.value, label: s.label })) },
     { key: 'stock', label: 'Stock', group: 'Material', kind: 'select', default: 'white', choices: CARD_STOCKS.filter((s) => s.value !== 'black').map((s) => ({ value: s.value, label: s.label })) },
+    { key: 'letter', label: 'Sample letter in 3D', group: 'Contents', kind: 'toggle', default: true, hint: 'A typed letter on the sheet in 3D mockups, in the brand’s body font. Never in the print file.' },
   ],
   dieline: letterhead,
   animations: ['hero', 'float', 'turntable'],

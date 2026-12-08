@@ -23,6 +23,8 @@ export interface ModelInput {
   /** Scene units per pt (thickness and attenuation distances in physical units). */
   scale: number;
   anisotropy: number;
+  /** The brand, for sample copy some models show in 3D only (the typed letter on a letterhead). */
+  brand?: { name: string; bodyFamily: string };
 }
 
 export interface ProductModel {

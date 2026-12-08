@@ -22,7 +22,7 @@ import { dielineOf, optionsOf } from '../products';
 import { useScene3D } from '../ui/scene3d';
 import { exportVideo, type VideoFormat } from '../export/video';
 import { END_CARD_SECONDS, withEndCard, type MotionGround, type MotionStyle } from '../export/logoMotion';
-import { ensureProjectFonts } from '../engine/fonts';
+import { cssFamily, ensureProjectFonts } from '../engine/fonts';
 
 export interface StillOptions {
   /** Turntable angle in degrees (0 = the product's front, as the 3D view frames it). */
@@ -82,7 +82,8 @@ export class OffscreenStudio {
     if (this.disposed) throw new Error('The 3D studio was closed.');
     await ensureProjectFonts(project);
     for (const m of this.models) m.dispose();
-    this.models = products.map((p) => buildModel({ template: p.template, options: optionsOf(p), dieline: dielineOf(p), scale: SCENE_UNITS_PER_PT, anisotropy: 8 }));
+    const brand = { name: project.brand.name, bodyFamily: cssFamily(project.brand.fonts.body) };
+    this.models = products.map((p) => buildModel({ template: p.template, options: optionsOf(p), dieline: dielineOf(p), scale: SCENE_UNITS_PER_PT, anisotropy: 8, brand }));
     this.scene.setModels(this.models);
     for (let i = 0; i < products.length; i++) {
       if (o.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');

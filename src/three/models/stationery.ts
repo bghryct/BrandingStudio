@@ -12,7 +12,7 @@ import {
 } from 'three';
 import { cardGeometry, CARD_STOCKS, envelopeGeometry, envelopeNet, greetingGeometry, slipGeometry, stickerGeometry, swingTagGeometry, type EnvelopeGeometry } from '../../products/stationery';
 import { ellipsePoly, mm, rectPoly, roundedRectPoly } from '../../products/geom';
-import { str, type P2 } from '../../products/types';
+import { bool, str, type P2 } from '../../products/types';
 import { flatShape, grid, printMaterial, surfaceUV, bleedBox } from '../build';
 import { compose, applyComposite, installDetailBump, detailUniforms } from '../finishing';
 import { Bag, type ModelInput, type ProductModel } from './common';
@@ -97,6 +97,77 @@ export function buildCard(input: ModelInput): ProductModel {
   };
 }
 
+/**
+ * The letterhead's artwork with a typed letter over it, for the 3D view only: a mockup of a
+ * blank letterhead reads as a blank sheet, a letter on it reads as the brand's correspondence.
+ * Laid out the DIN 5008 way: the address in the envelope window, the date on the right, the body
+ * between the letterhead's header and footer.
+ */
+function sampleLetter(art: HTMLCanvasElement | null, s: { w: number; h: number; bleed: number }, brand: ModelInput['brand']): HTMLCanvasElement {
+  const box = bleedBox(s);
+  const k = art && art.width > 1 ? art.width / box.w : Math.min(4, 2400 / box.w);
+  const c = document.createElement('canvas');
+  c.width = art && art.width > 1 ? art.width : Math.round(box.w * k);
+  c.height = art && art.height > 1 ? art.height : Math.round(box.h * k);
+  const ctx = c.getContext('2d')!;
+  if (art && art.width > 1) ctx.drawImage(art, 0, 0, c.width, c.height);
+  // Sheet coordinates (pt from the trim's top left) to canvas pixels.
+  const X = (x: number) => (x - box.x) * k, Y = (y: number) => (y - box.y) * k;
+  const name = brand?.name?.trim() || 'us';
+  const family = `${brand?.bodyFamily ? `${brand.bodyFamily}, ` : ''}"Helvetica Neue", Helvetica, Arial, sans-serif`;
+  const size = 9.5, lead = 14;
+  const left = mm(25), right = s.w - mm(20), width = right - left;
+  ctx.fillStyle = '#16161a';
+  ctx.textBaseline = 'alphabetic';
+  const font = (weight: number, pt = size) => { ctx.font = `${weight} ${pt * k}px ${family}`; };
+  const line = (t: string, x: number, y: number, align: CanvasTextAlign = 'left') => { ctx.textAlign = align; ctx.fillText(t, X(x), Y(y)); };
+  const para = (t: string, y: number): number => {
+    let row = '';
+    for (const w of t.split(' ')) {
+      const next = row ? `${row} ${w}` : w;
+      if (ctx.measureText(next).width > width * k && row) { line(row, left, y); y += lead; row = w; } else row = next;
+    }
+    if (row) { line(row, left, y); y += lead; }
+    return y + lead * 0.6;
+  };
+  // The address, in the envelope window.
+  font(500);
+  let y = mm(45) + mm(17);
+  for (const t of ['Ms Avery Example', '21 Sample Street', 'Springfield 01234']) { line(t, mm(25), y); y += lead; }
+  line(new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), right, mm(100), 'right');
+  font(700);
+  line('A note of thanks', left, mm(112));
+  font(500);
+  y = mm(124);
+  line('Dear Avery,', left, y);
+  y += lead * 1.6;
+  y = para(`Thank you for being with ${name} from the start. This letter is set on our new letterhead, printed on the paper we chose for it, so you can see how everything we send will look and feel.`, y);
+  y = para('The packaging, the website, the cards in our shop and the letters in your post all carry the same logo, colours and type: one brand, wherever you meet it.', y);
+  y = para('If anything here is unclear, write back or call us. We answer every letter.', y);
+  line('With best wishes,', left, y);
+  // A signature in blue-black ink.
+  const sy = y + mm(5), sx = left + mm(2);
+  ctx.save();
+  ctx.strokeStyle = 'rgba(28, 40, 86, 0.9)';
+  ctx.lineWidth = 0.9 * k;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(X(sx), Y(sy + mm(5)));
+  ctx.bezierCurveTo(X(sx + mm(3)), Y(sy - mm(4)), X(sx + mm(6)), Y(sy - mm(3)), X(sx + mm(5)), Y(sy + mm(4)));
+  ctx.bezierCurveTo(X(sx + mm(9)), Y(sy - mm(2)), X(sx + mm(12)), Y(sy + mm(5)), X(sx + mm(15)), Y(sy + mm(1)));
+  ctx.bezierCurveTo(X(sx + mm(18)), Y(sy - mm(2)), X(sx + mm(20)), Y(sy + mm(4)), X(sx + mm(24)), Y(sy + mm(2)));
+  ctx.bezierCurveTo(X(sx + mm(28)), Y(sy), X(sx + mm(31)), Y(sy + mm(3)), X(sx + mm(36)), Y(sy + mm(1.5)));
+  ctx.moveTo(X(sx + mm(2)), Y(sy + mm(7)));
+  ctx.bezierCurveTo(X(sx + mm(12)), Y(sy + mm(5.5)), X(sx + mm(24)), Y(sy + mm(6.5)), X(sx + mm(38)), Y(sy + mm(5)));
+  ctx.stroke();
+  ctx.restore();
+  y = sy + mm(13);
+  line('Jordan Example', left, y);
+  ctx.fillStyle = '#6a6a72';
+  line('Founder', left, y + lead);
+  return c;
+}
+
 export function buildLetterhead(input: ModelInput): ProductModel {
   const o = input.options;
   const s = input.dieline.surfaces[0];
@@ -137,7 +208,9 @@ export function buildLetterhead(input: ModelInput): ProductModel {
     info: { lying: true },
     pose: () => undefined,
     applyTextures(tex) {
-      const c = compose({ art: tex[s.id]?.art ?? null, masks: tex[s.id]?.masks ?? {}, base: stock.color, roughness: 0.88, metalness: 0, clearcoat: 0, mode: 'opaque', widthPt: box.w, anisotropy: input.anisotropy });
+      const art = tex[s.id]?.art ?? null;
+      const page = bool(o, 'letter', true) ? sampleLetter(art, s, input.brand) : art;
+      const c = compose({ art: page, masks: tex[s.id]?.masks ?? {}, base: stock.color, roughness: 0.88, metalness: 0, clearcoat: 0, mode: 'opaque', widthPt: box.w, anisotropy: input.anisotropy });
       bag.setComposite('sheet', c);
       applyComposite(mat, c);
     },

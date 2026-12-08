@@ -11,7 +11,7 @@ import { buildProductTextures, surfaceDensity } from '../render/productTextures'
 import { autoEnv, ENV_PRESETS } from '../three/env';
 import { preloadAssets } from '../three/assets';
 import { LIQUIDS, type LiquidKind } from '../three/pour';
-import { useFontStore } from '../engine/fonts';
+import { cssFamily, useFontStore } from '../engine/fonts';
 import { exportVideo, getVideoSupport, type VideoFormat, type VideoSupport } from '../export/video';
 import { END_CARD_SECONDS, MOTION_GROUNDS, MOTION_STYLES, withEndCard, type MotionGround, type MotionStyle } from '../export/logoMotion';
 import { downloadBlob, safeName } from './projectIO';
@@ -189,7 +189,8 @@ export default function Viewer3D() {
     const s = sceneRef.current;
     if (!s) return;
     try {
-      const models = products.map((p) => buildModel({ template: p.template, options: optionsOf(p), dieline: dielineOf(p), scale: SCENE_UNITS_PER_PT, anisotropy: 8 }));
+      const brand = { name: project.brand.name, bodyFamily: cssFamily(project.brand.fonts.body) };
+      const models = products.map((p) => buildModel({ template: p.template, options: optionsOf(p), dieline: dielineOf(p), scale: SCENE_UNITS_PER_PT, anisotropy: 8, brand }));
       modelsRef.current = models;
       models.forEach((m, i) => { const t = texRef.current.get(products[i].id); if (t) m.applyTextures(t.tex); });
       s.setModels(models);
@@ -200,7 +201,7 @@ export default function Viewer3D() {
       console.error(e);
       setError(`Could not build the 3D model: ${(e as Error).message}`);
     }
-  }, [geoKey, assetsReady, ...optionsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [geoKey, assetsReady, project.brand.name, project.brand.fonts.body, ...optionsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Textures follow every visual change (debounced).
   useEffect(() => {
