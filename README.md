@@ -63,7 +63,7 @@ All geometry is in points internally. Fields accept and display mm, cm, in, pt, 
 | Drinkware | Coffee cup | 8, 12 and 16 oz conical wrap (it unwraps as an annular sector), white, kraft or black board, lid, optional sleeve. |
 | | Mug | 11 or 15 oz wrap with handle side marked, glaze and inside colour, gloss or matte. |
 | Stationery | Business card | EU, US, JP and square sizes, landscape or portrait, round corners, standard, thick or duplex board, coloured edge. |
-| | Letterhead | A4 or US Letter on white, cotton, cream or kraft. |
+| | Letterhead | A4 or US Letter on white, cotton, cream or kraft; in 3D it carries a typed sample letter (3D only, can be switched off). |
 | | Envelope | DL, C5, C4 and US #10 wallet envelopes with a straight, pointed or curved seal flap and an optional left address window. A real die-cut net with side flaps, back flap, side glue, seal gum, folds and bleed, the return address on the flap or the front, and an optional printed inside. In 3D the flap opens over the pocket and the window shows the letter. |
 | | Compliments slip | DL (99 × 210 mm) or A6, one or two sided. |
 | | Sticker / label | Die-cut circle, square, rounded rectangle or oval at 50 or 75 mm with bleed, on matte or gloss paper, clear vinyl (with a white underprint) or kraft. Shown on its liner and peeled off. |
@@ -92,7 +92,7 @@ Each dieline carries panels (with a role such as front, back, side, lid or band,
 - **Apply the kit across the range**: recolour and re-font every product by palette and type role, or redesign every product from the kit.
 - **Starter brands**: Citrus & Co. (sparkling water), Nordhavn (coffee roastery), Maison Lumière (perfume), Verdant (botanicals), Hopline (craft beer) and POP/KOLLEKTIV (streetwear), each with a kit, copy, a look and a product range.
 - **Generative designer** (`src/engine/designer.ts`) lays out hero, back-of-pack (story, ingredients, barcode, web), side, lid and band panels for any product from the kit and copy, in several layouts (circle, band, frame, split, stack). Panels that read upside down on the net are designed upside down.
-- **Brand board**: logo, palette with CMYK and spot values, type specimens and the whole range on one sheet, exported as PNG or SVG.
+- **Brand board**: logo, palette with CMYK and spot values, type specimens and the whole range on one sheet, the range as flat artwork or as 3D mockups, exported as PNG or SVG.
 
 ## 3D mockups (`src/three/`)
 
