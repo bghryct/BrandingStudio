@@ -23,6 +23,9 @@ const Viewer3D = lazy(() => import('./ui/Viewer3D'));
 const BrandBoard = lazy(() => import('./ui/BrandBoard'));
 const ExportDialog = lazy(() => import('./ui/ExportDialog'));
 const TemplateGallery = lazy(() => import('./ui/TemplateGallery'));
+const BrandBook = lazy(() => import('./ui/BrandBook'));
+const SocialView = lazy(() => import('./ui/SocialView'));
+const DeliverView = lazy(() => import('./ui/DeliverView'));
 
 /** The whole app sits inside a last-resort boundary, so no render error ever leaves a blank screen. */
 export default function App() {
@@ -136,6 +139,9 @@ function Workspace() {
                 <Suspense fallback={<Loading />}>
                   {view === '3d' && <Viewer3D />}
                   {view === 'board' && <BrandBoard />}
+                  {view === 'book' && <BrandBook />}
+                  {view === 'social' && <SocialView />}
+                  {view === 'deliver' && <DeliverView />}
                 </Suspense>
               </div>
             </div>

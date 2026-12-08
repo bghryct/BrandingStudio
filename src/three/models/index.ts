@@ -7,6 +7,7 @@ import { buildPillow, buildTube, buildPouch, buildJar } from './packaging';
 import { buildTote, buildGarment, buildCap } from './textile';
 import { buildCup, buildMug } from './drinkware';
 import { buildCard, buildLetterhead } from './stationery';
+import { buildFlat } from './flat';
 
 export type { ModelInput, ProductModel, PoseParams } from './common';
 
@@ -28,6 +29,8 @@ export function buildModel(input: ModelInput): ProductModel {
     case 'mug': return buildMug(input);
     case 'card': return buildCard(input);
     case 'letterhead': return buildLetterhead(input);
+    // Placeholders until their own models land: devices, frames, stands.
+    case 'social': case 'poster': case 'rollup': case 'flyer': return buildFlat(input);
     default: return buildCan(input);
   }
 }

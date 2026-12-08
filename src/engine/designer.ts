@@ -14,6 +14,7 @@ import { mm } from '../model/units';
 import { canGeometry } from '../products/cans';
 import { bottleDef } from '../products/bottles';
 import { cupGeometry } from '../products/drinkware';
+import { designPromo, PROMO_TEMPLATES } from './promoDesigner';
 
 export interface DesignInput { kit: BrandKit; copy: BrandCopy; look: BrandLook; variant: number }
 
@@ -22,7 +23,7 @@ const contrast = (a: string, b: string) => {
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 };
 
-class Palette {
+export class Palette {
   constructor(private kit: BrandKit) {}
   role(r: string, fallback: string) { return this.kit.palette.find((s) => s.role === r)?.hex ?? fallback; }
   get primary() { return this.role('primary', '#16151a'); }
@@ -59,7 +60,7 @@ interface Ctx {
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
-function txt(text: string, x: number, y: number, w: number, h: number, style: Partial<TextStyle>, extra: Partial<Element> = {}): Element {
+export function txt(text: string, x: number, y: number, w: number, h: number, style: Partial<TextStyle>, extra: Partial<Element> = {}): Element {
   return makeText({ text, x, y, w, h, style: textStyle(style), ...(extra as object) });
 }
 
@@ -309,6 +310,8 @@ function roleOf(templateId: string, surface: DielineSurface, p: DielinePanel): R
 const KRAFTY = /^#(b[0-9a-f]|a[0-9a-f]|c[0-9a-f])[0-9a-f]{4}$/i;
 
 export function designSurface(product: Product, surface: DielineSurface, input: DesignInput): SurfaceArt {
+  // Social posts, posters, roll-ups and flyers: layouts of their own (promoDesigner).
+  if (PROMO_TEMPLATES.has(product.template)) return designPromo(product, surface, input);
   const pal = new Palette(input.kit);
   const groundRole = input.look.ground;
   const lookGround = pal.role(groundRole, pal.background);

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { Undo2, Redo2, Download, PanelLeft, PanelRight, FolderOpen, Save, FilePlus, Box, PenTool, ChevronDown, Sparkles, Upload, LayoutDashboard, Plus, LifeBuoy } from 'lucide-react';
+import { Undo2, Redo2, Download, PanelLeft, PanelRight, FolderOpen, Save, FilePlus, Box, PenTool, ChevronDown, Sparkles, Upload, LayoutDashboard, Plus, LifeBuoy, BookOpen, Megaphone, PackageCheck } from 'lucide-react';
 import { useStore, recoveredAutosave, type View } from '../store/store';
 import { createBlankProject, createStarterProject } from '../model/defaults';
 import { BRAND_PRESETS } from '../model/brands';
@@ -11,6 +11,9 @@ const VIEWS: { id: View; label: string; icon: React.ReactNode; title: string }[]
   { id: 'design', label: 'Design', icon: <PenTool size={14} />, title: 'Flat artwork on the dieline' },
   { id: '3d', label: '3D Mockup', icon: <Box size={14} />, title: 'Photoreal 3D mockup, stills and video' },
   { id: 'board', label: 'Brand board', icon: <LayoutDashboard size={14} />, title: 'The brand and every product on one board' },
+  { id: 'book', label: 'Brand book', icon: <BookOpen size={14} />, title: 'Brand guidelines: logo, colour, type, voice and applications, as a PDF book' },
+  { id: 'social', label: 'Social', icon: <Megaphone size={14} />, title: 'Posts, stories, covers, banners and ads for every platform' },
+  { id: 'deliver', label: 'Deliver', icon: <PackageCheck size={14} />, title: 'Package logos, colours, artwork, 3D stills and videos into one download' },
 ];
 
 export function TopBar({ onToggleLeft, onToggleRight, leftOpen, rightOpen }: { onToggleLeft: () => void; onToggleRight: () => void; leftOpen: boolean; rightOpen: boolean }) {

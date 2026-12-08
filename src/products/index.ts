@@ -14,6 +14,8 @@ import { TUBE_TEMPLATE, POUCH_TEMPLATE, JAR_TEMPLATE } from './packaging';
 import { TOTE_TEMPLATE, TEE_TEMPLATE, HOODIE_TEMPLATE, CAP_TEMPLATE } from './apparel';
 import { CUP_TEMPLATE, MUG_TEMPLATE } from './drinkware';
 import { CARD_TEMPLATE, LETTERHEAD_TEMPLATE } from './stationery';
+import { POSTER_TEMPLATE, ROLLUP_TEMPLATE, FLYER_TEMPLATE } from './signage';
+import { SOCIAL_TEMPLATE } from './social';
 
 export * from './types';
 
@@ -24,9 +26,11 @@ export const TEMPLATES: ProductTemplate[] = [
   TOTE_TEMPLATE, PAPER_BAG_TEMPLATE, TEE_TEMPLATE, HOODIE_TEMPLATE, CAP_TEMPLATE,
   CUP_TEMPLATE, MUG_TEMPLATE,
   CARD_TEMPLATE, LETTERHEAD_TEMPLATE,
+  POSTER_TEMPLATE, ROLLUP_TEMPLATE, FLYER_TEMPLATE,
+  SOCIAL_TEMPLATE,
 ];
 
-export const CATEGORIES: TemplateCategory[] = ['Cans', 'Bottles', 'Perfume', 'Boxes', 'Packaging', 'Bags', 'Apparel', 'Drinkware', 'Stationery'];
+export const CATEGORIES: TemplateCategory[] = ['Cans', 'Bottles', 'Perfume', 'Boxes', 'Packaging', 'Bags', 'Apparel', 'Drinkware', 'Stationery', 'Signage', 'Social'];
 
 export const getTemplate = (id: string): ProductTemplate => TEMPLATES.find((t) => t.id === id) ?? TEMPLATES[0];
 
