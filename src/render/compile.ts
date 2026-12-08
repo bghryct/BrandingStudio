@@ -14,7 +14,7 @@ import type { GenContext } from '../engine/generators/context';
 import { generateGradient } from '../engine/generators/sato';
 import { generateRule } from '../engine/generators/rules';
 import { generatePatternFill } from '../engine/generators/patterns';
-import { generateLogo, type LogoContext } from '../engine/generators/logo';
+import { brandMarkPrims, generateLogo, type LogoContext } from '../engine/generators/logo';
 import { generateBarcode } from '../engine/generators/barcode';
 import { renderStrokes } from '../engine/brushes';
 import { parseSvgCached, svgPrims, svgMarkupFromDataUrl } from './svgImport';
@@ -315,7 +315,15 @@ export function compileElementLocal(el: Element, ctx: CompileContext): Prim[] {
       return p ?? [{ t: 'path', d: rectPath(0, 0, el.w, el.h), stroke: '#b9b4ab', strokeWidth: 0.5, dash: [3, 3] }];
     }
     case 'gradient': return generateGradient(el as never, genContext);
-    case 'pattern': if (el.kind === 'type-repeat') void ensureFamily(el.fontFamily); return generatePatternFill(el, genContext);
+    case 'pattern': {
+      if (el.kind === 'type-repeat') void ensureFamily(el.fontFamily);
+      if (el.kind !== 'mark-repeat') return generatePatternFill(el, genContext);
+      // The brand's mark (an uploaded logo, tinted to the ink, stands in for it).
+      const brand = ctx.project.brand;
+      void ensureFamily(brand.fonts.headline);
+      return generatePatternFill(el, genContext, (sz, color, knock) =>
+        (brand.logo.assetId ? svgAssetPrims(ctx.project, brand.logo.assetId, sz, sz, color, null, true) : null) ?? brandMarkPrims(brand, sz, color, knock, genContext));
+    }
     case 'drawing': return compileDrawing(el);
     case 'logo': {
       const brand = ctx.project.brand;

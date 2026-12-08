@@ -190,6 +190,17 @@ function markPrims(mark: LogoMark, x: number, y: number, s: number, color: strin
   return out;
 }
 
+/**
+ * The brand's mark alone in the square (0, 0, s), in one colour with its details in `knock`
+ * (for the mark-repeat pattern). A brand without a mark repeats its monogram circle.
+ */
+export function brandMarkPrims(brand: BrandKit, s: number, color: string, knock: string, ctx: GenContext): Prim[] {
+  const name = brand.name.trim() || 'Brand';
+  const font = ctx.font(brand.fonts.headline, brand.logo.weight, false);
+  const letter = (brand.logo.monogram || name[0] || 'B').slice(0, 2);
+  return markPrims(brand.logo.mark === 'none' ? 'circle' : brand.logo.mark, 0, 0, s, color, knock, letter, font, ctx);
+}
+
 /** A line of type fitted into a box (shrinks to fit width and height). */
 function fittedRun(text: string, font: FontRef, x: number, y: number, w: number, h: number, color: string, tracking: number, ctx: GenContext, align: 'left' | 'center' = 'left'): TextRun | null {
   if (!text) return null;

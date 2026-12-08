@@ -267,7 +267,7 @@ export interface GradientElement extends ElementBase {
 
 export type PatternKind =
   | 'stripes' | 'pinstripe' | 'dots' | 'checker' | 'gingham' | 'chevron' | 'waves' | 'scales'
-  | 'triangles' | 'halftone' | 'terrazzo' | 'confetti' | 'grid' | 'diamonds' | 'sunburst' | 'type-repeat';
+  | 'triangles' | 'halftone' | 'terrazzo' | 'confetti' | 'grid' | 'diamonds' | 'sunburst' | 'type-repeat' | 'mark-repeat';
 
 /** Repeat pattern for packaging grounds. `scale` is the repeat size in pt. */
 export interface PatternElement extends ElementBase {

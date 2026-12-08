@@ -74,7 +74,7 @@ Each dieline carries panels (with a role such as front, back, side, lid or band,
 ## Editor
 
 - A flat artwork editor on the dieline, with cut, fold, bleed, safe-area, glue and panel-name overlays (each toggleable) and every surface of a product on one canvas.
-- Item types: text, images, shapes (rectangle, ellipse, polygon, star, triangle, arc, pill, burst, arch), rules, pen paths with Bézier handles and a node editor, linear and radial gradients plus soft mesh gradients, 16 generative patterns, natural-media brushes and eraser, live logos, EAN-13 / UPC-A barcodes with check digits, and imported SVG.
+- Item types: text, images, shapes (rectangle, ellipse, polygon, star, triangle, arc, pill, burst, arch), rules, pen paths with Bézier handles and a node editor, linear and radial gradients plus soft mesh gradients, 17 generative patterns (among them the brand mark repeat, a monogram canvas of the brand's own mark, also suggested in the brand book), natural-media brushes and eraser, live logos, EAN-13 / UPC-A barcodes with check digits, and imported SVG.
 - Align and distribute, snapping to panels, folds, safe areas and other items, rulers and guides (`⌘;` show/hide, `⌥⌘;` lock), layers, blend modes, locking, copy and paste across products, undo and redo.
 - Typesetting uses the Book Design Studio engine: Knuth–Plass line breaking, hyphenation, optical kerning, OpenType features, variable-font axes, paragraph and character styles, auto-fit to frame, and the brand tokens `{brand}`, `{tagline}` and `{product}`.
 - Finishes per item: hot-foil (gold, silver, copper, holographic), spot UV, emboss, blind deboss and white underprint. They appear in 3D and print on their own spot plates.

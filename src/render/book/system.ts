@@ -344,6 +344,14 @@ export function texturesOf(b: Book): Texture[] {
     }
   }
   if (!uploadedLogo(b) && b.brand.logo.mark !== 'none') out.push({ kind: 'mark', ground: b.pal.primary, title: 'Supergraphic', text: 'The mark, cropped large, as a bold graphic device.' });
+  // The mark as a repeat: the brand's own pattern, for tissue, linings, gift wrap and backgrounds.
+  if (!out.some((t) => t.el?.type === 'pattern' && t.el.kind === 'mark-repeat')) {
+    out.push({
+      kind: 'pattern', ground: b.pal.primary,
+      el: makePattern({ kind: 'mark-repeat', color: b.pal.background, color2: b.pal.accent, background: null, scale: 34, density: 0.5, seed: 3 }),
+      title: 'Brand mark repeat', text: `Suggested · ${nameOf(b.pal.background)} and ${nameOf(b.pal.accent)} on ${nameOf(b.pal.primary)} · tissue, linings, wrap, backgrounds`,
+    });
+  }
   // Suggestions in the palette, so the page is never thin.
   const sugg: [PatternElement['kind'], string, string, string][] = [
     ['dots', b.pal.primary, b.pal.secondary, b.pal.background],
