@@ -12,6 +12,7 @@ import { makeProduct } from '../model/factory';
 import { useDesignStyle } from './panels/ProductPanel';
 import { SurfaceThumb } from './thumbs';
 import { SOCIAL_FORMATS, SOCIAL_KIT } from '../products/social';
+import { addFormats, defaultLook } from './social/actions';
 import type { Product, Project } from '../model/types';
 
 /** The bare dieline (when new products start blank). */
@@ -118,11 +119,11 @@ export default function TemplateGallery() {
     s().setRightTab('product');
     s().requestFit();
   };
-  const addSocialKit = () => {
-    s().checkpoint();
-    for (const format of SOCIAL_KIT) addOne('social', { format });
+  // The Social view's own kit: one undo step, the brand's matching look, fonts loaded first.
+  const addSocialKit = async () => {
     s().setGalleryOpen(false);
     s().setView('social');
+    await addFormats(SOCIAL_KIT, defaultLook(s().project));
     s().notify(`Social media kit added: ${SOCIAL_KIT.length} formats, designed from your brand kit.`);
   };
 
