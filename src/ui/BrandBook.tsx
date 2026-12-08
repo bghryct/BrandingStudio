@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { ArrowDown, ArrowUp, Box as BoxIcon, ChevronDown, FileDown, FileText, Image as ImageIcon, LayoutTemplate, Minus, Plus, Presentation, RotateCcw, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Box as BoxIcon, ChevronDown, FileDown, FileSpreadsheet, FileText, Image as ImageIcon, LayoutTemplate, Minus, Plus, Presentation, RotateCcw, Trash2 } from 'lucide-react';
 import type { BookFormat, BookSectionId, BrandBookSettings, BrandValue } from '../model/types';
 import { useStore } from '../store/store';
 import { useFontStore, ensureProjectFonts } from '../engine/fonts';
@@ -176,6 +176,16 @@ export default function BrandBook() {
       useStore.getState().notify('Letter template downloaded: open it in Word, Pages or Google Docs, with the brand fonts installed.');
     } catch (e) { failed(e); } finally { setBusy(null); }
   };
+  const exportInvoice = async () => {
+    if (busy) return;
+    setBusy({ label: 'Building invoice', p: 0.4 });
+    try {
+      const p = useStore.getState().project;
+      const { brandInvoiceTemplate } = await import('../export/invoiceTemplate');
+      downloadBlob(await brandInvoiceTemplate(p), `${safeName(p.brand.name)}-invoice.xlsx`);
+      useStore.getState().notify('Invoice template downloaded: open it in Excel, Numbers or Google Sheets. The totals calculate themselves.');
+    } catch (e) { failed(e); } finally { setBusy(null); }
+  };
 
   const fmt = BOOK_FORMATS[settings.format];
   return (
@@ -218,6 +228,10 @@ export default function BrandBook() {
                   <MenuItem onClick={() => { close(); void exportLetter(); }} hint=".docx">
                     <FileText size={13} className="shrink-0 text-ink-400" />
                     <span className="min-w-0"><span className="block">Letter</span><span className="block text-[10.5px] text-ink-500">Word, Pages, Google Docs</span></span>
+                  </MenuItem>
+                  <MenuItem onClick={() => { close(); void exportInvoice(); }} hint=".xlsx">
+                    <FileSpreadsheet size={13} className="shrink-0 text-ink-400" />
+                    <span className="min-w-0"><span className="block">Invoice</span><span className="block text-[10.5px] text-ink-500">Excel, Numbers, Google Sheets</span></span>
                   </MenuItem>
                 </div>
               )}

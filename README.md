@@ -95,6 +95,7 @@ Each dieline carries panels (with a role such as front, back, side, lid or band,
 - **Brand board**: logo, palette with CMYK and spot values, type specimens and the whole range on one sheet, the range as flat artwork or as 3D mockups, exported as PNG or SVG.
 - **Presentation template**: a .pptx for PowerPoint, Keynote and Google Slides with the brand's colours as the theme, its typefaces as the theme fonts, the logo on the slide master, nine layouts (title, contents, section on the brand pattern, two columns, statement, title only, picture with caption, closing, blank) and sample slides, from Templates in the Brand book view or in the Deliver package.
 - **Letter template**: a .docx for Word, Pages and Google Docs on the letterhead's paper size: the logo in the first-page header, a lighter header with page numbers after it, the contact details in the footer, the brand's typefaces and colours as Word styles (Normal, Address, Subject, Title, headings) and a sample letter laid out for a windowed DL envelope. From Templates in the Brand book view or in the Deliver package.
+- **Invoice template**: an .xlsx for Excel, Numbers and Google Sheets: the logo, "Invoice" in the headline face, your details, a bill-to block and line items whose amounts, subtotal, tax (the rate is typed into its label) and total are formulas, in the brand's colours, set up to print on one page of the letterhead's paper size.
 
 ## 3D mockups (`src/three/`)
 

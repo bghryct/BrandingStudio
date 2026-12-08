@@ -58,8 +58,8 @@ export type BookFormat = 'a4' | 'letter' | 'slides';
 export interface PackagePlan {
   logo: { on: boolean; svg: boolean; png: boolean; icons: boolean; avatar: boolean; signature?: boolean; motion?: boolean };
   colour: { on: boolean; swatches: boolean; code: boolean; sheet: boolean; pattern?: boolean };
-  /** `slides`: the presentation template (.pptx); `letter`: the letter template (.docx). Missing in plans saved before they existed (on). */
-  book: { board: boolean; book: boolean; format: BookFormat; slides?: boolean; letter?: boolean };
+  /** Office templates: `slides` (.pptx), `letter` (.docx), `invoice` (.xlsx). Missing in plans saved before they existed (on). */
+  book: { board: boolean; book: boolean; format: BookFormat; slides?: boolean; letter?: boolean; invoice?: boolean };
   print: { on: boolean; products: Picks };
   artwork: { on: boolean; products: Picks; svg: boolean; png: boolean; dpi: number };
   mockups: { on: boolean; products: Picks; angles: number[]; sizes: number[]; frame: StillFrame; background: StillBackground };
@@ -136,7 +136,7 @@ export type PresetId = 'everything' | 'print' | 'social' | 'web' | 'presentation
 
 export const PRESETS: { id: PresetId; label: string; description: string }[] = [
   { id: 'everything', label: 'Everything', description: 'The whole kit: logos, colour, books, print, artwork, 3D stills and video, social, source.' },
-  { id: 'print', label: 'Print kit', description: 'For printers and packaging suppliers: print-ready PDFs, flat artwork, vector logos, CMYK and spot swatches, a letter template.' },
+  { id: 'print', label: 'Print kit', description: 'For printers and packaging suppliers: print-ready PDFs, flat artwork, vector logos, CMYK and spot swatches, letter and invoice templates.' },
   { id: 'social', label: 'Social kit', description: 'For social media: posts, an avatar, square and story videos, product shots.' },
   { id: 'web', label: 'Web kit', description: 'For developers: SVG logos, favicon and app icons, CSS, SCSS, tokens, Tailwind, cut-out product shots.' },
   { id: 'presentation', label: 'Presentation', description: 'For pitches: slide and letter templates, brand board, brand book, large 3D renders and a hero film.' },
@@ -150,7 +150,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
   const base: PackagePlan = {
     logo: { on: true, svg: true, png: true, icons: true, avatar: true, signature: true, motion: true },
     colour: { on: true, swatches: true, code: true, sheet: true, pattern: true },
-    book: { board: true, book: true, format: 'a4', slides: true, letter: true },
+    book: { board: true, book: true, format: 'a4', slides: true, letter: true, invoice: true },
     print: { on: true, products: all(project, physical) },
     artwork: { on: true, products: all(project, physical), svg: true, png: true, dpi: 300 },
     mockups: { on: true, products: all(project, physical), angles: [0, 30, 90, 180], sizes: [2048], frame: 'square', background: 'both' },
@@ -169,7 +169,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
         ...base,
         logo: { on: true, svg: true, png: true, icons: false, avatar: false },
         colour: { on: true, swatches: true, code: false, sheet: true, pattern: true },
-        book: { board: false, book: true, format: 'a4', slides: false, letter: true },
+        book: { board: false, book: true, format: 'a4', slides: false, letter: true, invoice: true },
         mockups: { ...base.mockups, on: false },
         video: { ...base.video, on: false },
         social: { ...base.social, on: false },
@@ -180,7 +180,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
         ...base,
         logo: { on: true, svg: true, png: true, icons: false, avatar: true, signature: true, motion: true },
         colour: { on: true, swatches: true, code: false, sheet: true, pattern: true },
-        book: { board: false, book: false, format: 'a4', slides: false, letter: false },
+        book: { board: false, book: false, format: 'a4', slides: false, letter: false, invoice: false },
         print: { ...base.print, on: false },
         artwork: { ...base.artwork, on: false },
         mockups: { ...base.mockups, angles: [0, 30], sizes: [1080, 2048], frame: 'portrait', background: 'backdrop' },
@@ -194,7 +194,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
         ...base,
         logo: { on: true, svg: true, png: true, icons: true, avatar: true, signature: true },
         colour: { on: true, swatches: false, code: true, sheet: true, pattern: true },
-        book: { board: false, book: false, format: 'a4', slides: false, letter: false },
+        book: { board: false, book: false, format: 'a4', slides: false, letter: false, invoice: false },
         print: { ...base.print, on: false },
         artwork: { ...base.artwork, on: false },
         mockups: { ...base.mockups, angles: [0, 30], sizes: [2048], frame: 'square', background: 'transparent' },
@@ -207,7 +207,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
         ...base,
         logo: { on: true, svg: true, png: true, icons: false, avatar: false, motion: true },
         colour: { on: true, swatches: false, code: false, sheet: true },
-        book: { board: true, book: true, format: 'slides', slides: true, letter: true },
+        book: { board: true, book: true, format: 'slides', slides: true, letter: true, invoice: false },
         print: { ...base.print, on: false },
         artwork: { ...base.artwork, on: false },
         mockups: { ...base.mockups, angles: [0, 30, 180], sizes: [4096], frame: 'landscape', background: 'backdrop' },
@@ -492,6 +492,18 @@ export function planItems(project: Project, plan: PackagePlan, env: PlanEnv = {}
         const { brandLetterTemplate } = await import('./letterTemplate');
         aborted(ctx.signal);
         await ctx.add(`${brand}-letter.docx`, await brandLetterTemplate(project));
+      },
+    });
+  }
+
+  // 03 Invoice template
+  if (plan.book.invoice !== false) {
+    items.push({
+      id: 'invoice', group: 'book', label: 'Invoice template', detail: '.xlsx · Excel, Numbers, Google Sheets', files: 1, seconds: 0, heavy: false, weight: 1,
+      run: async (ctx) => {
+        const { brandInvoiceTemplate } = await import('./invoiceTemplate');
+        aborted(ctx.signal);
+        await ctx.add(`${brand}-invoice.xlsx`, await brandInvoiceTemplate(project));
       },
     });
   }
@@ -894,7 +906,7 @@ const GROUP_BLURB: Record<GroupId, (plan: PackagePlan, project: Project, has: (r
     plan.colour.sheet ? 'A swatch sheet as SVG and PNG.' : '',
     plan.colour.pattern ? 'Pattern: the brand mark repeat as seamless tiles on the primary colour and on light. Drag the SVG into Illustrator\'s Swatches panel (or use it as a Figma image fill, tiled); on the web: background-image: url(pattern.png); background-size: 96px.' : '',
   ].filter(Boolean).join('\n'),
-  book: (_plan, _project, has) => [has(/-brand-board\.(png|svg)$/) ? 'The brand board as PNG and SVG.' : '', has(/-brand-book\.pdf$/) ? 'The brand book (brand guidelines) as a PDF.' : '', has(/-slides\.pptx$/) ? 'The presentation template (.pptx): the brand’s colours, typefaces and logo on a slide master with nine layouts and sample slides. It opens in PowerPoint, Keynote and Google Slides; install the brand fonts first.' : '', has(/-letter\.docx$/) ? 'The letter template (.docx): the logo in the header, the contact details in the footer, the brand type as Word styles and a sample letter to type over. It opens in Word, Pages and Google Docs.' : ''].filter(Boolean).join('\n'),
+  book: (_plan, _project, has) => [has(/-brand-board\.(png|svg)$/) ? 'The brand board as PNG and SVG.' : '', has(/-brand-book\.pdf$/) ? 'The brand book (brand guidelines) as a PDF.' : '', has(/-slides\.pptx$/) ? 'The presentation template (.pptx): the brand’s colours, typefaces and logo on a slide master with nine layouts and sample slides. It opens in PowerPoint, Keynote and Google Slides; install the brand fonts first.' : '', has(/-letter\.docx$/) ? 'The letter template (.docx): the logo in the header, the contact details in the footer, the brand type as Word styles and a sample letter to type over. It opens in Word, Pages and Google Docs.' : '', has(/-invoice\.xlsx$/) ? 'The invoice template (.xlsx): the logo, your details and the brand colours, with line items whose amounts, subtotal, tax and total calculate themselves. Type the tax rate into its label cell (0.2 for 20%). It opens in Excel, Numbers and Google Sheets and prints on one page.' : ''].filter(Boolean).join('\n'),
   print: () => 'Print-ready PDFs, one per product: CMYK, 3 mm bleed, crop and registration marks, colour bars, the dieline on the CutContour and Fold spot layers, finishes on named spot plates.',
   artwork: (plan) => `Flat artwork of every printed surface, with bleed and the dieline as separate layers${plan.artwork.svg ? ': SVG (type as outlines, 1 unit = 1 pt)' : ''}${plan.artwork.png ? `${plan.artwork.svg ? ' and' : ':'} PNG at ${plan.artwork.dpi} dpi` : ''}.`,
   mockups: (plan) => `3D product shots (${STILL_FRAMES.find((f) => f.value === plan.mockups.frame)?.label.toLowerCase()}), lit as in the 3D view${plan.mockups.background !== 'backdrop' ? '; "-cutout" files have a transparent background' : ''}.`,

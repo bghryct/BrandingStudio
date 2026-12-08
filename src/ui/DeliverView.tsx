@@ -168,8 +168,8 @@ export default function DeliverView() {
             </Card>
 
             {/* 03 Brand book */}
-            <Card n="03" icon={<BookOpen size={15} />} title="Brand book" files={byGroup.book} on={plan.book.board || plan.book.book || plan.book.slides !== false || plan.book.letter !== false} onToggle={(on) => set('book', { board: on, book: on, slides: on, letter: on })}
-              desc="The brand board on one page, the guidelines book (logo use, colour, type and the products in use), and office templates for the team: slides and letters.">
+            <Card n="03" icon={<BookOpen size={15} />} title="Brand book" files={byGroup.book} on={plan.book.board || plan.book.book || plan.book.slides !== false || plan.book.letter !== false || plan.book.invoice !== false} onToggle={(on) => set('book', { board: on, book: on, slides: on, letter: on, invoice: on })}
+              desc="The brand board on one page, the guidelines book (logo use, colour, type and the products in use), and office templates for the team: slides, letters and invoices.">
               <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                 <div className={clsx('rounded-lg border p-3', plan.book.board ? 'border-ink-600 bg-ink-800/60' : 'border-ink-700')}>
                   <Toggle label={<span className="font-medium">Brand board</span>} checked={plan.book.board} onChange={(board) => set('book', { board })} />
@@ -181,7 +181,7 @@ export default function DeliverView() {
                     <Segmented value={plan.book.format} onChange={(format) => set('book', { format })} options={[{ value: 'a4', label: 'A4' }, { value: 'letter', label: 'US Letter' }, { value: 'slides', label: 'Slides 16:9' }]} />
                   </div>
                 </div>
-                <div className={clsx('rounded-lg border p-3', plan.book.slides !== false || plan.book.letter !== false ? 'border-ink-600 bg-ink-800/60' : 'border-ink-700')}>
+                <div className={clsx('rounded-lg border p-3', plan.book.slides !== false || plan.book.letter !== false || plan.book.invoice !== false ? 'border-ink-600 bg-ink-800/60' : 'border-ink-700')}>
                   <p className="mb-2 text-[11px] font-medium text-ink-200">Office templates</p>
                   <div className="space-y-2.5">
                     <div>
@@ -191,6 +191,10 @@ export default function DeliverView() {
                     <div>
                       <Toggle label="Letter" hint="Word, Pages and Google Docs" checked={plan.book.letter !== false} onChange={(letter) => set('book', { letter })} />
                       <p className="mt-1 pl-[34px] text-[10.5px] leading-snug text-ink-400">Logo header, contact footer, styles · .docx</p>
+                    </div>
+                    <div>
+                      <Toggle label="Invoice" hint="Excel, Numbers and Google Sheets" checked={plan.book.invoice !== false} onChange={(invoice) => set('book', { invoice })} />
+                      <p className="mt-1 pl-[34px] text-[10.5px] leading-snug text-ink-400">Line items that total themselves · .xlsx</p>
                     </div>
                   </div>
                 </div>
