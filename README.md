@@ -1,8 +1,8 @@
 # Branding Studio
 
-**Brand artwork on real packaging dielines, with photoreal 3D mockups.** Live at **https://bghryct.github.io/BrandingStudio/**
+**A whole brand in one place: identity, packaging, photoreal 3D mockups, a brand book, every social format, and one download with everything.** Live at **https://bghryct.github.io/BrandingStudio/**
 
-A browser-based studio for designing a brand across a product range: cans, glass bottles, perfume flacons, folding cartons, pouches, tubes, jar labels, tote bags, apparel, cups, mugs and stationery. Each product is a parametric dieline with correct panels, folds, glue flaps and bleed. You lay out artwork flat on the dieline with a full vector editor and see it on a three.js model of the product. Export print-ready PDFs with the die on named spot layers, SVG and PNG, stills, and MP4 / WebM / GIF animations.
+A browser-based branding studio. Shape the identity (name, logo, colour, type), design it across a product range (cans, glass bottles, perfume flacons, folding cartons, pouches, tubes, jar labels, tote bags, apparel, cups, mugs, stationery, posters, roll-up banners, flyers), and make every social and digital format. Each product is a parametric dieline with correct panels, folds, glue flaps and bleed. You lay out artwork flat on the dieline with a full vector editor and see it on a three.js model of the product. Export print-ready PDFs with the die on named spot layers, SVG and PNG, stills, and MP4 / WebM / GIF animations.
 
 Branding Studio is a sibling of [Book Design Studio](https://bghryct.github.io/BookDesignStudio/) and shares its typesetting engine, renderer, brushes, lighting rig and PDF writer.
 
@@ -26,6 +26,18 @@ npm run preview    # serve dist/
 Node 20+ is recommended (CI uses Node 22).
 
 ---
+
+## Workflow
+
+The top bar follows the work: **Create** (Identity, Design, 3D Mockup) · **Present** (Board, Brand book, Social) · **Deliver**. `⌘1`–`⌘7` switch views and `?` lists every shortcut. A first visit opens on a start screen with six starter brands, a blank brand or a project file.
+
+- **Identity**: the brand's name and tagline; the logo large on light, brand-colour and reversed grounds in six layouts and twenty marks; colour as large swatches with HEX, RGB, CMYK and spot, a harmony generator (complementary, analogous, triadic, split, monochrome) from the primary, and WCAG contrast for text on every colour; type in three roles with live specimens and ten curated pairings. Every change follows through to every design.
+- **Design**: the flat editor on real dielines (below).
+- **3D Mockup**: photoreal models with studio lighting, backdrops, refreshments, animations, stills, path-traced photos and video.
+- **Board**: logo, palette, type and the whole range on one board (PNG, SVG).
+- **Brand book**: guidelines as pages and a PDF.
+- **Social**: every platform's formats, designed from the kit.
+- **Deliver**: one ZIP with logos, colour files, the brand book, print PDFs, artwork, 3D stills and videos, and social posts.
 
 ## Products
 
@@ -51,6 +63,10 @@ All geometry is in points internally. Fields accept and display mm, cm, in, pt, 
 | | Mug | 11 or 15 oz wrap with handle side marked, glaze and inside colour, gloss or matte. |
 | Stationery | Business card | EU, US, JP and square sizes, landscape or portrait, round corners, standard, thick or duplex board, coloured edge. |
 | | Letterhead | A4 or US Letter on white, cotton, cream or kraft. |
+| Signage | Poster | A3, A2, A1, 50 × 70 cm, 18 × 24 in and 24 × 36 in, portrait or landscape, framed or unframed. |
+| | Roll-up banner | 850, 1000 or 1200 × 2000 mm, with the part hidden in the cassette marked. |
+| | Flyer | Double-sided A6, A5, A4, DL, US Letter and Half Letter. |
+| Social | Social & digital | Instagram post, portrait and story/reel, Facebook post and cover, X post and header, LinkedIn post and banner, YouTube thumbnail and channel art, Pinterest pin, link preview (Open Graph), email header, website hero and four display-ad sizes, at each platform's exact pixel size, with the platform's own interface areas shaded. Shown on a phone, tablet, laptop or monitor in 3D. A social media kit adds ten formats at once. |
 
 Each dieline carries panels (with a role such as front, back, side, lid or band, a safe area and a reading direction), folds (score, perf, crease), glue zones, dimensions and a 3D net. Elements can be **anchored to a panel**, so they follow it when the product is resized.
 
@@ -64,7 +80,7 @@ Each dieline carries panels (with a role such as front, back, side, lid or band,
 
 ## Brand kit
 
-- **Logo**: a generated mark (monogram circle, arch, leaf, waves, sun, sparkle, drop, bolt, diamond) with lockup, stacked, wordmark, mark, badge and monogram variants, or your own uploaded SVG or PNG.
+- **Logo**: a generated mark (monogram circle and square, hexagon, shield, arch, leaf, waves, sun, sparkle, drop, bolt, diamond, mountain, flower, flame, crown, heart, orbit, spark) with lockup, stacked, wordmark, mark, badge and monogram variants, or your own uploaded SVG or PNG.
 - **Palette**: named colours with HEX and CMYK builds and a spot reference. The nearest of about 70 Pantone-style approximations is suggested, and you can choose to print brand colours as spot separations.
 - **Typefaces**: headline and body faces from 12 bundled open-licensed families, or your own fonts: OTF, TTF, WOFF, WOFF2 and font collections (.ttc / .otc, every style in them) in any script. Korean, Japanese and Chinese text wraps with proper line-break rules (no line starts with closing punctuation). Characters a typeface lacks (Korean typed in a Latin brand face, say) are set in a loaded font that has them, matched for weight, so they stay vector in the PDF; the Type panel says which. Text frames can also be set vertically (Type › Direction › Vertical), with vertical punctuation, kinsoku and upright short numbers. A font the shaping engine can't read is set by the browser instead, and PDFs print it as a high-resolution image.
 - **Apply the kit across the range**: recolour and re-font every product by palette and type role, or redesign every product from the kit.
