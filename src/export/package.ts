@@ -10,7 +10,8 @@
  *     06 Mockups     3D stills per product: angles, sizes, backdrop or cut-out
  *     07 Video       3D animations per product (MP4, WebM or GIF)
  *     08 Social      social posts (PNG / JPG, 1× and 2×)
- *     09 Source      the project file (.brand.json)
+ *     09 Website     a one-page website (HTML, CSS, fonts, logo and product shots)
+ *     10 Source      the project file (.brand.json)
  *     README.txt     what's where, the colours and typefaces, anything that couldn't be made
  *
  * The plan becomes a list of items (one per product for the per-product parts), each with a file
@@ -28,6 +29,7 @@ import { safeName, projectFileBlob } from '../ui/projectIO';
 import { getTemplate, dielineOf } from '../products';
 import { ANIMATIONS } from '../three/animation';
 import { ensureProjectFonts, getFamily } from '../engine/fonts';
+import { siteFileCount, siteProducts } from './website';
 import { writeLogoPack, logoPackCount, LOGO_COLOURWAYS, logoVariantsOf, canvasPng, DEFAULT_LOGO_PNG_SIZES } from './logoPack';
 import { paletteAse, paletteCss, paletteScss, paletteTokens, paletteTailwind, paletteTailwindTheme, paletteGpl, paletteCsv, swatchSheet, paletteColors } from './palette';
 import { brandColors } from '../engine/generators/logo';
@@ -36,13 +38,13 @@ import { brandColors } from '../engine/generators/logo';
 /* Plan                                                                        */
 /* -------------------------------------------------------------------------- */
 
-export type GroupId = 'logo' | 'colour' | 'book' | 'print' | 'artwork' | 'mockups' | 'video' | 'social' | 'source';
+export type GroupId = 'logo' | 'colour' | 'book' | 'print' | 'artwork' | 'mockups' | 'video' | 'social' | 'web' | 'source';
 
 export const FOLDERS: Record<GroupId, string> = {
   logo: '01 Logo', colour: '02 Colour', book: '03 Brand book', print: '04 Print', artwork: '05 Artwork',
-  mockups: '06 Mockups', video: '07 Video', social: '08 Social', source: '09 Source',
+  mockups: '06 Mockups', video: '07 Video', social: '08 Social', web: '09 Website', source: '10 Source',
 };
-export const GROUP_ORDER: GroupId[] = ['logo', 'colour', 'book', 'print', 'artwork', 'mockups', 'video', 'social', 'source'];
+export const GROUP_ORDER: GroupId[] = ['logo', 'colour', 'book', 'print', 'artwork', 'mockups', 'video', 'social', 'web', 'source'];
 
 /** Explicit choices by product id; products not in it follow the section's default. */
 export type Picks = Record<string, boolean>;
@@ -61,6 +63,8 @@ export interface PackagePlan {
   mockups: { on: boolean; products: Picks; angles: number[]; sizes: number[]; frame: StillFrame; background: StillBackground };
   video: { on: boolean; products: Picks; modes: Record<string, string>; format: VideoFormat; frames: VideoFrame[]; duration: number };
   social: { on: boolean; products: Picks; png: boolean; jpg: boolean; scales: (1 | 2)[] };
+  /** A one-page website from the brand (with cut-out 3D shots of the range). */
+  web: { on: boolean; shots: boolean };
   source: { on: boolean };
 }
 
@@ -150,6 +154,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
     mockups: { on: true, products: all(project, physical), angles: [0, 30, 90, 180], sizes: [2048], frame: 'square', background: 'both' },
     video: { on: true, products: all(project, physical), modes: {}, format: mp4, frames: ['square'], duration: 6 },
     social: { on: true, products: all(project, isSocial), png: true, jpg: false, scales: [1, 2] },
+    web: { on: true, shots: true },
     source: { on: true },
   };
   const hasSocial = project.products.some(isSocial);
@@ -166,6 +171,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
         mockups: { ...base.mockups, on: false },
         video: { ...base.video, on: false },
         social: { ...base.social, on: false },
+        web: { ...base.web, on: false },
       };
     case 'social':
       return {
@@ -178,6 +184,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
         mockups: { ...base.mockups, angles: [0, 30], sizes: [1080, 2048], frame: 'portrait', background: 'backdrop' },
         video: { ...base.video, frames: ['square', 'story'], duration: 6 },
         social: { ...base.social, on: hasSocial, png: true, jpg: true, scales: [1, 2] },
+        web: { ...base.web, on: false },
         source: { on: false },
       };
     case 'web':
@@ -204,6 +211,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
         mockups: { ...base.mockups, angles: [0, 30, 180], sizes: [4096], frame: 'landscape', background: 'backdrop' },
         video: { ...base.video, modes: Object.fromEntries(project.products.map((p) => [p.id, 'hero'])), frames: ['landscape'], duration: 8 },
         social: { ...base.social, on: false },
+        web: { ...base.web, on: false },
         source: { on: false },
       };
   }
@@ -215,7 +223,7 @@ export function planSignature(plan: PackagePlan, project: Project): string {
   const modes = project.products.map((p) => animationOf(plan, p));
   const sorted = (a: number[]) => [...a].sort((x, y) => x - y);
   return JSON.stringify({
-    logo: plan.logo, colour: plan.colour, book: plan.book, source: plan.source,
+    logo: plan.logo, colour: plan.colour, book: plan.book, source: plan.source, web: plan.web,
     print: plan.print.on && res('print'),
     artwork: plan.artwork.on && { p: res('artwork'), s: plan.artwork.svg, n: plan.artwork.png, d: plan.artwork.dpi },
     mockups: plan.mockups.on && { p: res('mockups'), a: sorted(plan.mockups.angles), s: sorted(plan.mockups.sizes), f: plan.mockups.frame, b: plan.mockups.background },
@@ -599,7 +607,23 @@ export function planItems(project: Project, plan: PackagePlan, env: PlanEnv = {}
     }
   }
 
-  // 09 Source
+  // 09 Website
+  if (plan.web.on) {
+    const shots = plan.web.shots ? siteProducts(project).length : 0;
+    const secs = shots ? 2 + shots * 1.6 : 0;
+    items.push({
+      id: 'web', group: 'web', label: 'Website', detail: `One-page site · HTML, CSS, fonts${shots ? ` · ${shots} product shot${shots === 1 ? '' : 's'}` : ''}`,
+      files: siteFileCount(project, plan.web.shots), seconds: secs, heavy: shots > 0, weight: 2 + secs,
+      run: async (ctx) => {
+        const { buildWebsite } = await import('./website');
+        const site = await buildWebsite(project, { shots: plan.web.shots, signal: ctx.signal, onProgress: (f, l) => ctx.progress(f, l), ...(shots ? { studio: () => ctx.studio() } : {}) });
+        for (const f of site.files) { aborted(ctx.signal); await ctx.add(f.path, f.data); }
+        for (const n of site.notes) ctx.warn(n);
+      },
+    });
+  }
+
+  // 10 Source
   if (plan.source.on) {
     items.push({
       id: 'source', group: 'source', label: 'Project file', detail: '.brand.json · open it in Branding Studio', files: 1, seconds: 0, heavy: false, weight: 1,
@@ -791,6 +815,7 @@ const GROUP_BLURB: Record<GroupId, (plan: PackagePlan, project: Project, has: (r
   mockups: (plan) => `3D product shots (${STILL_FRAMES.find((f) => f.value === plan.mockups.frame)?.label.toLowerCase()}), lit as in the 3D view${plan.mockups.background !== 'backdrop' ? '; "-cutout" files have a transparent background' : ''}.`,
   video: (plan) => `3D animations, ${plan.video.duration} s each${plan.video.format === 'gif' ? ', GIF loops' : plan.video.format === 'webm' ? ', WebM (VP9/VP8)' : ', MP4 (H.264)'}.`,
   social: () => 'Social posts and banners at each platform\'s exact pixel size ("@2x" files are double size, for retina screens).',
+  web: () => 'A one-page website in the brand: open index.html to preview, upload the folder to any static host to publish (see its README.txt).',
   source: () => 'The project file: open it in Branding Studio (File › Open project) to edit everything in this kit.',
 };
 

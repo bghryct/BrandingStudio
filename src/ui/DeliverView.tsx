@@ -12,6 +12,8 @@ import {
   type PackagePlan, type PresetId, type Picks,
 } from '../export/package';
 import { DEFAULT_LOGO_PNG_SIZES } from '../export/logoPack';
+import { siteProducts } from '../export/website';
+import { SitePreview } from './deliver/SitePreview';
 import { brandColors } from '../engine/generators/logo';
 import { paletteColors } from '../export/palette';
 import { Toggle, Select, Hint, Button, Segmented } from './controls';
@@ -272,8 +274,17 @@ export default function DeliverView() {
               )}
             </Card>
 
-            {/* 09 Source */}
-            <Card n="09" icon={<FileCode2 size={15} />} title="Source" files={byGroup.source} on={plan.source.on} onToggle={(on) => set('source', { on })}
+            {/* 09 Website */}
+            <Card n="09" icon={<Globe size={15} />} title="Website" files={byGroup.web} on={plan.web.on} onToggle={(on) => set('web', { on })}
+              desc="A one-page website in the brand: the claim and a 3D hero shot, the range, the story and values, contact details. Plain HTML and CSS with the brand's own fonts, ready for any static host.">
+              <Field label="Product shots" hint={siteProducts(project).length ? `${siteProducts(project).length} product${siteProducts(project).length === 1 ? '' : 's'} from the range, rendered as cut-outs with the 3D look` : 'No packaging or apparel in the project yet: the logo carries the page'}>
+                <Toggle label="Render 3D shots of the range" checked={plan.web.shots} onChange={(shots) => set('web', { shots })} />
+              </Field>
+              <SitePreview project={project} shots={plan.web.shots} />
+            </Card>
+
+            {/* 10 Source */}
+            <Card n="10" icon={<FileCode2 size={15} />} title="Source" files={byGroup.source} on={plan.source.on} onToggle={(on) => set('source', { on })}
               desc="The project file (.brand.json) with uploaded fonts and images: open it in Branding Studio to change anything in this kit."
               disabledNote={null} />
             <p className="px-1 pt-1 text-[11px] text-ink-500">README.txt is always included: an index of every file, the colours with HEX, RGB, CMYK and spot references, the typefaces, and anything that couldn&rsquo;t be made.</p>
