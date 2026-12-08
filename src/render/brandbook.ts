@@ -1,7 +1,7 @@
 /**
  * The brand book: guideline pages generated from the project (cover, contents, brand story, logo
  * and its variations, clear space and minimum size, misuse, colour, typography, graphic elements,
- * applications, social, stationery and a back cover), as display-list primitives, so the same
+ * icons, photography direction, applications, social, stationery and a back cover), as display-list primitives, so the same
  * pages show on screen and export as PDF and PNG.
  *
  * Sections are built in book/*. Each section is memoised on what it reads (the brand kit, the
@@ -18,6 +18,7 @@ import { type Book, type Draft, footer, makeBook } from './book/kit';
 import { clearSpacePages, contactPages, contentsPages, coverPages, logoPages, misusePages, storyPages, variationPages, type ContentsEntry } from './book/identity';
 import { applicationPages, applicationProducts, colourPages, graphicsPages, iconPages, socialPages, socialProducts, stationeryPages, stationeryProducts, typographyPages } from './book/system';
 import { cachedMockups, renderMockups, staleMockups } from './book/mockups';
+import { photographyPages } from './book/photography';
 
 export type { BookFormat, BookSectionId };
 export { BOOK_SECTIONS, resolveBook };
@@ -84,6 +85,7 @@ const SECTIONS: Record<BookSectionId, SectionDef> = {
   typography: { numbered: true, build: (b, no) => typographyPages(b, no) },
   graphics: { numbered: true, deps: (p) => [p.products], build: (b, no) => graphicsPages(b, no) },
   icons: { numbered: true, deps: (p) => [p.products], build: (b, no) => iconPages(b, no) },
+  photography: { numbered: true, deps: (p, mock) => [p.products, p.book?.tone, p.book?.mood, mock], build: (b, no, mock) => photographyPages(b, no, mock) },
   applications: {
     numbered: true, has: (p) => applicationProducts(p).length > 0,
     deps: (p, mock, s) => [p.products, s.mockups, mock],

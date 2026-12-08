@@ -449,7 +449,7 @@ export type BookFormat = 'a4' | 'letter' | 'slides';
 
 export type BookSectionId =
   | 'cover' | 'contents' | 'story' | 'logo' | 'variations' | 'clearspace' | 'misuse'
-  | 'colour' | 'typography' | 'graphics' | 'icons' | 'applications' | 'social' | 'stationery' | 'contact';
+  | 'colour' | 'typography' | 'graphics' | 'icons' | 'photography' | 'applications' | 'social' | 'stationery' | 'contact';
 
 export interface BrandValue { title: string; text: string }
 

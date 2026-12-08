@@ -24,7 +24,8 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 | Typography: three roles, pairings, the client's own fonts (CJK included) | Yes | Identity › Typography |
 | Brand pattern | Yes | Identity › Brand pattern |
 | Icon set | Yes | Identity › Icons (line, duotone or badge, drawn to match the logo); Brand book › Iconography; Deliver › Logo › Brand icons |
-| Photography and illustration direction | Not yet | |
+| Photography direction | Yes | Brand book › Photography: light, grade, framing, subjects, do and don't, crops and delivery; the grade shown on the mood board's pictures or 3D shots |
+| Illustration direction | Not yet | |
 
 ## Guidelines and presentation
 
@@ -96,5 +97,4 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 ## Gaps, most valuable first
 
 1. **Environment**: shop sign, billboard, menu.
-2. **Photography direction**: a brand book page on how the brand's pictures look.
-3. **Naming**: name ideas from a brief.
+2. **Naming**: name ideas from a brief.
