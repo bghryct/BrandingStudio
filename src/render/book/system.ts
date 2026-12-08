@@ -5,10 +5,11 @@
  */
 import type { ColorRole, GradientElement, PatternElement, Product, Project, Swatch } from '../../model/types';
 import type { Prim } from '../primitives';
-import { rectPath, translate } from '../primitives';
+import { circlePath, rectPath, translate } from '../primitives';
 import { compileElementLocal, compileSurface } from '../compile';
 import { makeGradient, makePattern } from '../../model/factory';
-import { parseColor, rgbToCmyk } from '../../lib/color';
+import { mix, parseColor, rgbToCmyk } from '../../lib/color';
+import { ICON_LOOKS, brandIconSet, iconPrims, iconStyle } from '../../engine/icons';
 import { getFamily } from '../../engine/fonts';
 import { PATTERN_KINDS } from '../../engine/generators/patterns';
 import { onColor } from '../../engine/generators/logo';
@@ -401,6 +402,113 @@ export function graphicsPages(b: Book, no: string): Draft[] {
     caption(pg, box.x, box.y + box.h + 10, box.w, t.title, t.text);
   });
   return [pg.draft('Patterns & textures')];
+}
+
+/* -------------------------------------------------------------------------- */
+/* Iconography                                                                 */
+/* -------------------------------------------------------------------------- */
+
+const units = (n: number) => `${+n.toFixed(2)} unit${n === 1 ? '' : 's'}`;
+
+export function iconPages(b: Book, no: string): Draft[] {
+  const pg = new Page(b, b.light);
+  const sc = pg.sc;
+  const ist = iconStyle(b.brand, sc.ground);
+  const set = brandIconSet(b.project);
+  const round = ist.corners === 'round';
+  header(pg, no, 'Iconography', 'Icons', `${set.length} icons drawn to match the logo: a ${units(ist.stroke)} line with ${round ? 'round ends and corners' : 'square ends and sharp corners'}, in the brand's colours. Draw any new icon the same way, and never mix in icons from another set.`);
+  const st = styles(b, sc);
+  const capH = 36, gap = 16;
+  const avail = contentBottom(b) - CT;
+  const panelH = Math.min(170, Math.max(120, avail * 0.36));
+  const gridH = avail - panelH - capH - gap;
+
+  // The set.
+  const rows = set.length <= 9 ? 1 : set.length <= 20 ? 2 : 3;
+  const perRow = Math.max(1, Math.ceil(set.length / rows));
+  const G = 10;
+  const cw = (b.W - 2 * M - (perRow - 1) * G) / perRow;
+  const ch = (gridH - (rows - 1) * G) / rows;
+  const icon = Math.min(cw * 0.42, ch * 0.42, 40);
+  set.forEach((d, i) => {
+    const x = M + (i % perRow) * (cw + G), y = CT + Math.floor(i / perRow) * (ch + G);
+    pg.rect(x, y, cw, ch, sc.tile, { r: 6 });
+    const iy = y + (ch - icon) / 2 - 7;
+    pg.add(...iconPrims(d, ist, x + (cw - icon) / 2, iy, icon));
+    pg.text(d.label, x + 4, y + ch - 15, cw - 8, { ...st.small, size: 6.6, align: 'center' }, { fit: true });
+  });
+
+  const py = CT + gridH + gap;
+  const panel = (i: number) => { const c = col(b, i * 4, 4); pg.rect(c.x, py, c.w, panelH, sc.tile, { r: 6 }); return c; };
+  const lead = set[0];
+
+  // Construction: the first icon large on its grid, with the keylines.
+  {
+    const c = panel(0);
+    const g = panelH - 28, gx = c.x + 14, gy = py + 14, u = g / 24;
+    const grid = mix(sc.ink, sc.tile, 0.86), key = mix(sc.hi, sc.tile, 0.45);
+    pg.rect(gx, gy, g, g, sc.ground);
+    let d = '';
+    for (let k = 0; k <= 24; k++) d += `M${gx + k * u} ${gy}V${gy + g}M${gx} ${gy + k * u}H${gx + g}`;
+    pg.add({ t: 'path', d, fill: null, stroke: grid, strokeWidth: 0.3 });
+    pg.add({ t: 'path', d: rectPath(gx + 2 * u, gy + 2 * u, 20 * u, 20 * u), fill: null, stroke: key, strokeWidth: 0.6, dash: [2, 1.5] });
+    pg.add({ t: 'path', d: circlePath(gx + 12 * u, gy + 12 * u, 10 * u), fill: null, stroke: key, strokeWidth: 0.6, dash: [2, 1.5] });
+    if (lead) pg.add(...iconPrims(lead, ist, gx, gy, g, 'line'));
+    const tx = gx + g + 14, tw = c.x + c.w - tx - 10;
+    const spec: [string, string][] = [
+      ['Grid', '24 × 24'], ['Margin', units(2)], ['Line', units(ist.stroke)],
+      ['Ends', round ? 'Round' : 'Square'], ['Corners', round ? 'Round' : 'Sharp'], ['Keylines', 'Square 20, circle 20'],
+    ];
+    let y = gy + 2;
+    for (const [k, v] of spec) {
+      pg.text(k.toUpperCase(), tx, y, tw, { ...st.eyebrow, size: 5.6 }, { fit: true });
+      pg.text(v, tx, y + 8.5, tw, { ...st.mono, size: 6.4 }, { fit: true });
+      y += (g - 4) / spec.length;
+    }
+    caption(pg, c.x, py + panelH + 10, c.w, 'Construction', "Every icon sits on a 24-unit grid with 2 units clear on every side, inside the keylines, in the one line weight.");
+  }
+
+  // The three looks, the brand's own marked.
+  {
+    const c = panel(1);
+    const s = Math.min(46, (c.w - 60) / 3, panelH - 64);
+    const cell = c.w / 3;
+    ICON_LOOKS.forEach((l, i) => {
+      const x = c.x + i * cell + (cell - s) / 2, y = py + (panelH - s) / 2 - 10;
+      if (lead) pg.add(...iconPrims(lead, ist, x, y, s, l.id));
+      const ly = y + s + 14;
+      pg.text(l.label, c.x + i * cell, ly, cell, { ...st.label, size: 7, align: 'center' }, { fit: true });
+      if (l.id === ist.look) {
+        const w = 40;
+        pg.rect(c.x + i * cell + (cell - w) / 2, ly + 9, w, 10, sc.hi, { r: 5 });
+        pg.text('BRAND', c.x + i * cell, ly + 11.6, cell, { ...st.eyebrow, size: 5.2, color: onColor(sc.hi), align: 'center' }, { fit: true });
+      }
+    });
+    caption(pg, c.x, py + panelH + 10, c.w, 'Three looks', 'Line beside type and in interfaces; duotone for features on the web; badge on packs, stickers and labels.');
+  }
+
+  // Sizes, and the set reversed on the brand colour.
+  {
+    const c = panel(2);
+    const sizes = [40, 28, 20, 14];
+    const base = py + 14 + 40;
+    let x = c.x + 16;
+    const free = c.w - 32 - sizes.reduce((a, v) => a + v, 0);
+    sizes.forEach((s, i) => {
+      if (lead) pg.add(...iconPrims(lead, ist, x, base - s, s, 'line'));
+      pg.text(['48 px', '32 px', '24 px', '16 px'][i], x - 6, base + 8, s + 12, { ...st.mono, size: 5.8, align: 'center', color: sc.muted }, { fit: true });
+      x += s + free / (sizes.length - 1);
+    });
+    const sy = base + 22, sh = py + panelH - 10 - sy;
+    const onBrand = onColor(b.pal.primary);
+    pg.rect(c.x + 10, sy, c.w - 20, sh, b.pal.primary, { r: 4 });
+    const rev = { ...ist, line: onBrand };
+    const n = Math.min(set.length, 6), s = Math.min(18, sh - 14);
+    const step = (c.w - 40) / n;
+    for (let i = 0; i < n; i++) pg.add(...iconPrims(set[i], rev, c.x + 20 + i * step + (step - s) / 2, sy + (sh - s) / 2, s, 'line'));
+    caption(pg, c.x, py + panelH + 10, c.w, 'Size and colour', `Never smaller than 16 px on screen or 4 mm in print. On the brand colour the line turns ${onBrand === '#ffffff' ? 'white' : 'ink'}.`);
+  }
+  return [pg.draft('Icons')];
 }
 
 /* -------------------------------------------------------------------------- */

@@ -18,6 +18,7 @@ import { BRAND_PRESETS, brandCopy, suggestedBrandCopy, type BrandCopy } from '..
 import { redesignAllProducts } from './redesign';
 import { LogoMotionCard } from './LogoMotionCard';
 import { PatternCard } from './PatternCard';
+import { IconsCard } from './IconsCard';
 
 /*
  * The identity workspace: the decisions everything else is built from — name, logo, colour and
@@ -428,6 +429,7 @@ export default function IdentityView() {
         <ColourCard kit={kit} />
         <TypeCard kit={kit} />
         <PatternCard />
+        <IconsCard />
         <CopyCard kit={kit} onRedesign={redesignAll} productCount={productCount} />
         <Card title="Starting points" subtitle="Try another starter's colours and type on your designs (your name stays), or load the whole starter brand.">
           <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-6">

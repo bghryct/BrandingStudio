@@ -1,0 +1,101 @@
+# What a branding studio delivers, and where Branding Studio does it
+
+A checklist of the work a branding studio hands a client, measured against the app. **Yes** means
+the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the end.
+
+## Discovery and strategy
+
+| Deliverable | Status | Where |
+|---|---|---|
+| Brand directions from a brief | Yes | Start › *Start from your idea*: three directions, each with a palette, type pairing, mark, wordmark and a line on why |
+| Mission, vision, values, voice and tone | Yes | Brand book › Brand story (editable) |
+| Brand copy: product names, claim, story, small print, contact | Yes | Identity › Copy & voice |
+| Naming | Not yet | The name is the client's input |
+| Mood board | Not yet | |
+| Audience personas, competitor audit | Not yet | Research work, outside the tool |
+
+## Identity
+
+| Deliverable | Status | Where |
+|---|---|---|
+| Logo: mark, wordmark, lockup, stacked, badge, monogram | Yes | Identity › Logo (twenty marks, six layouts), or an uploaded SVG or PNG |
+| Logo animation | Yes | Identity › Logo animation (MP4, WebM, GIF) |
+| Colour: palette, CMYK, spot references, harmonies, WCAG contrast | Yes | Identity › Colour |
+| Typography: three roles, pairings, the client's own fonts (CJK included) | Yes | Identity › Typography |
+| Brand pattern | Yes | Identity › Brand pattern |
+| Icon set | Yes | Identity › Icons (line, duotone or badge, drawn to match the logo); Brand book › Iconography; Deliver › Logo › Brand icons |
+| Photography and illustration direction | Not yet | |
+
+## Guidelines and presentation
+
+| Deliverable | Status | Where |
+|---|---|---|
+| Brand book | Yes | Brand book: A4, US Letter or 16:9 slides, as PDF or page PNGs |
+| Brand board | Yes | Board (PNG, SVG) |
+| Presentation template | Yes | Brand book › Templates (.pptx for PowerPoint, Keynote, Google Slides) |
+
+## Packaging
+
+| Deliverable | Status | Where |
+|---|---|---|
+| Cans, glass bottles, perfume, tuck boxes, mailers, pillow boxes, sleeves, tubes, pouches, jars, cup noodles | Yes | Design on parametric dielines, seen in 3D |
+| Labels, stickers, swing tags | Yes | Design |
+| Flavour, scent and colourway ranges | Yes | Product › Make a range |
+| Print-ready artwork | Yes | PDF with the die on spot layers, foil, spot UV, emboss and white plates |
+
+## Stationery and documents
+
+| Deliverable | Status | Where |
+|---|---|---|
+| Business card, letterhead, envelope, compliments slip, greeting card | Yes | Design |
+| Email signature | Yes | Deliver › logo pack |
+| Letter template (.docx), invoice (.xlsx) | Yes | Brand book › Templates. Checked in Word's format and Quick Look; not yet opened in Pages and Numbers |
+
+## Merchandise
+
+| Deliverable | Status | Where |
+|---|---|---|
+| T-shirt, hoodie, cap, tote, paper bag, mug, coffee cup | Yes | Design, 3D |
+| Notebook, water bottle, umbrella, lanyard | Not yet | |
+
+## Signage and environment
+
+| Deliverable | Status | Where |
+|---|---|---|
+| Poster (framed), roll-up banner, flyer | Yes | Design, 3D |
+| Shop sign, billboard, vehicle wrap, menu | Not yet | |
+
+## Digital and social
+
+| Deliverable | Status | Where |
+|---|---|---|
+| Every platform's post, story, cover and banner format, with safe zones | Yes | Social |
+| Motion versions of posts | Yes | Social › Animate |
+| Display ads | Yes | Social (four IAB sizes) |
+| Video call backgrounds | Yes | Social |
+| Captions, bios, titles within each platform's limits | Yes | Social › Caption & copy; Deliver (captions.txt) |
+| One-page website and newsletter email | Yes | Deliver › web |
+| Favicon, app icons, social avatar | Yes | Deliver › logo pack |
+
+## Imagery and film
+
+| Deliverable | Status | Where |
+|---|---|---|
+| Product mockups | Yes | 3D Mockup: looks, fifteen lighting presets, backdrops, refreshments |
+| Photographic renders | Yes | 3D Mockup › Photo (path-traced) |
+| Product films | Yes | 3D Mockup: turntable, orbit, pour and more, ending on the logo animation |
+
+## Handover
+
+| Deliverable | Status | Where |
+|---|---|---|
+| Everything in one package | Yes | Deliver: one ZIP in numbered folders with a README, presets for print, social, web, presentation |
+| An editable source | Yes | The `.brand.json` project file, fonts and images embedded |
+
+## Gaps, most valuable first
+
+1. **Mood board**: the atmosphere of the brand before the identity (textures, imagery, words, colour).
+2. **More merchandise**: notebook, water bottle.
+3. **Environment**: shop sign, billboard, menu.
+4. **Photography direction**: a brand book page on how the brand's pictures look.
+5. **Naming**: name ideas from a brief.

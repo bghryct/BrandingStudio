@@ -19,6 +19,7 @@ export const BOOK_SECTIONS: SectionInfo[] = [
   { id: 'colour', title: 'Colour', note: 'Palette, proportion, contrast' },
   { id: 'typography', title: 'Typography', note: 'Typefaces, scale, pairing' },
   { id: 'graphics', title: 'Graphic elements', note: 'Patterns and textures' },
+  { id: 'icons', title: 'Iconography', note: 'The icon set and how to draw more' },
   { id: 'applications', title: 'Applications', note: 'Packaging and products' },
   { id: 'social', title: 'Social', note: 'Posts, stories and banners' },
   { id: 'stationery', title: 'Stationery', note: 'Cards and letterheads' },
@@ -177,11 +178,22 @@ export function suggestedCopy(brand: BrandKit): BookCopy {
 
 const ALL = BOOK_SECTIONS.map((s) => s.id);
 
+/** The user's order with sections added since (or missing) put back after the section they follow. */
+function withNewSections(saved: BookSectionId[]): BookSectionId[] {
+  const order = [...new Set(saved.filter((id) => ALL.includes(id)))];
+  ALL.forEach((id, i) => {
+    if (order.includes(id)) return;
+    const prev = ALL.slice(0, i).reverse().find((p) => order.includes(p));
+    order.splice(prev ? order.indexOf(prev) + 1 : 0, 0, id);
+  });
+  return order;
+}
+
 /** The book's settings with every gap filled. */
 export function resolveBook(project: Project, over: { format?: BookFormat; sections?: string[] } = {}): ResolvedBook {
   const s: BrandBookSettings = project.book ?? {};
   const copy = suggestedCopy(project.brand);
-  const order = [...new Set([...(s.order ?? []).filter((id) => ALL.includes(id)), ...ALL])];
+  const order = withNewSections(s.order ?? []);
   const off = new Set(s.off ?? []);
   const sections = over.sections
     ? order.filter((id) => over.sections!.includes(id))

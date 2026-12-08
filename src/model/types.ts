@@ -381,6 +381,20 @@ export interface BrandKit {
   };
   /** Editing a kit colour or typeface updates every design that uses it. */
   propagate: boolean;
+  /** The icon set (absent: suggested from the products, drawn to match the logo). */
+  icons?: BrandIcons;
+}
+
+export type IconLook = 'line' | 'duotone' | 'badge';
+
+/** The brand's icon set; fields left out follow the brand (see src/engine/icons.ts). */
+export interface BrandIcons {
+  /** Icon ids, in order. */
+  picks?: string[];
+  look?: IconLook;
+  /** Line weight on the 24-unit grid. */
+  stroke?: number;
+  corners?: 'round' | 'square';
 }
 
 /* ------------------------------------------------------------------------- */
@@ -435,7 +449,7 @@ export type BookFormat = 'a4' | 'letter' | 'slides';
 
 export type BookSectionId =
   | 'cover' | 'contents' | 'story' | 'logo' | 'variations' | 'clearspace' | 'misuse'
-  | 'colour' | 'typography' | 'graphics' | 'applications' | 'social' | 'stationery' | 'contact';
+  | 'colour' | 'typography' | 'graphics' | 'icons' | 'applications' | 'social' | 'stationery' | 'contact';
 
 export interface BrandValue { title: string; text: string }
 

@@ -3,7 +3,7 @@
  *
  *   <brand>-brand-kit/
  *     01 Logo        every variant × colourway as SVG and PNG, favicon and app icons, avatar, email signature,
- *                    the logo animation
+ *                    the logo animation, the brand's icon set
  *     02 Colour      ASE, GPL, CSV, CSS, SCSS, JSON tokens, Tailwind, swatch sheet
  *     03 Brand book  brand board (PNG + SVG) and the brand book PDF
  *     04 Print       print-ready PDF per product
@@ -31,6 +31,7 @@ import { getTemplate, dielineOf } from '../products';
 import { ANIMATIONS } from '../three/animation';
 import { ensureProjectFonts, getFamily } from '../engine/fonts';
 import { siteFileCount, siteProducts } from './website';
+import { iconPackCount, writeIconPack } from './iconPack';
 import { writeLogoPack, logoPackCount, LOGO_COLOURWAYS, logoVariantsOf, canvasPng, DEFAULT_LOGO_PNG_SIZES } from './logoPack';
 import { paletteAse, paletteCss, paletteScss, paletteTokens, paletteTailwind, paletteTailwindTheme, paletteGpl, paletteCsv, swatchSheet, paletteColors } from './palette';
 import { brandColors } from '../engine/generators/logo';
@@ -58,7 +59,8 @@ export type SocialMotion = 'none' | 'rise' | 'pop' | 'wipe' | 'focus';
 export const SOCIAL_MOTIONS: SocialMotion[] = ['none', 'rise', 'pop', 'wipe', 'focus'];
 
 export interface PackagePlan {
-  logo: { on: boolean; svg: boolean; png: boolean; icons: boolean; avatar: boolean; signature?: boolean; motion?: boolean };
+  /** `iconSet`: the brand's icon set (missing in plans saved before it existed: on). */
+  logo: { on: boolean; svg: boolean; png: boolean; icons: boolean; avatar: boolean; signature?: boolean; motion?: boolean; iconSet?: boolean };
   colour: { on: boolean; swatches: boolean; code: boolean; sheet: boolean; pattern?: boolean };
   /** Office templates: `slides` (.pptx), `letter` (.docx), `invoice` (.xlsx). Missing in plans saved before they existed (on). */
   book: { board: boolean; book: boolean; format: BookFormat; slides?: boolean; letter?: boolean; invoice?: boolean };
@@ -181,7 +183,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
     case 'social':
       return {
         ...base,
-        logo: { on: true, svg: true, png: true, icons: false, avatar: true, signature: true, motion: true },
+        logo: { on: true, svg: true, png: true, icons: false, avatar: true, signature: true, motion: true, iconSet: false },
         colour: { on: true, swatches: true, code: false, sheet: true, pattern: true },
         book: { board: false, book: false, format: 'a4', slides: false, letter: false, invoice: false },
         print: { ...base.print, on: false },
@@ -208,7 +210,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
     case 'presentation':
       return {
         ...base,
-        logo: { on: true, svg: true, png: true, icons: false, avatar: false, motion: true },
+        logo: { on: true, svg: true, png: true, icons: false, avatar: false, motion: true, iconSet: false },
         colour: { on: true, swatches: false, code: false, sheet: true },
         book: { board: true, book: true, format: 'slides', slides: true, letter: true, invoice: false },
         print: { ...base.print, on: false },
@@ -363,6 +365,14 @@ export function planItems(project: Project, plan: PackagePlan, env: PlanEnv = {}
     items.push({
       id: 'logo', group: 'logo', label: 'Logo pack', detail: parts.join(' · '), files, seconds: 0, heavy: false, weight: 2 + files * 0.15,
       run: (ctx) => writeLogoPack(project, { ...o, signal: ctx.signal, onProgress: (f, l) => ctx.progress(f, l) }, (f) => ctx.add(f.path, f.data)),
+    });
+  }
+
+  if (plan.logo.on && plan.logo.iconSet !== false) {
+    const files = iconPackCount(project);
+    items.push({
+      id: 'icon-set', group: 'logo', label: 'Brand icons', detail: `${(files - 3) / 4} icons · SVG in colour, black and white · PNG · sprite`, files, seconds: 0, heavy: false, weight: 1 + files * 0.03,
+      run: (ctx) => writeIconPack(project, (f) => ctx.add(f.path, f.data), { signal: ctx.signal, onProgress: (f, l) => ctx.progress(f, l) }),
     });
   }
 
@@ -918,6 +928,7 @@ const GROUP_BLURB: Record<GroupId, (plan: PackagePlan, project: Project, has: (r
       plan.logo.svg || plan.logo.png ? `Every logo variant in full colour, black, white and reversed on ${prim}${plan.logo.svg ? ', as SVG (type as outlines)' : ''}${plan.logo.png ? `${plan.logo.svg ? ' and' : ','} transparent PNG at ${DEFAULT_LOGO_PNG_SIZES.join(' and ')} px` : ''}.` : '',
       plan.logo.icons ? 'Favicon & app icons: favicon.ico (16, 32, 48), favicon.svg, Apple touch icon, Android and maskable icons, site.webmanifest and the HTML to paste.' : '',
       plan.logo.avatar ? 'Social avatar: 400 × 400 px; platforms crop it to a circle.' : '',
+      plan.logo.iconSet !== false ? 'Brand icons: the icon set from Identity › Icons as SVG in the brand colours, black and white, 256 px PNG and an SVG sprite for websites (how to use it in its README).' : '',
       plan.logo.signature ? 'Email signature: open signature.html in a browser, click Copy signature and paste it into Apple Mail, Outlook or Gmail (steps on the page); plain-text version and the logo PNG alongside.' : '',
       plan.logo.motion ? 'Logo animation: a 4-second sting on the brand colour for video intros, reels and presentations, landscape (1920 × 1080), square and portrait. Other styles and grounds: Identity › Logo animation.' : '',
     ].filter(Boolean).join('\n');

@@ -16,7 +16,7 @@ import { ensureProjectFonts, useFontStore } from '../engine/fonts';
 import { BOOK_SECTIONS, resolveBook, sectionTitle, type ResolvedBook } from './book/settings';
 import { type Book, type Draft, footer, makeBook } from './book/kit';
 import { clearSpacePages, contactPages, contentsPages, coverPages, logoPages, misusePages, storyPages, variationPages, type ContentsEntry } from './book/identity';
-import { applicationPages, applicationProducts, colourPages, graphicsPages, socialPages, socialProducts, stationeryPages, stationeryProducts, typographyPages } from './book/system';
+import { applicationPages, applicationProducts, colourPages, graphicsPages, iconPages, socialPages, socialProducts, stationeryPages, stationeryProducts, typographyPages } from './book/system';
 import { cachedMockups, renderMockups, staleMockups } from './book/mockups';
 
 export type { BookFormat, BookSectionId };
@@ -83,6 +83,7 @@ const SECTIONS: Record<BookSectionId, SectionDef> = {
   colour: { numbered: true, has: (p) => p.brand.palette.length > 0, build: (b, no) => colourPages(b, no) },
   typography: { numbered: true, build: (b, no) => typographyPages(b, no) },
   graphics: { numbered: true, deps: (p) => [p.products], build: (b, no) => graphicsPages(b, no) },
+  icons: { numbered: true, deps: (p) => [p.products], build: (b, no) => iconPages(b, no) },
   applications: {
     numbered: true, has: (p) => applicationProducts(p).length > 0,
     deps: (p, mock, s) => [p.products, s.mockups, mock],
