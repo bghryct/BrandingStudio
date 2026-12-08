@@ -8,7 +8,7 @@
  * filled from the defaults; what can't be repaired is dropped. The input is changed in place (it is
  * always a fresh copy: parsed JSON or a structured clone from IndexedDB).
  */
-import type { Element, ElementType, Project, Product, SurfaceArt, TextElement, Unit } from './types';
+import type { BookFormat, BookSectionId, Element, ElementType, Project, Product, SurfaceArt, TextElement, Unit } from './types';
 import { makeElement, makeProduct, blankArt, textStyle } from './factory';
 import { createBlankProject } from './defaults';
 import { dielineOf } from '../products';
@@ -79,6 +79,11 @@ export function normalizeProject(input: unknown, repairs: Repairs = { count: 0 }
     }
   }
 
+  if (p.book != null) {
+    if (!isObj(p.book)) { delete p.book; fix(); }
+    else repairBook(p.book as unknown as Obj, fix);
+  }
+
   // Products, their surfaces and items
   if (!Array.isArray(p.products)) { p.products = []; fix(); }
   const ids = new Set<string>();
@@ -105,6 +110,42 @@ export function normalizeProject(input: unknown, repairs: Repairs = { count: 0 }
   if (!products.length) { products.push(makeProduct('can', 'Beverage can')); fix(); }
   p.products = products;
   return p;
+}
+
+const BOOK_FORMATS: BookFormat[] = ['a4', 'letter', 'slides'];
+const BOOK_SECTIONS: BookSectionId[] = ['cover', 'contents', 'story', 'logo', 'variations', 'clearspace', 'misuse', 'colour', 'typography', 'graphics', 'applications', 'social', 'stationery', 'contact'];
+
+/**
+ * Brand book settings: every field is optional (unset copy follows the brand), so anything of the
+ * wrong shape is simply dropped and the book falls back to its suggestion for it.
+ */
+function repairBook(bk: Obj, fix: () => void) {
+  const drop = (k: string) => { delete bk[k]; fix(); };
+  if (bk.format != null && !BOOK_FORMATS.includes(bk.format as BookFormat)) drop('format');
+  for (const k of ['order', 'off'] as const) {
+    if (bk[k] == null) continue;
+    if (!Array.isArray(bk[k])) { drop(k); continue; }
+    const ok = [...new Set((bk[k] as unknown[]).filter((v): v is BookSectionId => BOOK_SECTIONS.includes(v as BookSectionId)))];
+    if (ok.length !== (bk[k] as unknown[]).length) fix();
+    bk[k] = ok;
+  }
+  for (const k of ['mission', 'vision', 'contact', 'website', 'edition'] as const) if (bk[k] != null && typeof bk[k] !== 'string') drop(k);
+  for (const k of ['tone', 'voiceDo', 'voiceDont'] as const) {
+    if (bk[k] == null) continue;
+    if (!Array.isArray(bk[k])) { drop(k); continue; }
+    const ok = (bk[k] as unknown[]).filter((v): v is string => typeof v === 'string');
+    if (ok.length !== (bk[k] as unknown[]).length) fix();
+    bk[k] = ok;
+  }
+  if (bk.values != null) {
+    if (!Array.isArray(bk.values)) drop('values');
+    else {
+      const ok = (bk.values as unknown[]).filter((v): v is Obj => isObj(v)).map((v) => ({ title: typeof v.title === 'string' ? v.title : '', text: typeof v.text === 'string' ? v.text : '' }));
+      if (ok.length !== (bk.values as unknown[]).length) fix();
+      bk.values = ok;
+    }
+  }
+  if (bk.mockups != null && typeof bk.mockups !== 'boolean') drop('mockups');
 }
 
 function repairArt(raw: unknown, ids: Set<string>, fix: () => void): SurfaceArt {

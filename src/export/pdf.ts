@@ -862,4 +862,52 @@ export async function exportPdf(project: Project, products: Product[], opts: Pdf
   return doc.save();
 }
 
+export interface PagesPdfOptions {
+  /** Palette CMYK builds (and spot names) come from its brand kit. */
+  project?: Project;
+  colorMode?: 'cmyk' | 'rgb';
+  textMode?: 'auto' | 'outline';
+  rasterDpi?: number;
+  title?: string;
+  author?: string;
+  subject?: string;
+  onProgress?: (fraction: number, label: string) => void;
+  signal?: AbortSignal;
+}
+
+/**
+ * Finished pages (no dielines or printer marks): each page is a list of primitives in pt, y down,
+ * drawn with the same writer as the product PDFs, so type stays live and vector, fonts are
+ * embedded once for the whole document and images are shared between pages. Used by the brand book.
+ */
+export async function exportPagesPdf(pages: { w: number; h: number; prims: Prim[] }[], o: PagesPdfOptions = {}): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  doc.registerFontkit(fontkit);
+  if (o.title) doc.setTitle(o.title);
+  if (o.author) doc.setAuthor(o.author);
+  if (o.subject) doc.setSubject(o.subject);
+  doc.setCreator('Branding Studio');
+  doc.setProducer('Branding Studio (pdf-lib)');
+  doc.setCreationDate(new Date());
+  const opts: PdfOptions = {
+    ...DEFAULT_PDF_OPTIONS, cropMarks: false, registration: false, colorBars: false, pageInfo: false, dieline: false, info: false, finishSpots: false,
+    colorMode: o.colorMode ?? 'rgb', textMode: o.textMode ?? 'auto', rasterDpi: o.rasterDpi ?? 220,
+  };
+  // The writer only reads the palette (exact CMYK builds); a bare page list prints with conversions.
+  const project = o.project ?? ({ brand: { palette: [] } } as unknown as Project);
+  const images = new Map<string, PDFImage>(), fonts = new Map<string, PDFFont | null>(), glyphs = new Map<string, PDFRef>();
+  for (const [i, p] of pages.entries()) {
+    if (o.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
+    o.onProgress?.(i / pages.length, `Page ${i + 1} of ${pages.length}`);
+    const page = doc.addPage([p.w, p.h]);
+    const w = new PageWriter(doc, page, project, opts, images, fonts, glyphs);
+    w.push(concatTransformationMatrix(1, 0, 0, -1, 0, p.h));
+    await emitPrims(w, p.prims, { alpha: 1, spot: null, ctm: [1, 0, 0, 1, 0, 0] });
+    await w.pendingImages();
+    w.flush();
+  }
+  o.onProgress?.(1, 'Writing file');
+  return doc.save();
+}
+
 export { PDFArray, PDFRef };
