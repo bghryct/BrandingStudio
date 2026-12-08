@@ -13,6 +13,7 @@ import {
 } from '../render/brandbook';
 import { downloadBlob, safeName } from './projectIO';
 import { Button, Hint, IconButton, Section, Segmented, TextInput, Toggle } from './controls';
+import { markMilestone } from './BrandChecklist';
 
 /* -------------------------------------------------------------------------- */
 /* Page markup                                                                  */
@@ -131,6 +132,7 @@ export default function BrandBook() {
       const p = useStore.getState().project;
       const bytes = await exportBrandBookPdf(p, { onProgress: (f, label) => setBusy({ p: f, label }) });
       downloadBlob(new Blob([bytes as BlobPart], { type: 'application/pdf' }), `${safeName(p.brand.name)}-brand-book.pdf`);
+      markMilestone('book', p.id);
       if (settings.mockups) { const m = bookMockups(p); setMockups((prev) => (sameMap(prev, m) ? prev : m)); }
       useStore.getState().notify('Brand book exported.');
     } catch (e) { failed(e); } finally { setBusy(null); }

@@ -19,6 +19,7 @@ import { resolveLighting } from '../three/lighting';
 import { useScene3D } from './scene3d';
 import { dielineOf, getTemplate, optionsOf } from '../products';
 import type { Product } from '../model/types';
+import { markMilestone } from './BrandChecklist';
 
 const LIGHTS: { id: LightingPreset; label: string }[] = [
   { id: 'studio', label: 'Studio' }, { id: 'soft-box', label: 'Soft box' }, { id: 'window', label: 'Window' },
@@ -594,6 +595,7 @@ function ExportPanel({ scene, wrap, title, mode, duration, prepare, onDone }: { 
       const canvas = s.renderStill(w, h);
       const blob = await new Promise<Blob>((res) => canvas.toBlob((b) => res(b!), 'image/png'));
       downloadBlob(blob, `${safeName(title)}-${orientation}-${w}x${h}.png`);
+      markMilestone('3d');
       useStore.getState().notify(`Still exported — ${w} × ${h} px.`);
     } catch (e) {
       useStore.getState().notify(`Still export failed: ${(e as Error).message}`, 'error');
@@ -617,6 +619,7 @@ function ExportPanel({ scene, wrap, title, mode, duration, prepare, onDone }: { 
       const canvas = await s.renderPhoto({ width: w, height: h, samples: photoSamples, denoise: photoDenoise ? {} : false, signal: photoAbort.current.signal, onProgress: (p, n) => { setPhoto({ p, samples: n, t0 }); useExportJob.setState({ p }); } });
       const blob = await new Promise<Blob>((res) => canvas.toBlob((b) => res(b!), 'image/png'));
       downloadBlob(blob, `${safeName(title)}-photo-${w}x${h}.png`);
+      markMilestone('3d');
       useStore.getState().notify(`Photo rendered — ${w} × ${h}, ${photoSamples} samples in ${((performance.now() - t0) / 1000).toFixed(0)} s.`);
     } catch (e) {
       if ((e as Error).name !== 'AbortError') useStore.getState().notify(`Photo render failed: ${(e as Error).message}`, 'error');
@@ -641,6 +644,7 @@ function ExportPanel({ scene, wrap, title, mode, duration, prepare, onDone }: { 
       s.setAnimation(mode, { loop: false, duration });
       const blob = await exportVideo(s, { format, width: w, height: h, fps, duration, onProgress: (p) => { setProgress(p); useExportJob.setState({ p }); }, signal: abort.current.signal });
       downloadBlob(blob, `${safeName(title)}-${mode}-${orientation}.${format}`);
+      markMilestone('3d');
       useStore.getState().notify(`${format.toUpperCase()} exported — ${w} × ${h}, ${(blob.size / 1e6).toFixed(1)} MB.`);
     } catch (e) {
       if ((e as Error).name !== 'AbortError') useStore.getState().notify(`Video export failed: ${(e as Error).message}`, 'error');

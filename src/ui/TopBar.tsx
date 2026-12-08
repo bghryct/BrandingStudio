@@ -6,6 +6,7 @@ import { createBlankProject, createStarterProject } from '../model/defaults';
 import { BRAND_PRESETS } from '../model/brands';
 import { saveProjectFile, loadProjectFile, openProjectData } from './projectIO';
 import { importFiles } from './importFiles';
+import { BrandChecklist } from './BrandChecklist';
 
 /** Views in three groups: create (design, 3D), present (board, book, social), deliver. */
 export const VIEWS: { id: View; label: string; icon: React.ReactNode; title: string; group: 0 | 1 | 2 }[] = [
@@ -63,6 +64,7 @@ export function TopBar({ onToggleLeft, onToggleRight, leftOpen, rightOpen }: { o
         ))}
       </div>
       <div className="flex items-center gap-1">
+        <BrandChecklist />
         <button type="button" title="Undo (⌘Z)" disabled={!canUndo} onClick={() => s().undo()} className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-300 hover:bg-ink-700 disabled:opacity-30"><Undo2 size={15} /></button>
         <button type="button" title="Redo (⇧⌘Z)" disabled={!canRedo} onClick={() => s().redo()} className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-300 hover:bg-ink-700 disabled:opacity-30"><Redo2 size={15} /></button>
         <button type="button" onClick={() => s().setExportOpen(true)} className="ml-1 inline-flex h-7 items-center gap-1.5 rounded-[5px] bg-rubric px-3 text-[12px] font-medium text-white hover:brightness-110">

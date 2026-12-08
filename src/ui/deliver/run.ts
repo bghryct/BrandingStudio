@@ -9,6 +9,7 @@ import { buildPackage, planItems, type PackagePlan, type PackageResult } from '.
 import { downloadBlob } from '../projectIO';
 import { useStore } from '../../store/store';
 import type { RunState } from './Summary';
+import { markMilestone } from '../BrandChecklist';
 
 interface RunStore {
   run: RunState | null;
@@ -35,6 +36,7 @@ export function cancelBuild() {
 
 export function downloadResult(r: PackageResult) {
   downloadBlob(r.blob, r.name);
+  markMilestone('deliver');
 }
 
 /** Build and download the package of a plan. */
