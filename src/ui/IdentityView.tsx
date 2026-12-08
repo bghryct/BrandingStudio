@@ -19,6 +19,7 @@ import { redesignAllProducts } from './redesign';
 import { LogoMotionCard } from './LogoMotionCard';
 import { PatternCard } from './PatternCard';
 import { IconsCard } from './IconsCard';
+import { NamingCard } from './NamingCard';
 
 /*
  * The identity workspace: the decisions everything else is built from — name, logo, colour and
@@ -424,6 +425,7 @@ export default function IdentityView() {
             </div>
           </div>
         </div>
+        <NamingCard />
         <LogoCard kit={kit} />
         <LogoMotionCard />
         <ColourCard kit={kit} />

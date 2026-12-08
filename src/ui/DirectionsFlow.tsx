@@ -15,6 +15,7 @@ import { primsToSvg } from '../render/svgString';
 import { cssFamily, ensureFamily, useFontStore } from '../engine/fonts';
 import { luminance } from '../lib/color';
 import { CATEGORIES, PERSONALITIES, brandDirections, type Direction, type Personality } from '../engine/directions';
+import { NAME_KINDS, nameIdeas } from '../engine/naming';
 import { Button } from './controls';
 
 /** The layout style each personality designs the products in (a starter's look). */
@@ -64,6 +65,15 @@ export function DirectionsFlow({ onDone }: { onDone: () => void }) {
   const [seed, setSeed] = useState(0);
   const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** Name suggestions: hidden until asked for, then a round per click of "More". */
+  const [nameSeed, setNameSeed] = useState<number | null>(null);
+  const names = useMemo(() => {
+    if (nameSeed === null) return [];
+    const ideas = nameIdeas({ what, category, personalities: traits, seed: nameSeed });
+    // A few of each kind, in turn, so the row shows the range.
+    const byKind = NAME_KINDS.map((k) => ideas.filter((n) => n.kind === k.id));
+    return [0, 1].flatMap((i) => byKind.map((g) => g[i])).filter(Boolean).slice(0, 12);
+  }, [nameSeed, what, category, traits]);
   const directions = useMemo(() => (shown ? brandDirections({ name, personalities: traits, seed }) : []), [shown, name, traits, seed]);
 
   const toggle = (p: Personality) => setTraits((t) => (t.includes(p) ? t.filter((x) => x !== p) : [...t, p].slice(-2)));
@@ -78,6 +88,8 @@ export function DirectionsFlow({ onDone }: { onDone: () => void }) {
       if (what.trim()) kit.copy = { descriptor: what.trim() };
       project.name = kit.name;
       project.brand = kit;
+      // The brief goes along, so Identity › Naming starts from the same answers.
+      project.naming = { what: what.trim() || undefined, category, personalities: traits };
       s.replaceProject(project, { undoable: true });
       // Every product of the range laid out again in the new kit.
       const { redesignAllProducts } = await import('./redesign');
@@ -105,6 +117,11 @@ export function DirectionsFlow({ onDone }: { onDone: () => void }) {
           <span className="mb-1 block text-[10.5px] font-semibold uppercase tracking-[0.12em] text-ink-400">Brand name</span>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Lumen Tea" maxLength={40}
             className="w-full rounded-lg border border-ink-600 bg-ink-900 px-3 py-2 text-[15px] text-ink-100 outline-none placeholder:text-ink-500 focus:border-rubric" />
+          {nameSeed === null && (
+            <button type="button" onClick={(e) => { e.preventDefault(); setNameSeed(0); }} className="mt-1.5 text-[11px] text-ink-400 underline decoration-ink-600 underline-offset-2 hover:text-ink-100">
+              No name yet? Suggest some
+            </button>
+          )}
         </label>
         <label className="block">
           <span className="mb-1 block text-[10.5px] font-semibold uppercase tracking-[0.12em] text-ink-400">What is it? <span className="normal-case tracking-normal text-ink-500">optional</span></span>
@@ -112,6 +129,24 @@ export function DirectionsFlow({ onDone }: { onDone: () => void }) {
             className="w-full rounded-lg border border-ink-600 bg-ink-900 px-3 py-2 text-[15px] text-ink-100 outline-none placeholder:text-ink-500 focus:border-rubric" />
         </label>
       </div>
+      {nameSeed !== null && (
+        <div className="mt-3 rounded-xl border border-ink-700 bg-ink-900/50 p-3">
+          <div className="mb-2 flex items-center gap-2">
+            <span className="flex-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-ink-400">Name ideas <span className="normal-case tracking-normal text-ink-500">from what it is, the category and personality below; click one to use it</span></span>
+            <Button variant="ghost" className="!h-6" onClick={() => setNameSeed((v) => (v ?? 0) + 1)} title="Another round of names"><Shuffle size={11} /> More</Button>
+            <Button variant="ghost" className="!h-6" onClick={() => setNameSeed(null)}>Hide</Button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {names.map((n) => (
+              <button key={n.name} type="button" title={n.why} onClick={() => setName(n.name)}
+                className={clsx('rounded-full border px-3 py-1 text-[13px] transition', name === n.name ? 'border-rubric bg-rubric/15 text-ink-100' : 'border-ink-600 text-ink-200 hover:border-ink-400')}>
+                {n.name}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-[10.5px] text-ink-500">Hover a name to see why it might work. More ideas, a shortlist and the reasoning live in Identity › Naming. Check trademarks before you commit.</p>
+        </div>
+      )}
       <div className="mt-3">
         <span className="mb-1.5 block text-[10.5px] font-semibold uppercase tracking-[0.12em] text-ink-400">Category <span className="normal-case tracking-normal text-ink-500">(sets the products it launches with)</span></span>
         <div className="flex flex-wrap gap-1.5">

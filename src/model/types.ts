@@ -502,6 +502,18 @@ export interface Project {
   guidesLocked?: boolean;
   /** Brand book settings and copy (absent until the book is first edited). */
   book?: BrandBookSettings;
+  /** The naming brief and shortlist (Identity › Naming; absent until first used). */
+  naming?: NamingBrief;
+}
+
+/** The brief name ideas are drawn from, and the names the user starred. */
+export interface NamingBrief {
+  what?: string;
+  keywords?: string;
+  /** A category id from the start screen's categories. */
+  category?: string;
+  personalities?: string[];
+  shortlist?: string[];
 }
 
 /** `<productId>/<surfaceId>` */

@@ -10,7 +10,7 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 | Brand directions from a brief | Yes | Start › *Start from your idea*: three directions, each with a palette, type pairing, mark, wordmark and a line on why |
 | Mission, vision, values, voice and tone | Yes | Brand book › Brand story (editable) |
 | Brand copy: product names, claim, story, small print, contact | Yes | Identity › Copy & voice |
-| Naming | Not yet | The name is the client's input |
+| Naming | Yes | Identity › Naming: ideas from a brief (what it is, keywords, category, personality) as real words, compounds, blends, borrowed words with their meaning, coined and descriptive names, each with why it might work; a shortlist, and Use to try one on the logo. The start screen suggests names too. Ideas only: trademark and domain searches stay with the client |
 | Mood board | Yes | Board › Mood board: reference images, colour story, textures, type, tone words, claim, icons; Deliver › Brand book |
 | Audience personas, competitor audit | Not yet | Research work, outside the tool |
 
@@ -97,4 +97,3 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 ## Gaps, most valuable first
 
 1. **Environment**: shop sign, billboard, menu.
-2. **Naming**: name ideas from a brief.

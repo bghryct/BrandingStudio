@@ -98,6 +98,20 @@ export function normalizeProject(input: unknown, repairs: Repairs = { count: 0 }
     if (!isObj(p.book)) { delete p.book; fix(); }
     else repairBook(p.book as unknown as Obj, fix);
   }
+  if (p.naming != null) {
+    if (!isObj(p.naming)) { delete p.naming; fix(); }
+    else {
+      const nm = p.naming as unknown as Obj;
+      for (const k of ['what', 'keywords', 'category']) if (nm[k] != null && typeof nm[k] !== 'string') { delete nm[k]; fix(); }
+      for (const k of ['personalities', 'shortlist']) {
+        if (nm[k] == null) continue;
+        if (!Array.isArray(nm[k])) { delete nm[k]; fix(); continue; }
+        const ok = (nm[k] as unknown[]).filter((v): v is string => typeof v === 'string' && v.trim() !== '');
+        if (ok.length !== (nm[k] as unknown[]).length) fix();
+        nm[k] = ok;
+      }
+    }
+  }
 
   // Products, their surfaces and items
   if (!Array.isArray(p.products)) { p.products = []; fix(); }
