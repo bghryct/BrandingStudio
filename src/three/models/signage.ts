@@ -11,7 +11,8 @@ import {
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mm } from '../../products/geom';
 import { str } from '../../products/types';
-import { flyerGeometry, posterGeometry, rollupGeometry } from '../../products/signage';
+import { flyerGeometry, menuGeometry, posterGeometry, rollupGeometry } from '../../products/signage';
+import { buildGreetingCard } from './stationery';
 import { grid, printMaterial, surfaceUV, bleedBox } from '../build';
 import { compose, applyComposite, installDetailBump, detailUniforms } from '../finishing';
 import { tiledNormal } from '../assets';
@@ -368,12 +369,14 @@ export function buildRollup(input: ModelInput): ProductModel {
 /* Flyer                                                                       */
 /* -------------------------------------------------------------------------- */
 
-export function buildFlyer(input: ModelInput): ProductModel {
+/** Two sheets on the table, front up and back up; `sheet` stands in for the flyer's size and paper. */
+export function buildFlyer(input: ModelInput, stock?: { w: number; h: number; paper: string; base: string }): ProductModel {
   const o = input.options;
-  const fg = flyerGeometry(o);
+  const fg = stock ?? flyerGeometry(o);
+  const base = stock?.base ?? '#ffffff';
   const front = input.dieline.surfaces.find((x) => x.id === 'front')!;
   const back = input.dieline.surfaces.find((x) => x.id === 'back')!;
-  const paperKey = str(o, 'paper', 'silk');
+  const paperKey = stock?.paper ?? str(o, 'paper', 'silk');
   const paper = PAPER[paperKey] ?? PAPER.silk;
   const W = fg.w, H = fg.h, T = mm(0.17);
   const bag = new Bag();
@@ -424,7 +427,7 @@ export function buildFlyer(input: ModelInput): ProductModel {
     pose: () => undefined,
     applyTextures(tex) {
       for (const [key, srf, m] of [['front', front, fm], ['back', back, bm]] as const) {
-        const c = compose({ art: tex[key]?.art ?? null, masks: tex[key]?.masks ?? {}, base: '#ffffff', roughness: paper.rough, metalness: 0, clearcoat: paper.cc, mode: 'opaque', widthPt: bleedBox(srf).w, anisotropy: input.anisotropy });
+        const c = compose({ art: tex[key]?.art ?? null, masks: tex[key]?.masks ?? {}, base, roughness: paper.rough, metalness: 0, clearcoat: paper.cc, mode: 'opaque', widthPt: bleedBox(srf).w, anisotropy: input.anisotropy });
         bag.setComposite(key, c);
         applyComposite(m, c, 0.12);
       }
@@ -441,4 +444,15 @@ function flipWinding(g: BufferGeometry): void {
     idx.setX(i + 2, b);
   }
   g.computeVertexNormals();
+}
+
+/* -------------------------------------------------------------------------- */
+/* Menu                                                                        */
+/* -------------------------------------------------------------------------- */
+
+/** A folded menu stands on the table like a folded card; a single card lies like a flyer. */
+export function buildMenu(input: ModelInput): ProductModel {
+  const g = menuGeometry(input.options);
+  if (g.folded) return buildGreetingCard(input, { pw: g.pw, ph: g.ph, thickness: g.thickness, stock: g.stock });
+  return buildFlyer(input, { w: g.pw, h: g.ph, paper: g.stock.value === 'white' ? 'silk' : 'uncoated', base: g.stock.color });
 }

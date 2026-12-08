@@ -1,9 +1,10 @@
 /**
- * Signage and print promotion: posters, roll-up banners and flyers.
+ * Signage and print promotion: posters, roll-up banners, flyers, billboards, restaurant menus and
+ * shop signs.
  */
-import type { Dieline, Opts, ProductTemplate } from './types';
+import type { Dieline, DielineSurface, Opts, ProductTemplate } from './types';
 import { str } from './types';
-import { dim, fmtMm, mm, panel, rectPoly, zone } from './geom';
+import { dim, ellipsePoly, fmtMm, fold, mm, panel, rectPoly, zone } from './geom';
 
 export const POSTER_SIZES = [
   { value: 'a3', label: 'A3 · 297 × 420 mm', w: 297, h: 420 },
@@ -126,4 +127,171 @@ export const FLYER_TEMPLATE: ProductTemplate = {
   ],
   dieline: flyer,
   animations: ['hero', 'float', 'turntable'],
+};
+
+/* -------------------------------------------------------------------------- */
+/* Billboard                                                                   */
+/* -------------------------------------------------------------------------- */
+
+export const BILLBOARD_SIZES = [
+  { value: '48-sheet', label: '48-sheet · 6096 × 3048 mm', w: 6096, h: 3048 },
+  { value: '96-sheet', label: '96-sheet · 12192 × 3048 mm', w: 12192, h: 3048 },
+  { value: 'bulletin', label: 'US bulletin · 48 × 14 ft', w: 14630, h: 4267 },
+  { value: '30-sheet', label: 'US poster (30-sheet) · 21.6 × 9.6 ft', w: 6579, h: 2921 },
+  { value: '6-sheet', label: '6-sheet street panel · 1200 × 1800 mm', w: 1200, h: 1800 },
+];
+
+export function billboardGeometry(o: Opts) {
+  const size = BILLBOARD_SIZES.find((x) => x.value === str(o, 'size')) ?? BILLBOARD_SIZES[0];
+  const street = size.value === '6-sheet';
+  return { size, street, w: mm(size.w), h: mm(size.h), bleed: street ? mm(5) : mm(30) };
+}
+
+function billboard(o: Opts): Dieline {
+  const g = billboardGeometry(o);
+  const safe = Math.min(g.w, g.h) * (g.street ? 0.06 : 0.05);
+  return {
+    surfaces: [{
+      id: 'face', label: g.street ? 'Poster' : 'Billboard', w: g.w, h: g.h, bleed: g.bleed, cut: [rectPoly(0, 0, g.w, g.h)], cutKind: 'rect', folds: [],
+      panels: [panel('face', 'Visible area', 0, 0, g.w, g.h, 'face', safe)],
+      zones: [], dims: [dim(0, g.h, g.w, g.h, g.h * 0.05, fmtMm(g.w, 0)), dim(g.w, 0, g.w, g.h, g.h * 0.05, fmtMm(g.h, 0))],
+      substrate: '#ffffff', defaultGround: '#ffffff',
+      notes: g.street
+        ? ['Read from a few metres, backlit: the type can be smaller than on a roadside board, but keep it to one message.']
+        : ['Read at 50 m in a few seconds: seven words or fewer, the logo large, nothing small. Printers usually want the artwork at 1:10 scale with the bleed.'],
+    }],
+    specs: [{ label: g.street ? 'Panel' : 'Board', value: g.size.label }, { label: 'Print with bleed', value: `${fmtMm(g.w + 2 * g.bleed, 0)} × ${fmtMm(g.h + 2 * g.bleed, 0)}` }],
+  };
+}
+
+export const BILLBOARD_TEMPLATE: ProductTemplate = {
+  id: 'billboard',
+  name: 'Billboard',
+  category: 'Signage',
+  description: 'Roadside billboards (48- and 96-sheet, US bulletin and 30-sheet) on their structure, or a 6-sheet street panel in its lit case.',
+  options: [
+    { key: 'size', label: 'Format', group: 'Size', kind: 'select', default: '48-sheet', choices: BILLBOARD_SIZES.map((s) => ({ value: s.value, label: s.label })) },
+    { key: 'mount', label: 'Structure', group: 'Construction', kind: 'select', default: 'monopole', when: (o) => o.size !== '6-sheet', choices: [{ value: 'monopole', label: 'Monopole' }, { value: 'legs', label: 'Two legs, low' }] },
+    { key: 'lit', label: 'Lights', group: 'Construction', kind: 'select', default: 'on', choices: [{ value: 'on', label: 'Lit' }, { value: 'off', label: 'Unlit' }] },
+  ],
+  dieline: billboard,
+  animations: ['hero', 'turntable', 'float'],
+};
+
+/* -------------------------------------------------------------------------- */
+/* Menu                                                                        */
+/* -------------------------------------------------------------------------- */
+
+export const MENU_SIZES = [
+  { value: 'a4', label: 'A4 · 210 × 297 mm', w: 210, h: 297 },
+  { value: 'a5', label: 'A5 · 148 × 210 mm', w: 148, h: 210 },
+  { value: 'dl', label: 'DL · 99 × 210 mm', w: 99, h: 210 },
+  { value: 'letter', label: 'US Letter · 8.5 × 11 in', w: 215.9, h: 279.4 },
+];
+
+export const MENU_STOCKS = [
+  { value: 'white', label: 'White 350 gsm', color: '#fbfbf8' },
+  { value: 'cotton', label: 'Cotton 450 gsm', color: '#f4f0e6' },
+  { value: 'kraft', label: 'Kraft 350 gsm', color: '#b58c5c' },
+];
+
+export function menuGeometry(o: Opts) {
+  const size = MENU_SIZES.find((x) => x.value === str(o, 'size')) ?? MENU_SIZES[0];
+  const stock = MENU_STOCKS.find((x) => x.value === str(o, 'stock')) ?? MENU_STOCKS[0];
+  const folded = str(o, 'fold', 'bifold') === 'bifold';
+  return { size, stock, folded, pw: mm(size.w), ph: mm(size.h), thickness: mm(0.42) };
+}
+
+function menu(o: Opts): Dieline {
+  const g = menuGeometry(o);
+  const pw = g.pw, h = g.ph;
+  if (!g.folded) {
+    const face = (id: string, label: string): DielineSurface => ({
+      id, label, w: pw, h, bleed: mm(3), cut: [rectPoly(0, 0, pw, h)], cutKind: 'rect', folds: [],
+      panels: [panel(id, label, 0, 0, pw, h, 'face', mm(8))],
+      zones: [], dims: [dim(0, h, pw, h, mm(8), fmtMm(pw)), dim(pw, 0, pw, h, mm(8), fmtMm(h))],
+      substrate: g.stock.color, defaultGround: null,
+    });
+    return { surfaces: [face('front', 'Front'), face('back', 'Back')], specs: [{ label: 'Menu', value: `${g.size.label}, single card` }, { label: 'Stock', value: g.stock.label }] };
+  }
+  const w = 2 * pw;
+  const sheet = (id: string, label: string, left: [string, string], right: [string, string]): DielineSurface => ({
+    id, label, w, h, bleed: mm(3), cut: [rectPoly(0, 0, w, h)], cutKind: 'rect', folds: [fold(pw, 0, pw, h)],
+    panels: [panel(left[0], left[1], 0, 0, pw, h, 'face', mm(8)), panel(right[0], right[1], pw, 0, pw, h, 'face', mm(8))],
+    zones: [], dims: [dim(0, h, w, h, mm(8), `Flat ${fmtMm(w)}`), dim(w, h, w, 0, mm(8), fmtMm(h))],
+    substrate: g.stock.color, defaultGround: null,
+  });
+  return {
+    surfaces: [
+      { ...sheet('outside', 'Outside', ['back', 'Back'], ['front', 'Cover']), notes: ['Folded down the middle: the cover is the right half of the outside, the back the left.'] },
+      sheet('inside', 'Inside', ['inside-left', 'Inside left'], ['inside-right', 'Inside right']),
+    ],
+    specs: [{ label: 'Menu', value: `${g.size.label}, folded` }, { label: 'Fold', value: 'Side fold, scored' }, { label: 'Stock', value: g.stock.label }],
+  };
+}
+
+export const MENU_TEMPLATE: ProductTemplate = {
+  id: 'menu',
+  name: 'Menu',
+  category: 'Signage',
+  description: 'A restaurant, café or bar menu (or a treatment and price list), folded or as a single card, written for the brand.',
+  options: [
+    { key: 'fold', label: 'Format', group: 'Construction', kind: 'select', default: 'bifold', choices: [{ value: 'bifold', label: 'Folded (four pages)' }, { value: 'flat', label: 'Single card (two sides)' }] },
+    { key: 'size', label: 'Page size', group: 'Size', kind: 'select', default: 'a4', choices: MENU_SIZES.map((s) => ({ value: s.value, label: s.label })) },
+    { key: 'stock', label: 'Stock', group: 'Material', kind: 'select', default: 'cotton', choices: MENU_STOCKS.map((s) => ({ value: s.value, label: s.label })) },
+  ],
+  dieline: menu,
+  animations: ['open', 'hero', 'turntable', 'float'],
+};
+
+/* -------------------------------------------------------------------------- */
+/* Shop sign                                                                   */
+/* -------------------------------------------------------------------------- */
+
+export const FASCIA_WIDTHS = [
+  { value: '2400', label: '2400 × 500 mm', w: 2400, h: 500 },
+  { value: '3600', label: '3600 × 600 mm', w: 3600, h: 600 },
+  { value: '4800', label: '4800 × 700 mm', w: 4800, h: 700 },
+];
+
+export function shopSignGeometry(o: Opts) {
+  const kind = str(o, 'kind', 'blade-round');
+  if (kind === 'fascia') {
+    const f = FASCIA_WIDTHS.find((x) => x.value === str(o, 'fascia')) ?? FASCIA_WIDTHS[1];
+    return { kind, label: `Fascia ${f.label}`, w: mm(f.w), h: mm(f.h), round: false };
+  }
+  const round = kind === 'blade-round';
+  return { kind, label: round ? 'Hanging sign Ø 600 mm' : 'Hanging sign 600 × 750 mm', w: mm(600), h: mm(round ? 600 : 750), round };
+}
+
+function shopSign(o: Opts): Dieline {
+  const g = shopSignGeometry(o);
+  const outline = g.round ? ellipsePoly(g.w / 2, g.h / 2, g.w / 2, g.h / 2) : rectPoly(0, 0, g.w, g.h);
+  const safe = Math.min(g.w, g.h) * (g.kind === 'fascia' ? 0.12 : 0.1);
+  const face = (id: string, label: string): DielineSurface => ({
+    id, label, w: g.w, h: g.h, bleed: mm(5), cut: [outline], cutKind: g.round ? 'die' : 'rect', folds: [],
+    panels: [panel(id, label, 0, 0, g.w, g.h, 'face', safe)],
+    zones: [], dims: [dim(0, g.h, g.w, g.h, mm(30), fmtMm(g.w, 0)), dim(g.w, 0, g.w, g.h, mm(30), fmtMm(g.h, 0))],
+    substrate: '#ffffff', defaultGround: '#ffffff',
+  });
+  if (g.kind === 'fascia') return { surfaces: [{ ...face('fascia', 'Fascia'), notes: ['Above the shop window: the name, large, and little else.'] }], specs: [{ label: 'Sign', value: g.label }] };
+  return {
+    surfaces: [face('side-a', 'Side A'), { ...face('side-b', 'Side B'), notes: ['The far side, read by people walking the other way: usually the same as side A.'] }],
+    specs: [{ label: 'Sign', value: g.label }, { label: 'Faces', value: 'Two, on a wall bracket' }],
+  };
+}
+
+export const SHOP_SIGN_TEMPLATE: ProductTemplate = {
+  id: 'shop-sign',
+  name: 'Shop sign',
+  category: 'Signage',
+  description: 'A hanging sign on a wall bracket (round or upright), or the fascia over the shopfront, painted or lit.',
+  options: [
+    { key: 'kind', label: 'Sign', group: 'Construction', kind: 'select', default: 'blade-round', choices: [{ value: 'blade-round', label: 'Hanging sign, round' }, { value: 'blade-rect', label: 'Hanging sign, upright' }, { value: 'fascia', label: 'Fascia over the shopfront' }] },
+    { key: 'fascia', label: 'Fascia size', group: 'Size', kind: 'select', default: '3600', when: (o) => o.kind === 'fascia', choices: FASCIA_WIDTHS.map((s) => ({ value: s.value, label: s.label })) },
+    { key: 'finish', label: 'Finish', group: 'Material', kind: 'select', default: 'painted', choices: [{ value: 'painted', label: 'Painted panel' }, { value: 'lit', label: 'Lit lightbox' }] },
+    { key: 'wall', label: 'Wall', group: 'Material', kind: 'select', default: 'brick', choices: [{ value: 'brick', label: 'Brick' }, { value: 'render', label: 'Painted render' }] },
+  ],
+  dieline: shopSign,
+  animations: ['hero', 'turntable', 'float'],
 };

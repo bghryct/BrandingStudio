@@ -82,7 +82,7 @@ function onSet(products: Product[], activeId: string, lineup: boolean, kind: 'al
 const LYING = ['card', 'letterhead', 'pillow', 'envelope', 'compliments', 'sticker', 'swing-tag', 'notebook'];
 const ROLLING = ['can', 'bottle', 'jar', 'tube', 'cup', 'water-bottle'];
 const FOLDING = ['tuck-reverse', 'tuck-straight', 'mailer', 'sleeve', 'pillow', 'paper-bag'];
-const OPENING = ['sleeve', 'tube', 'card', 'noodles', 'envelope', 'greeting-card', 'notebook'];
+const OPENING = ['sleeve', 'tube', 'card', 'noodles', 'envelope', 'greeting-card', 'notebook', 'menu'];
 const POURING = ['can', 'bottle'];
 const DRINKS = ['can', 'bottle', 'cup'];
 
@@ -133,7 +133,7 @@ export default function Viewer3D() {
   const traits = useMemo(() => {
     if (!hero) return {};
     const id = hero.template;
-    return { lying: LYING.includes(id), rollRadius: ROLLING.includes(id) ? 1 : undefined, hasFold: FOLDING.includes(id), hasOpen: OPENING.includes(id), canPour: POURING.includes(id), drink: POURING.includes(id) };
+    return { lying: LYING.includes(id), rollRadius: ROLLING.includes(id) ? 1 : undefined, hasFold: FOLDING.includes(id), hasOpen: OPENING.includes(id) && !(id === 'menu' && hero.options?.fold === 'flat'), canPour: POURING.includes(id), drink: POURING.includes(id) };
   }, [hero]);
   const multi = st.lineup && products.length > 1;
   const anims = useMemo(() => (hero ? (multi ? ANIMATIONS.filter((a) => ['turntable', 'hero', 'float', 'reveal'].includes(a.id)) : animationsFor(getTemplate(hero.template).animations, traits)) : []), [hero, traits, multi]);

@@ -10,7 +10,8 @@ import { buildCup, buildMug } from './drinkware';
 import { buildNotebook, buildWaterBottle } from './merch';
 import { buildCard, buildLetterhead, buildEnvelope, buildCompliments, buildSticker, buildSwingTag, buildGreetingCard } from './stationery';
 import { buildDevice } from './device';
-import { buildPoster, buildRollup, buildFlyer } from './signage';
+import { buildPoster, buildRollup, buildFlyer, buildMenu } from './signage';
+import { buildBillboard, buildShopSign } from './environment';
 
 export type { ModelInput, ProductModel, PoseParams } from './common';
 
@@ -44,6 +45,9 @@ export function buildModel(input: ModelInput): ProductModel {
     case 'poster': return buildPoster(input);
     case 'rollup': return buildRollup(input);
     case 'flyer': return buildFlyer(input);
+    case 'billboard': return buildBillboard(input);
+    case 'shop-sign': return buildShopSign(input);
+    case 'menu': return buildMenu(input);
     default: return buildCan(input);
   }
 }

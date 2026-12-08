@@ -2,7 +2,7 @@
 
 **A whole brand in one place: identity, packaging, photoreal 3D mockups, a brand book, every social format, and one download with everything.** Live at **https://bghryct.github.io/BrandingStudio/**
 
-A browser-based branding studio. Shape the identity (name, logo, colour, type), design it across a product range (cans, glass bottles, perfume flacons, folding cartons, pouches, tubes, jar labels, tote bags, apparel, cups, mugs, water bottles, notebooks, stationery, posters, roll-up banners, flyers), and make every social and digital format. Each product is a parametric dieline with correct panels, folds, glue flaps and bleed. You lay out artwork flat on the dieline with a full vector editor and see it on a three.js model of the product. Export print-ready PDFs with the die on named spot layers, SVG and PNG, stills, and MP4 / WebM / GIF animations.
+A browser-based branding studio. Shape the identity (name, logo, colour, type), design it across a product range (cans, glass bottles, perfume flacons, folding cartons, pouches, tubes, jar labels, tote bags, apparel, cups, mugs, water bottles, notebooks, stationery, posters, roll-up banners, flyers, billboards, shop signs, menus), and make every social and digital format. Each product is a parametric dieline with correct panels, folds, glue flaps and bleed. You lay out artwork flat on the dieline with a full vector editor and see it on a three.js model of the product. Export print-ready PDFs with the die on named spot layers, SVG and PNG, stills, and MP4 / WebM / GIF animations.
 
 Branding Studio is a sibling of [Book Design Studio](https://bghryct.github.io/BookDesignStudio/) and shares its typesetting engine, renderer, brushes, lighting rig and PDF writer.
 
@@ -74,6 +74,9 @@ All geometry is in points internally. Fields accept and display mm, cm, in, pt, 
 | Signage | Poster | A3, A2, A1, 50 × 70 cm, 18 × 24 in and 24 × 36 in, portrait or landscape, framed or unframed. |
 | | Roll-up banner | 850, 1000 or 1200 × 2000 mm, with the part hidden in the cassette marked. |
 | | Flyer | Double-sided A6, A5, A4, DL, US Letter and Half Letter. |
+| | Billboard | 48-sheet (6 × 3 m), 96-sheet, US bulletin and 30-sheet roadside boards on a monopole with a catwalk or on legs, with floodlights that can be on; or a 6-sheet street lightbox. |
+| | Shop sign | A fascia over a shop window (2.4, 3.6 or 4.8 m) or a hanging blade sign, round or rectangular and printed both sides, on a wrought-iron bracket. Painted or lit, on brick or rendered wall. |
+| | Menu | A bifold or flat card at A4, A5, DL or US Letter on white, cotton or kraft stock. The designer fills it with sections, dishes and prices that suit the brand (café, bar, kitchen, spa, shop), its own range as one section, and a feature block in the brand colour. In 3D the bifold opens. |
 | Social | Social & digital | Instagram post, portrait and story/reel, Facebook post and cover, X post and header, LinkedIn post and banner, YouTube thumbnail and channel art, Pinterest pin, link preview (Open Graph), email header, website hero, video call background (Zoom, Teams, Meet; shown in 3D as a meeting on a laptop) and four display-ad sizes, at each platform's exact pixel size, with the platform's own interface areas shaded. Shown on a phone, tablet, laptop or monitor in 3D. A social media kit adds ten formats at once. |
 
 Each dieline carries panels (with a role such as front, back, side, lid or band, a safe area and a reading direction), folds (score, perf, crease), glue zones, dimensions and a 3D net. Elements can be **anchored to a panel**, so they follow it when the product is resized.

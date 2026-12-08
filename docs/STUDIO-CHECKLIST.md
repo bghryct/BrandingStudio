@@ -65,7 +65,10 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 | Deliverable | Status | Where |
 |---|---|---|
 | Poster (framed), roll-up banner, flyer | Yes | Design, 3D |
-| Shop sign, billboard, vehicle wrap, menu | Not yet | |
+| Shop sign: a fascia over a shop window or a hanging blade sign (round or rectangular) on a wrought-iron bracket, painted or lit, on brick or render | Yes | Design, 3D |
+| Billboard: 48-sheet, 96-sheet, bulletin and 30-sheet on a monopole or legs with floodlights, and a 6-sheet street lightbox | Yes | Design, 3D |
+| Menu: bifold or flat card at A4, A5, DL or Letter on white, cotton or kraft, with sections, prices and a brand feature | Yes | Design, 3D (the bifold opens) |
+| Vehicle wrap | Not yet | |
 
 ## Digital and social
 
@@ -96,4 +99,6 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 
 ## Gaps, most valuable first
 
-1. **Environment**: shop sign, billboard, menu.
+1. **Illustration direction**: a page in the brand book on drawing style.
+2. **Vehicle wrap**: a van with the livery on its sides.
+3. **Umbrella, lanyard**: two more merchandise pieces.

@@ -848,8 +848,9 @@ export function buildSwingTag(input: ModelInput): ProductModel {
 /* Greeting card                                                               */
 /* -------------------------------------------------------------------------- */
 
-export function buildGreetingCard(input: ModelInput): ProductModel {
-  const g = greetingGeometry(input.options);
+/** A folded card; `geometry` stands in for the greeting card's own (a folded menu passes its). */
+export function buildGreetingCard(input: ModelInput, geometry?: Pick<ReturnType<typeof greetingGeometry>, 'pw' | 'ph' | 'thickness' | 'stock'>): ProductModel {
+  const g = geometry ?? greetingGeometry(input.options);
   const out = input.dieline.surfaces.find((s) => s.id === 'outside')!;
   const ins = input.dieline.surfaces.find((s) => s.id === 'inside')!;
   const ob = bleedBox(out), ib = bleedBox(ins);

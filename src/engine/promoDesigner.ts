@@ -20,7 +20,7 @@ import { flyerBack, rollup } from './promo/signage';
 import { backdrop, backdropOf } from './promo/backdrop';
 
 /** Templates laid out here rather than by the packaging designer. */
-export const PROMO_TEMPLATES = new Set(['social', 'poster', 'rollup', 'flyer']);
+export const PROMO_TEMPLATES = new Set(['social', 'poster', 'rollup', 'flyer', 'billboard']);
 
 /** Layout families, in the order the variants step through them. */
 export const PROMO_FAMILIES = FAMILIES.map((f) => ({ id: f.id, label: f.label }));
