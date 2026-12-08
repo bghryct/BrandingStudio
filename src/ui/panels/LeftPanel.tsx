@@ -3,13 +3,13 @@ import clsx from 'clsx';
 import { Plus, Trash, Copy, Eye, EyeOff, Lock, LockOpen, ChevronUp, ChevronDown, Upload, Image as ImageIcon, Stamp } from 'lucide-react';
 import { useStore, type LeftTab, activeSurfaceKey } from '../../store/store';
 import { productOf } from '../../model/surfaces';
-import { dielineOf, getTemplate, surfaceOf } from '../../products';
+import { CATEGORIES, dielineOf, getTemplate, surfaceOf } from '../../products';
 import { Button, Hint, ColorField } from '../controls';
 import { SurfaceThumb } from '../thumbs';
 import { BrandPanel } from './BrandPanel';
 import { importFiles } from '../importFiles';
 import { makeImage, makeSvg } from '../../model/factory';
-import type { Element } from '../../model/types';
+import type { Element, Project } from '../../model/types';
 
 const TABS: { id: LeftTab; label: string }[] = [
   { id: 'products', label: 'Products' },
@@ -44,52 +44,82 @@ export function LeftPanel() {
 /* Products                                                                     */
 /* -------------------------------------------------------------------------- */
 
+/** Collapsed product groups, remembered per browser. */
+function useCollapsed(): [Set<string>, (cat: string) => void] {
+  const [set, setSet] = React.useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem('brs.collapsedGroups') ?? '[]') as string[]); } catch { return new Set(); } });
+  const toggle = (cat: string) => setSet((cur) => {
+    const next = new Set(cur);
+    if (next.has(cat)) next.delete(cat); else next.add(cat);
+    try { localStorage.setItem('brs.collapsedGroups', JSON.stringify([...next])); } catch { /* storage blocked */ }
+    return next;
+  });
+  return [set, toggle];
+}
+
 function ProductsTab() {
   const project = useStore((s) => s.project);
   const active = useStore((s) => s.product);
   const activeSurface = useStore((s) => s.surface);
   const s = useStore.getState;
+  const [collapsed, toggle] = useCollapsed();
+  // Products grouped by category (cans, boxes, apparel, social …), in the gallery's order.
+  const groups = CATEGORIES.map((cat) => ({ cat, items: project.products.filter((p) => getTemplate(p.template).category === cat) })).filter((g) => g.items.length);
+  const many = project.products.length > 6;
   return (
     <div className="p-2">
       <Button variant="primary" className="mb-2 w-full" onClick={() => s().setGalleryOpen(true)}><Plus size={13} /> Add a product</Button>
       <div className="space-y-1.5">
-        {project.products.map((p) => {
-          const t = getTemplate(p.template);
-          const surfaces = dielineOf(p).surfaces;
-          const isActive = p.id === active;
+        {groups.map(({ cat, items }) => {
+          const shut = many && collapsed.has(cat) && !items.some((p) => p.id === active);
           return (
-            <div key={p.id} className={clsx('rounded-md border p-1.5', isActive ? 'border-rubric/70 bg-ink-800' : 'border-ink-700 hover:border-ink-600')}>
-              <button type="button" className="flex w-full items-center gap-2 text-left" onClick={() => { s().setProduct(p.id); s().requestFit(); }}>
-                <div className="flex h-14 w-20 shrink-0 items-center justify-center overflow-hidden rounded bg-[#2f2e34]">
-                  <SurfaceThumb project={project} product={p} width={80} height={56} withCut />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[12px] font-medium text-ink-100">{p.name}</div>
-                  <div className="truncate text-[10.5px] text-ink-400">{t.name}</div>
-                  <div className="text-[10px] text-ink-500">{surfaces.length} surface{surfaces.length === 1 ? '' : 's'}</div>
-                </div>
-              </button>
-              {isActive && (
-                <div className="mt-1.5 space-y-0.5 border-t border-ink-700 pt-1.5">
-                  {surfaces.map((sf) => (
-                    <button key={sf.id} type="button" onClick={() => s().setSurface(sf.id)}
-                      className={clsx('flex w-full items-center gap-2 rounded px-1.5 py-1 text-left text-[11px]', activeSurface === sf.id ? 'bg-ink-700 text-ink-100' : 'text-ink-300 hover:bg-ink-750')}>
-                      <SurfaceThumb project={project} product={p} surfaceId={sf.id} width={28} height={20} />
-                      <span className="truncate">{sf.label}</span>
-                      <span className="ml-auto shrink-0 text-[9.5px] text-ink-500">{(p.surfaces[sf.id]?.elements.length ?? 0)} items</span>
-                    </button>
-                  ))}
-                  <div className="flex justify-end gap-1 pt-1">
-                    <Button onClick={() => s().duplicateProduct(p.id)}><Copy size={12} /> Duplicate</Button>
-                    <Button variant="danger" onClick={() => { if (confirm(`Delete “${p.name}” and its artwork?`)) s().deleteProduct(p.id); }}><Trash size={12} /></Button>
-                  </div>
-                </div>
+            <div key={cat} className="space-y-1.5">
+              {many && (
+                <button type="button" onClick={() => toggle(cat)} className="flex w-full items-center gap-1.5 px-1 pt-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-500 hover:text-ink-300">
+                  <ChevronDown size={11} className={clsx('transition-transform', shut && '-rotate-90')} />{cat}<span className="ml-auto font-normal tracking-normal">{items.length}</span>
+                </button>
               )}
+              {!shut && items.map((p) => <ProductCard key={p.id} p={p} project={project} active={p.id === active} activeSurface={activeSurface} />)}
             </div>
           );
         })}
       </div>
       {!project.products.length && <Hint>No products yet — add one to start designing.</Hint>}
+    </div>
+  );
+}
+
+function ProductCard({ p, project, active: isActive, activeSurface }: { p: Project['products'][number]; project: Project; active: boolean; activeSurface: string }) {
+  const s = useStore.getState;
+  const t = getTemplate(p.template);
+  const surfaces = dielineOf(p).surfaces;
+  return (
+    <div className={clsx('rounded-md border p-1.5', isActive ? 'border-rubric/70 bg-ink-800' : 'border-ink-700 hover:border-ink-600')}>
+      <button type="button" className="flex w-full items-center gap-2 text-left" onClick={() => { s().setProduct(p.id); s().requestFit(); }}>
+        <div className="flex h-14 w-20 shrink-0 items-center justify-center overflow-hidden rounded bg-[#2f2e34]">
+          <SurfaceThumb project={project} product={p} width={80} height={56} withCut />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[12px] font-medium text-ink-100">{p.name}</div>
+          <div className="truncate text-[10.5px] text-ink-400">{t.name}</div>
+          <div className="text-[10px] text-ink-500">{surfaces.length} surface{surfaces.length === 1 ? '' : 's'}</div>
+        </div>
+      </button>
+      {isActive && (
+        <div className="mt-1.5 space-y-0.5 border-t border-ink-700 pt-1.5">
+          {surfaces.map((sf) => (
+            <button key={sf.id} type="button" onClick={() => s().setSurface(sf.id)}
+              className={clsx('flex w-full items-center gap-2 rounded px-1.5 py-1 text-left text-[11px]', activeSurface === sf.id ? 'bg-ink-700 text-ink-100' : 'text-ink-300 hover:bg-ink-750')}>
+              <SurfaceThumb project={project} product={p} surfaceId={sf.id} width={28} height={20} />
+              <span className="truncate">{sf.label}</span>
+              <span className="ml-auto shrink-0 text-[9.5px] text-ink-500">{(p.surfaces[sf.id]?.elements.length ?? 0)} items</span>
+            </button>
+          ))}
+          <div className="flex justify-end gap-1 pt-1">
+            <Button onClick={() => s().duplicateProduct(p.id)}><Copy size={12} /> Duplicate</Button>
+            <Button variant="danger" onClick={() => { if (confirm(`Delete “${p.name}” and its artwork?`)) s().deleteProduct(p.id); }}><Trash size={12} /></Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
