@@ -176,6 +176,7 @@ export async function preloadImages(prims: Prim[]): Promise<void> {
   const walk = (ps: Prim[]) => {
     for (const p of ps) {
       if (p.t === 'image') srcs.add(p.href);
+      else if (p.t === 'raster') for (const s of p.images ?? []) srcs.add(s);
       else if (p.t === 'group') walk(p.children);
     }
   };

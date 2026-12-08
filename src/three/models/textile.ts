@@ -82,11 +82,13 @@ function weaveNormal(bag: Bag, mat: MeshPhysicalMaterial, map: DetailMap, Wmm: n
  * in mm scaled by (kx, ky) and converted to pt; UVs, which hold the rest pattern position in the
  * size-M panel box, mapped into this size's panel box (y flipped for the canvas textures).
  */
-function clothLayers(asset: 'tee' | 'hoodie' | 'tote', box: { X0: number; Y0: number; W: number; H: number }, to: { x0: number; y0: number; W: number; H: number }, kx: number, ky: number): { front: BufferGeometry; back: BufferGeometry } | null {
+function clothLayers(asset: 'tee' | 'hoodie' | 'tote', box: { X0: number; Y0: number; W: number; H: number }, to: { x0: number; y0: number; W: number; H: number }, kx: number, ky: number): { front: BufferGeometry; back: BufferGeometry; hood: BufferGeometry | null; cords: BufferGeometry | null } | null {
   const meshes = assetMeshes(asset, 'garment');
   const find = (name: string) => meshes.find((m) => (Array.isArray(m.material) ? m.material[0] : m.material).name === name);
   const f = find('front'), b = find('back');
   if (!f || !b) return null;
+  // The hoodie's hood (sewn round the neckline and draped) and its drawcords, when present.
+  const hood = assetMeshes(asset, 'hood')[0] ?? null, cords = assetMeshes(asset, 'cords')[0] ?? null;
   const remap = (m: Mesh) => {
     const g = m.geometry.clone();
     const pos = g.getAttribute('position'), uv = g.getAttribute('uv');
@@ -99,7 +101,7 @@ function clothLayers(asset: 'tee' | 'hoodie' | 'tote', box: { X0: number; Y0: nu
     g.computeVertexNormals();
     return g;
   };
-  return { front: remap(f), back: remap(b) };
+  return { front: remap(f), back: remap(b), hood: hood ? remap(hood) : null, cords: cords ? remap(cords) : null };
 }
 
 /**
@@ -319,6 +321,18 @@ export function buildGarment(input: ModelInput, kind: 'tee' | 'hoodie'): Product
       const innerMat = new MeshPhysicalMaterial({ color: new Color(mix(fabric, '#000000', 0.25)), roughness: 0.95, side: BackSide, sheen: 0.4 });
       res.mesh(geo, innerMat, bag, false);
       sides.push({ id: side, polys: [], holes: [], mat });
+      // The hood is the back's fabric (its UVs sit in a plain corner of the back panel), with the
+      // same darker inside showing through its opening.
+      if (side === 'back' && cloth.hood) {
+        cloth.hood.translate(0, mm(lift) - minY, 0);
+        res.mesh(cloth.hood, mat, bag);
+        res.mesh(cloth.hood, innerMat, bag, false);
+      }
+    }
+    if (cloth.cords) {
+      cloth.cords.translate(0, mm(lift) - minY, 0);
+      const cordMat = new MeshPhysicalMaterial({ color: new Color(mix(fabric, '#ffffff', 0.35)), roughness: 0.85, sheen: 0.5, sheenColor: new Color('#ffffff') });
+      res.mesh(cloth.cords, cordMat, bag);
     }
     hemShadowCap(res, bag, [cloth.front, cloth.back], mm(lift));
   }

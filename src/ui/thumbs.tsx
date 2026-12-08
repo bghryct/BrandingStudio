@@ -13,7 +13,8 @@ export function surfaceMarkup(project: Project, product: Product, surfaceId: str
   if (!s) return null;
   const pad = Math.max(s.bleed, 2);
   const box = { x: -pad, y: -pad, w: s.w + 2 * pad, h: s.h + 2 * pad };
-  const key = `${surfaceId}|${version}|${withCut}|${project.brand === lastBrand ? brandId : (lastBrand = project.brand, ++brandId)}`;
+  // Brand kit and style lists are part of the key: editing a style restyles text without changing items.
+  const key = `${surfaceId}|${version}|${withCut}|${objId(project.brand)}|${objId(project.paragraphStyles)}|${objId(project.characterStyles)}`;
   let m = cache.get(product);
   if (!m) { m = new Map(); cache.set(product, m); }
   let html = m.get(key);
@@ -26,8 +27,9 @@ export function surfaceMarkup(project: Project, product: Product, surfaceId: str
   }
   return { html, box };
 }
-let lastBrand: object | null = null;
-let brandId = 0;
+const objIds = new WeakMap<object, number>();
+let objCounter = 0;
+const objId = (o: object | undefined) => { if (!o) return 0; let v = objIds.get(o); if (v == null) { v = ++objCounter; objIds.set(o, v); } return v; };
 
 export function SurfaceThumb({ project, product, surfaceId, width, height, withCut = false, className }: { project: Project; product: Product; surfaceId?: string; width: number; height: number; withCut?: boolean; className?: string }) {
   const version = useFontStore((s) => s.version);

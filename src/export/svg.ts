@@ -6,6 +6,7 @@ import type { Product, Project } from '../model/types';
 import { compileSurface } from '../render/compile';
 import { primsToSvg } from '../render/svgString';
 import { renderToCanvas, preloadImages } from '../render/canvasBackend';
+import { ensureProjectFonts } from '../engine/fonts';
 import { surfaceOf, cutPath } from '../products';
 import { polyToPath } from '../products/geom';
 import type { Prim } from '../render/primitives';
@@ -39,6 +40,7 @@ export const fileStem = (project: Project, product: Product, surfaceId: string) 
   `${project.brand.name}-${product.name}-${surfaceId}`.replace(/[^\w\-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').toLowerCase();
 
 export async function exportSurfaceSvg(project: Project, product: Product, o: SurfaceExportOptions): Promise<{ blob: Blob; name: string }> {
+  await ensureProjectFonts(project);
   const { s, prims, die, folds, box } = build(project, product, o);
   await preloadImages(prims);
   const pt = (v: number) => +v.toFixed(3);
@@ -55,11 +57,12 @@ ${folds.length ? `<g id="Fold">${primsToSvg(folds, { ...opts, idPrefix: 'fold' }
 }
 
 export async function exportSurfacePng(project: Project, product: Product, o: SurfaceExportOptions & { dpi: number; transparent: boolean }): Promise<{ blob: Blob; name: string }> {
+  await ensureProjectFonts(project);
   const { s, prims, die, folds, box } = build(project, product, o);
   const all = [...prims, ...die, ...folds];
   await preloadImages(all);
   const ppp = Math.min(o.dpi / 72, 12000 / Math.max(box.w, box.h));
   const canvas = renderToCanvas(all, box, ppp, o.transparent ? {} : { background: '#ffffff' });
-  const blob = await new Promise<Blob>((res) => canvas.toBlob((b) => res(b!), 'image/png'));
+  const blob = await new Promise<Blob>((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('the image is too large for this browser; lower the resolution'))), 'image/png'));
   return { blob, name: `${fileStem(project, product, s.id)}.png` };
 }

@@ -27,9 +27,10 @@ import type { Paint, Prim, TextRun, Matrix, PathPrim, GradientStop } from '../re
 import { multiply } from '../render/primitives';
 import { compileElement, elementMatrix, anchorOffsetOf, type CompileContext } from '../render/compile';
 import { renderToCanvas, preloadImages } from '../render/canvasBackend';
+import { loadImage } from '../render/images';
 import { parsePath } from '../lib/pathData';
 import { parseColor, rgbToCmyk } from '../lib/color';
-import { shape, glyphPath, canOutline, faceBytes, getFace, glyphKerns } from '../engine/fonts';
+import { shape, glyphPath, canOutline, faceBytes, getFace, glyphKerns, ensureProjectFonts } from '../engine/fonts';
 import { dielineOf, bleedPath, piecePath, cutSegments, optionsOf, getTemplate } from '../products';
 import type { DielineSurface } from '../products/types';
 import { polyToPath } from '../products/geom';
@@ -499,10 +500,14 @@ async function emitImage(w: PageWriter, href: string, x: number, y: number, widt
   let img = w.images.get(key);
   if (!img) {
     const { bytes, mime } = await dataUrlBytes(href);
+    const jpeg = mime.includes('jpeg') || mime.includes('jpg');
     try {
-      img = mime.includes('jpeg') || mime.includes('jpg') ? await w.doc.embedJpg(bytes) : mime.includes('png') ? await w.doc.embedPng(bytes) : await embedCanvas(w, rasterizeHref(href, width, height, w.opts.rasterDpi));
+      if (jpeg && jpegOrientation(bytes) > 1) img = await embedOriented(w, href);
+      else if (jpeg) img = await w.doc.embedJpg(bytes);
+      else if (mime.includes('png')) img = await w.doc.embedPng(bytes);
+      else img = await embedCanvas(w, await rasterizeHref(href, width, height, w.opts.rasterDpi));
     } catch {
-      img = await embedCanvas(w, rasterizeHref(href, width, height, w.opts.rasterDpi));
+      img = await embedCanvas(w, await rasterizeHref(href, width, height, w.opts.rasterDpi));
     }
     w.images.set(key, img);
   }
@@ -517,7 +522,48 @@ async function emitImage(w: PageWriter, href: string, x: number, y: number, widt
   w.push(popGraphicsState());
 }
 
-function rasterizeHref(href: string, width: number, height: number, dpi: number): HTMLCanvasElement {
+/**
+ * EXIF orientation of a JPEG (1 = upright). Phone photos are often stored sideways with a tag
+ * saying how to turn them: browsers honour it, a PDF viewer shows the raw pixels.
+ */
+function jpegOrientation(b: Uint8Array): number {
+  if (b[0] !== 0xff || b[1] !== 0xd8) return 1;
+  let o = 2;
+  while (o + 4 < b.length && b[o] === 0xff) {
+    const marker = b[o + 1], len = (b[o + 2] << 8) | b[o + 3];
+    if (marker === 0xe1 && b[o + 4] === 0x45 && b[o + 5] === 0x78 && b[o + 6] === 0x69 && b[o + 7] === 0x66) {
+      const t = o + 10;
+      const le = b[t] === 0x49;
+      const u16 = (i: number) => (le ? b[i] | (b[i + 1] << 8) : (b[i] << 8) | b[i + 1]);
+      const u32 = (i: number) => (le ? (b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) >>> 0 : ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0);
+      const ifd = t + u32(t + 4);
+      const n = u16(ifd);
+      for (let i = 0; i < n && ifd + 2 + i * 12 + 10 < b.length; i++) {
+        const e = ifd + 2 + i * 12;
+        if (u16(e) === 0x0112) return u16(e + 8) || 1;
+      }
+      return 1;
+    }
+    if (marker === 0xda) break;
+    o += 2 + len;
+  }
+  return 1;
+}
+
+/** A sideways-stored JPEG, turned upright by the browser and re-encoded at full size. */
+async function embedOriented(w: PageWriter, href: string): Promise<PDFImage> {
+  const img = await loadImage(href);
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth; c.height = img.naturalHeight;
+  c.getContext('2d')!.drawImage(img, 0, 0);
+  const blob = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/jpeg', 0.95));
+  if (!blob) throw new Error('could not re-encode the photo');
+  return w.doc.embedJpg(new Uint8Array(await blob.arrayBuffer()));
+}
+
+/** Rasterise an image (decoded first: WebP, GIF, AVIF and SVG printed blank when not yet on screen). */
+async function rasterizeHref(href: string, width: number, height: number, dpi: number): Promise<HTMLCanvasElement> {
+  await loadImage(href).catch(() => undefined);
   return renderToCanvas([{ t: 'image', href, x: 0, y: 0, w: width, h: height }], { x: 0, y: 0, w: width, h: height }, Math.min(dpi / 72, 8192 / Math.max(width, height)));
 }
 
@@ -794,6 +840,8 @@ async function surfacePage(doc: PDFDocument, project: Project, product: Product,
 
 /** One PDF with a page per surface of each product. */
 export async function exportPdf(project: Project, products: Product[], opts: PdfOptions): Promise<Uint8Array> {
+  // Fonts load on first use: one the screen never showed would otherwise print in a stand-in.
+  await ensureProjectFonts(project);
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   doc.setTitle(`${project.brand.name} — ${products.map((p) => p.name).join(', ')}`);

@@ -7,6 +7,8 @@ import { cloneElement, makeProduct, blankArt } from '../model/factory';
 import { idbGet, idbSet } from '../lib/idb';
 import { dielineOf, getTemplate, optionsOf } from '../products';
 import { uid } from '../lib/random';
+import { normalizeProject } from '../model/normalize';
+import { unlistedFaces } from '../engine/fonts';
 
 export type View = 'design' | '3d' | 'board';
 
@@ -73,7 +75,8 @@ interface State {
   checkpoint: () => void;
   undo: () => void;
   redo: () => void;
-  replaceProject: (p: Project) => void;
+  /** Open another project. `undoable`: Undo brings back the one it replaced (opening a file, New). */
+  replaceProject: (p: Project, opts?: { undoable?: boolean }) => void;
 
   setView: (v: View) => void;
   setProduct: (id: ID, surface?: string) => void;
@@ -177,9 +180,14 @@ export const useStore = create<State>((set, get) => ({
     set({ project: future[0], past: [...past, project], future: future.slice(1), rev: get().rev + 1 });
     get().setProduct(get().product, get().surface);
   },
-  replaceProject: (p) => {
+  replaceProject: (p, opts) => {
     const first = p.products[0];
-    set({ project: p, past: [], future: [], selection: [], textEditing: null, rev: get().rev + 1, product: first?.id ?? '', surface: first ? dielineOf(first).surfaces[0]?.id ?? '' : '' });
+    const old = get().project;
+    // Opening a file or starting afresh keeps the project it replaced one Undo away (and a copy in
+    // this browser), instead of losing it to the next autosave.
+    if (opts?.undoable) void idbSet('projects', PREVIOUS_KEY, old).catch(() => undefined);
+    const past = opts?.undoable ? [...get().past, old].slice(-HISTORY_LIMIT) : [];
+    set({ project: p, past, future: [], selection: [], textEditing: null, rev: get().rev + 1, product: first?.id ?? '', surface: first ? dielineOf(first).surfaces[0]?.id ?? '' : '' });
     get().requestFit();
   },
 
@@ -211,7 +219,9 @@ export const useStore = create<State>((set, get) => ({
   },
   notify: (text, kind = 'info') => {
     set({ toast: { text, kind } });
-    setTimeout(() => { if (get().toast?.text === text) set({ toast: null }); }, 3800);
+    // Long and error messages stay up long enough to be read.
+    const ms = Math.max(kind === 'error' ? 6500 : 3800, text.split(/\s+/).length * 320);
+    setTimeout(() => { if (get().toast?.text === text) set({ toast: null }); }, Math.min(ms, 15000));
   },
 
   updateElement: (id, patch, opts) => {
@@ -344,26 +354,154 @@ export const useStore = create<State>((set, get) => ({
 /* -------------------------------------------------------------------------- */
 
 const AUTOSAVE_KEY = 'autosave';
+/** The project the last Open / New replaced. */
+const PREVIOUS_KEY = 'autosave-previous';
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
-export async function loadAutosave(): Promise<Project | null> {
+/** The stored autosave as it is: safe mode keeps it aside instead of opening it. */
+export async function rawAutosave(): Promise<unknown> {
+  try { return await idbGet<unknown>('projects', AUTOSAVE_KEY); } catch { return null; }
+}
+
+/*
+ * Safe mode. A project that crashes or freezes the tab while it opens would do so again on every
+ * reload (it is the autosave), so opening is marked as in progress until the project is on screen.
+ * If the last opening in this tab never finished (or the address ends in ?safe), the next start
+ * does not open the autosave. The mark is per tab (session storage survives a reload, even of a
+ * crashed tab), so another tab opening at the same moment never sets it off. A frozen tab that was
+ * closed leaves its mark in local storage too: a tab started more than 30 s after an opening that
+ * never finished starts in safe mode (an opening takes seconds, and a tab closed or reloaded
+ * normally takes its mark away).
+ */
+const OPENING = 'brs.opening';
+const OPENING_TABS = 'brs.openingTabs';
+const TAB = Math.random().toString(36).slice(2, 10);
+const MARK_LIFE = 10 * 60_000;
+function openingTabs(): Record<string, number> {
+  try { const v = JSON.parse(localStorage.getItem(OPENING_TABS) ?? '{}') as unknown; return v && typeof v === 'object' ? v as Record<string, number> : {}; } catch { return {}; }
+}
+function setOpeningTabs(tabs: Record<string, number>) {
+  try { if (Object.keys(tabs).length) localStorage.setItem(OPENING_TABS, JSON.stringify(tabs)); else localStorage.removeItem(OPENING_TABS); } catch { /* storage blocked */ }
+}
+export function startInSafeMode(): boolean {
+  if (/[?&]safe\b/.test(location.search)) return true;
+  const now = Date.now();
+  let safe = false;
   try {
-    const p = await idbGet<Project>('projects', AUTOSAVE_KEY);
-    return p && p.app === 'branding-studio' && Array.isArray(p.products) ? p : null;
+    const t = Number(sessionStorage.getItem(OPENING));
+    safe = t > 0 && now - t < MARK_LIFE;
+  } catch { /* storage blocked */ }
+  const tabs = openingTabs();
+  for (const [tab, t] of Object.entries(tabs)) {
+    const age = now - Number(t);
+    if (!(age >= 0 && age < MARK_LIFE)) delete tabs[tab];
+    else if (age > 30_000) { safe = true; delete tabs[tab]; }
+  }
+  setOpeningTabs(tabs);
+  return safe;
+}
+export function markOpening(on: boolean) {
+  try { if (on) sessionStorage.setItem(OPENING, String(Date.now())); else sessionStorage.removeItem(OPENING); } catch { /* storage blocked */ }
+  const tabs = openingTabs();
+  if (on) tabs[TAB] = Date.now(); else delete tabs[TAB];
+  setOpeningTabs(tabs);
+}
+
+const RECOVERED_KEY = 'autosave-recovered';
+/** Safe mode keeps the project that would not open under its own key, so nothing overwrites it. */
+export async function keepRecoveredAutosave(raw: unknown): Promise<boolean> {
+  try { await idbSet('projects', RECOVERED_KEY, raw); return true; } catch { return false; }
+}
+/** The project safe mode kept, if any (File › Open the project safe mode kept). */
+export async function recoveredAutosave(): Promise<unknown> {
+  try { return await idbGet<unknown>('projects', RECOVERED_KEY); } catch { return null; }
+}
+/** The project the last Open / New replaced, if any. */
+export async function previousProject(): Promise<unknown> {
+  try { return await idbGet<unknown>('projects', PREVIOUS_KEY); } catch { return null; }
+}
+
+export async function loadAutosave(): Promise<Project | null> {
+  const raw = await rawAutosave();
+  if (!raw) return null;
+  try {
+    const repairs = { count: 0 };
+    const p = normalizeProject(raw, repairs);
+    if (repairs.count) useStore.getState().notify(`Repaired ${repairs.count} problem${repairs.count === 1 ? '' : 's'} in the autosaved project.`);
+    return p;
   } catch {
     return null;
   }
 }
 
+/*
+ * Two tabs of the app share one autosave. The tab that saves tells the others; a tab that has been
+ * overtaken stops autosaving (its older copy would overwrite the newer work) and says so when it is
+ * edited, until it is reloaded.
+ */
+const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('brs.autosave') : null;
+let overtaken = false;
+let overtakenToldAt = 0;
+channel?.addEventListener('message', (e: MessageEvent) => {
+  if ((e.data as { tab?: string } | null)?.tab && e.data.tab !== TAB) overtaken = true;
+});
+function tellOvertaken() {
+  if (Date.now() - overtakenToldAt < 60_000) return;
+  overtakenToldAt = Date.now();
+  useStore.getState().notify('This project was saved from another tab, so changes in this tab are not autosaved (they would overwrite that work). Reload this tab to carry on with the latest version, or save a project file to keep these changes.', 'error');
+}
+
+let saving = false;
+function saveNow(project: Project) {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  if (overtaken) { tellOvertaken(); return; }
+  saving = true;
+  void idbSet('projects', AUTOSAVE_KEY, project)
+    .then(() => { autosaveWarned.clear(); channel?.postMessage({ tab: TAB }); })
+    .catch(autosaveFailed)
+    .finally(() => { saving = false; });
+}
+
+let pending: Project | null = null;
 export function startAutosave() {
   let last = useStore.getState().project;
   useStore.subscribe((s) => {
     if (s.project === last) return;
     last = s.project;
+    pending = last;
+    if (overtaken) { tellOvertaken(); return; }
     if (saveTimer) clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => { void idbSet('projects', AUTOSAVE_KEY, last).catch(() => undefined); }, 700);
+    saveTimer = setTimeout(() => {
+      pending = null;
+      // Uploaded fonts the designs use are listed in the project (that change saves in turn).
+      const extra = unlistedFaces(last);
+      // (Set directly: not an undo step, and the redo list is kept.)
+      if (extra.length) { useStore.setState((st) => ({ project: produce(st.project, (d) => { d.fonts.push(...extra); }) })); return; }
+      saveNow(last);
+    }, 700);
   });
+  // Closing or hiding the tab saves at once: the last edits would otherwise wait for a timer that
+  // never fires. (A write started here usually completes; the page is kept alive for it.)
+  const flush = () => { if (pending && !saving) { const p = pending; pending = null; saveNow(p); } };
+  window.addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
 }
+
+/** Autosave failures are told once per kind (storage full, unstorable data …), not on every save. */
+const autosaveWarned = new Set<string>();
+function autosaveFailed(err: unknown) {
+  const kind = (err as Error | undefined)?.name || 'Error';
+  if (autosaveWarned.has(kind)) return;
+  autosaveWarned.add(kind);
+  console.warn('Branding Studio autosave failed:', err);
+  const why = kind === 'QuotaExceededError' ? 'this browser’s storage is full (large photos take the most room)'
+    : kind === 'DataCloneError' ? 'part of the project could not be stored'
+    : (err as Error | undefined)?.message || 'the browser refused to store it';
+  useStore.getState().notify(`Autosave failed: ${why}. Save a project file (File › Save project file) to keep your work.`, 'error');
+}
+
+// A page closed or reloaded normally was not frozen (a frozen page runs no handlers).
+if (typeof window !== 'undefined') window.addEventListener('pagehide', () => markOpening(false));
 
 export const getState = () => useStore.getState();
 export const activeSurfaceKey = () => surfaceKey(useStore.getState().product, useStore.getState().surface);

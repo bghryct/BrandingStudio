@@ -1,0 +1,164 @@
+/**
+ * Repair a project read from a file or the autosave before the app uses it.
+ *
+ * Projects come from older versions, hand-edited files, half-written autosaves and other people's
+ * machines. A missing field that the drawing code takes for granted (a product without options, a
+ * text frame without a style, a NaN width) used to throw during render, and because the autosave
+ * reopened the same project on every launch, the app stayed blank. Here every part is checked and
+ * filled from the defaults; what can't be repaired is dropped. The input is changed in place (it is
+ * always a fresh copy: parsed JSON or a structured clone from IndexedDB).
+ */
+import type { Element, ElementType, Project, Product, SurfaceArt, TextElement, Unit } from './types';
+import { makeElement, makeProduct, blankArt, textStyle } from './factory';
+import { createBlankProject } from './defaults';
+import { dielineOf } from '../products';
+import { uid } from '../lib/random';
+
+export interface Repairs { count: number }
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
+const TYPES: ElementType[] = ['text', 'image', 'shape', 'rule', 'path', 'svg', 'gradient', 'pattern', 'drawing', 'logo', 'barcode'];
+const UNITS: Unit[] = ['mm', 'cm', 'in', 'pt', 'pc', 'px'];
+
+/** A Branding Studio project, repaired; throws when the data isn't one at all. */
+export function normalizeProject(input: unknown, repairs: Repairs = { count: 0 }): Project {
+  if (!isObj(input) || input.app !== 'branding-studio') throw new Error('This is not a Branding Studio project file.');
+  const fix = () => { repairs.count++; };
+  const p = input as unknown as Project & Obj;
+  const blank = createBlankProject();
+
+  if (p.version !== 1) { (p as Obj).version = 1; }
+  if (typeof p.id !== 'string' || !p.id) { p.id = uid('prj'); fix(); }
+  if (typeof p.name !== 'string') { p.name = 'Untitled brand'; fix(); }
+  if (!UNITS.includes(p.unit)) { p.unit = 'mm'; fix(); }
+
+  // Brand kit
+  if (!isObj(p.brand)) { p.brand = blank.brand; fix(); }
+  const b = p.brand as unknown as Obj;
+  for (const k of ['name', 'tagline'] as const) if (typeof b[k] !== 'string') { b[k] = blank.brand[k]; fix(); }
+  if (!Array.isArray(b.palette)) { b.palette = blank.brand.palette; fix(); }
+  const palette = (b.palette as unknown[]).filter((s): s is Obj => isObj(s) && typeof s.hex === 'string');
+  if (palette.length !== (b.palette as unknown[]).length) fix();
+  for (const s of palette) { if (typeof s.id !== 'string') { s.id = uid('sw'); fix(); } if (typeof s.name !== 'string') s.name = s.hex; }
+  b.palette = palette;
+  if (!isObj(b.fonts)) { b.fonts = { ...blank.brand.fonts }; fix(); }
+  const fonts = b.fonts as Obj;
+  for (const k of ['headline', 'body', 'accent'] as const) if (typeof fonts[k] !== 'string' || !fonts[k]) { fonts[k] = blank.brand.fonts[k]; fix(); }
+  if (!isObj(b.logo)) { b.logo = { ...blank.brand.logo }; fix(); }
+  b.logo = { ...blank.brand.logo, ...(b.logo as Obj) };
+  if (typeof b.propagate !== 'boolean') b.propagate = true;
+
+  // Assets, fonts and styles
+  if (!isObj(p.assets)) { p.assets = {}; fix(); }
+  for (const [id, a] of Object.entries(p.assets)) {
+    if (!isObj(a) || typeof a.src !== 'string') { delete p.assets[id]; fix(); continue; }
+    if (a.id !== id) a.id = id;
+    if (!(Number(a.width) > 0)) a.width = 100;
+    if (!(Number(a.height) > 0)) a.height = 100;
+  }
+  if (!Array.isArray(p.fonts)) { p.fonts = []; fix(); }
+  const fontList = (p.fonts as unknown[]).filter((f): f is Obj => isObj(f) && typeof f.id === 'string');
+  if (fontList.length !== p.fonts.length) fix();
+  p.fonts = fontList as unknown as Project['fonts'];
+  for (const key of ['paragraphStyles', 'characterStyles'] as const) {
+    const list = p[key];
+    if (list == null) continue;
+    if (!Array.isArray(list)) { delete p[key]; fix(); continue; }
+    const ok = (list as unknown[]).filter((d): d is Obj => isObj(d) && typeof d.id === 'string' && isObj(d.props));
+    if (ok.length !== list.length) fix();
+    for (const d of ok) if (typeof d.name !== 'string') d.name = 'Style';
+    (p as Obj)[key] = ok;
+  }
+  if (p.guides != null) {
+    if (!isObj(p.guides)) { delete p.guides; fix(); }
+    else for (const [k, g] of Object.entries(p.guides)) {
+      if (!isObj(g)) { delete p.guides[k]; fix(); continue; }
+      g.x = Array.isArray(g.x) ? (g.x as unknown[]).filter((v): v is number => typeof v === 'number' && Number.isFinite(v)) : [];
+      g.y = Array.isArray(g.y) ? (g.y as unknown[]).filter((v): v is number => typeof v === 'number' && Number.isFinite(v)) : [];
+    }
+  }
+
+  // Products, their surfaces and items
+  if (!Array.isArray(p.products)) { p.products = []; fix(); }
+  const ids = new Set<string>();
+  const products: Product[] = [];
+  for (const raw of p.products as unknown[]) {
+    if (!isObj(raw)) { fix(); continue; }
+    const pr = raw as unknown as Product & Obj;
+    if (typeof pr.template !== 'string') { fix(); continue; }
+    if (typeof pr.id !== 'string' || !pr.id) { pr.id = uid('pr'); fix(); }
+    if (typeof pr.name !== 'string') { pr.name = 'Product'; fix(); }
+    if (!isObj(pr.options)) { pr.options = {}; fix(); }
+    for (const [k, v] of Object.entries(pr.options)) {
+      const ok = typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v));
+      if (!ok) { delete pr.options[k]; fix(); }
+    }
+    if (!isObj(pr.surfaces)) { pr.surfaces = {}; fix(); }
+    for (const [sid, art] of Object.entries(pr.surfaces)) pr.surfaces[sid] = repairArt(art, ids, fix);
+    // Every surface of the dieline has artwork (an option change in an older version could leave one out).
+    let surfaces: ReturnType<typeof dielineOf>['surfaces'] = [];
+    try { surfaces = dielineOf(pr).surfaces; } catch { surfaces = []; }
+    for (const s of surfaces) if (!pr.surfaces[s.id]) { pr.surfaces[s.id] = blankArt(s.defaultGround); fix(); }
+    products.push(pr);
+  }
+  if (!products.length) { products.push(makeProduct('can', 'Beverage can')); fix(); }
+  p.products = products;
+  return p;
+}
+
+function repairArt(raw: unknown, ids: Set<string>, fix: () => void): SurfaceArt {
+  if (!isObj(raw)) { fix(); return blankArt(null); }
+  if (!Array.isArray(raw.elements)) { raw.elements = []; fix(); }
+  if (raw.background != null && typeof raw.background !== 'string') { raw.background = null; fix(); }
+  const out: Element[] = [];
+  for (const el of raw.elements as unknown[]) {
+    const r = repairElement(el, ids, fix);
+    if (r) out.push(r);
+  }
+  raw.elements = out;
+  return raw as unknown as SurfaceArt;
+}
+
+const num = (v: unknown, d: number, fix: () => void, ok: (n: number) => boolean = () => true) => {
+  if (typeof v === 'number' && Number.isFinite(v) && ok(v)) return v;
+  fix();
+  return d;
+};
+
+function repairElement(raw: unknown, ids: Set<string>, fix: () => void): Element | null {
+  if (!isObj(raw) || !TYPES.includes(raw.type as ElementType)) { fix(); return null; }
+  const type = raw.type as ElementType;
+  // Fields an older or damaged item lacks come from a fresh item of its type.
+  const def = makeElement(type) as unknown as Obj;
+  for (const [k, v] of Object.entries(def)) if (!(k in raw) || (raw[k] === undefined && v !== undefined)) raw[k] = v;
+  if (typeof raw.id !== 'string' || !raw.id || ids.has(raw.id)) { raw.id = uid(type.slice(0, 3)); fix(); }
+  ids.add(raw.id as string);
+  raw.x = num(raw.x, 0, fix);
+  raw.y = num(raw.y, 0, fix);
+  raw.w = num(raw.w, 100, fix, (n) => n > 0);
+  raw.h = num(raw.h, 100, fix, (n) => n > 0);
+  raw.rotation = num(raw.rotation, 0, fix);
+  raw.opacity = Math.max(0, Math.min(1, num(raw.opacity, 1, fix)));
+  if (typeof raw.name !== 'string') raw.name = def.name;
+  if (type === 'text') {
+    const t = raw as unknown as TextElement & Obj;
+    if (typeof t.text !== 'string') { t.text = String(t.text ?? ''); fix(); }
+    const st = isObj(t.style) ? t.style : (fix(), {});
+    t.style = textStyle(st as Partial<TextElement['style']>);
+    const s = t.style as unknown as Obj;
+    if (typeof s.fontFamily !== 'string' || !s.fontFamily) { s.fontFamily = 'inter'; fix(); }
+    s.fontSize = num(s.fontSize, 12, fix, (n) => n > 0 && n < 5000);
+    s.leading = num(s.leading, (s.fontSize as number) * 1.25, fix, (n) => n > 0 && n < 10000);
+    s.weight = num(s.weight, 400, fix, (n) => n >= 1 && n <= 1000);
+    s.tracking = num(s.tracking, 0, fix);
+    s.wordSpacing = num(s.wordSpacing, 0, fix);
+    if (!isObj(s.axes)) { s.axes = {}; fix(); }
+    for (const [k, v] of Object.entries(s.axes as Obj)) if (typeof v !== 'number' || !Number.isFinite(v)) { delete (s.axes as Obj)[k]; fix(); }
+    if (!isObj(s.features)) { s.features = {}; fix(); }
+    t.columns = Math.max(1, Math.min(12, Math.round(num(t.columns, 1, fix))));
+    t.columnGap = num(t.columnGap, 12, fix, (n) => n >= 0);
+    t.inset = num(t.inset, 0, fix, (n) => n >= 0);
+  }
+  return raw as unknown as Element;
+}

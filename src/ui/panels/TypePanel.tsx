@@ -6,7 +6,7 @@ import { useStore } from '../../store/store';
 import { findElement } from '../../model/surfaces';
 import type { TextElement, TextStyle, DropCapFrame } from '../../model/types';
 import { Section, Row, NumberField, Slider, Select, Toggle, ColorField, Segmented, Hint } from '../controls';
-import { getFamilies, getFamily, getFace, resolveFont, useFontStore } from '../../engine/fonts';
+import { getFamily, getFace, resolveFont, useFontStore, familyOptions, familyValue } from '../../engine/fonts';
 import { HYPHEN_LANGUAGES } from '../../engine/hyphenate';
 import { FrameStyleSection, StylesManager } from './StylesPanel';
 import type { KerningMode } from '../../model/types';
@@ -58,14 +58,13 @@ function TypeControls({ el }: { el: TextElement }) {
   const face = getFace(ref.face);
   const axes = face?.axes ?? [];
   const supported = new Set(face?.features ?? []);
-  const families = getFamilies();
 
   const kerning: KerningMode = st.kerning ?? (st.features.kern === false ? 'none' : 'metrics');
   return (
     <div>
       <FrameStyleSection el={el} />
       <Section title="Character" id="type-char">
-        <Select label="Typeface" value={st.fontFamily} options={families.map((f) => ({ value: f.id, label: f.name, group: f.builtin ? cap(f.category) : 'Uploaded' }))} onChange={(v) => set((d) => { d.fontFamily = v; d.axes = {}; })} />
+        <Select label="Typeface" value={familyValue(st.fontFamily)} options={familyOptions(st.fontFamily)} onChange={(v) => set((d) => { d.fontFamily = v; d.axes = {}; })} />
         <p className="text-[10.5px] leading-snug text-ink-400"><span className="text-ink-300">{fam.classification}.</span> {fam.note}</p>
         <Row>
           <NumberField label="Size" unit="pt" value={st.fontSize} min={2} max={720} step={0.5} onScrubStart={begin} onChange={(v) => set((d) => {
@@ -202,7 +201,7 @@ function TypeControls({ el }: { el: TextElement }) {
               <NumberField label="Lines" value={st.dropCap.lines} min={2} max={12} decimals={0} onChange={(v) => set((d) => { d.dropCap.lines = Math.round(v); })} />
               <NumberField label="Gap" unit="pt" value={st.dropCap.gap} min={0} step={0.5} onChange={(v) => set((d) => { d.dropCap.gap = v; })} />
             </Row>
-            <Select label="Initial typeface" value={st.dropCap.fontFamily ?? ''} options={[{ value: '', label: 'Same as text' }, ...getFamilies().filter((f) => !f.system).map((f) => ({ value: f.id, label: f.name }))]} onChange={(v) => set((d) => { d.dropCap.fontFamily = v || null; })} />
+            <Select label="Initial typeface" value={st.dropCap.fontFamily ? familyValue(st.dropCap.fontFamily) : ''} options={[{ value: '', label: 'Same as text' }, ...familyOptions(st.dropCap.fontFamily ?? '', false)]} onChange={(v) => set((d) => { d.dropCap.fontFamily = v || null; })} />
             <NumberField label="Initial weight" value={st.dropCap.weight} min={100} max={900} step={50} decimals={0} onChange={(v) => set((d) => { d.dropCap.weight = v; })} />
             <Select<DropCapFrame> label="Frame" value={st.dropCap.frame} options={[{ value: 'none', label: 'None' }, { value: 'box', label: 'Coloured box' }, { value: 'outline', label: 'Double rule' }, { value: 'gilded', label: 'Gold square' }]} onChange={(v) => set((d) => { d.dropCap.frame = v; })} />
             <Row>
@@ -223,4 +222,3 @@ function TypeControls({ el }: { el: TextElement }) {
   );
 }
 
-const cap = (s: string) => s[0].toUpperCase() + s.slice(1);

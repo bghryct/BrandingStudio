@@ -66,7 +66,7 @@ Each dieline carries panels (with a role such as front, back, side, lid or band,
 
 - **Logo**: a generated mark (monogram circle, arch, leaf, waves, sun, sparkle, drop, bolt, diamond) with lockup, stacked, wordmark, mark, badge and monogram variants, or your own uploaded SVG or PNG.
 - **Palette**: named colours with HEX and CMYK builds and a spot reference. The nearest of about 70 Pantone-style approximations is suggested, and you can choose to print brand colours as spot separations.
-- **Typefaces**: headline and body faces from 12 bundled open-licensed families, or your own fonts.
+- **Typefaces**: headline and body faces from 12 bundled open-licensed families, or your own fonts: OTF, TTF, WOFF, WOFF2 and font collections (.ttc / .otc, every style in them) in any script. Korean, Japanese and Chinese text wraps with proper line-break rules (no line starts with closing punctuation). A font the shaping engine can't read is set by the browser instead, and PDFs print it as a high-resolution image.
 - **Apply the kit across the range**: recolour and re-font every product by palette and type role, or redesign every product from the kit.
 - **Starter brands**: Citrus & Co. (sparkling water), Nordhavn (coffee roastery), Maison Lumière (perfume), Verdant (botanicals), Hopline (craft beer) and POP/KOLLEKTIV (streetwear), each with a kit, copy, a look and a product range.
 - **Generative designer** (`src/engine/designer.ts`) lays out hero, back-of-pack (story, ingredients, barcode, web), side, lid and band panels for any product from the kit and copy, in several layouts (circle, band, frame, split, stack). Panels that read upside down on the net are designed upside down.
@@ -90,7 +90,7 @@ Each dieline carries panels (with a role such as front, back, side, lid or band,
 
 - **Print PDF**: one page per surface with TrimBox and BleedBox, CMYK (palette builds preserved) or RGB, embedded and subset fonts or outlined text, and vector artwork wherever possible. The die is on Separation spot colours **CutContour**, **Fold** and **Glue**, each on its own optional-content layer. Dimensions, panel names and safe areas go on a non-printing *Info* layer. Foil, spot UV, emboss, deboss and white print on named spot plates, with optional brand-colour spots. Crop and bleed marks, registration, colour bars and a slug line.
 - **SVG**: artwork, CutContour and Fold as separately named groups (layers in Illustrator, Affinity and Figma), with live or outlined text. **PNG** at any dpi, on white or transparent.
-- **Project**: `.brand.json` with images and uploaded fonts embedded. Projects autosave to IndexedDB and restore on reload.
+- **Project**: `.brand.json` with images and uploaded fonts embedded. Projects autosave to IndexedDB and restore on reload; opening a file or starting a new brand is undoable. Damaged or older projects are repaired when opened. If a project ever stops the app while opening, the next start is in safe mode: the project is downloaded and kept aside (File › Open the project safe mode kept) instead of being reopened. Add `?safe` to the address to force this.
 
 ## Architecture
 

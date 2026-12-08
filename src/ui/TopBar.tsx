@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { Undo2, Redo2, Download, PanelLeft, PanelRight, FolderOpen, Save, FilePlus, Box, PenTool, ChevronDown, Sparkles, Upload, LayoutDashboard, Plus } from 'lucide-react';
-import { useStore, type View } from '../store/store';
+import { Undo2, Redo2, Download, PanelLeft, PanelRight, FolderOpen, Save, FilePlus, Box, PenTool, ChevronDown, Sparkles, Upload, LayoutDashboard, Plus, LifeBuoy } from 'lucide-react';
+import { useStore, recoveredAutosave, type View } from '../store/store';
 import { createBlankProject, createStarterProject } from '../model/defaults';
 import { BRAND_PRESETS } from '../model/brands';
-import { saveProjectFile, loadProjectFile } from './projectIO';
+import { saveProjectFile, loadProjectFile, openProjectData } from './projectIO';
 import { importFiles } from './importFiles';
 
 const VIEWS: { id: View; label: string; icon: React.ReactNode; title: string }[] = [
@@ -86,6 +86,9 @@ function FileMenu() {
   const ref = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
+  // Safe mode kept a project aside: offer it back.
+  const [kept, setKept] = useState(false);
+  useEffect(() => { if (open) void recoveredAutosave().then((r) => setKept(!!r)); }, [open]);
   useEffect(() => {
     if (!open) return;
     const close = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
@@ -102,13 +105,13 @@ function FileMenu() {
       {open && (
         <div className="absolute left-0 top-full z-50 mt-1 w-64 rounded-md border border-ink-600 bg-ink-800 p-1 shadow-2xl">
           <button type="button" className={item} onClick={() => {
-            if (confirm('Start a new, blank brand? The current project stays autosaved in this browser until replaced.')) s().replaceProject(createBlankProject());
+            if (confirm('Start a new, blank brand? It replaces the current project — Undo brings it back.')) s().replaceProject(createBlankProject(), { undoable: true });
             setOpen(false);
           }}><FilePlus size={14} /> New blank brand</button>
           <div className="px-2 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-500">Start from a starter brand</div>
           {BRAND_PRESETS.map((b) => (
             <button key={b.id} type="button" className={item} title={b.summary} onClick={() => {
-              if (confirm(`Load the “${b.label}” starter brand? This replaces the current project.`)) s().replaceProject(createStarterProject(b.id));
+              if (confirm(`Load the “${b.label}” starter brand? It replaces the current project — Undo brings it back.`)) s().replaceProject(createStarterProject(b.id), { undoable: true });
               setOpen(false);
             }}>
               <Sparkles size={14} className="shrink-0" />
@@ -120,15 +123,22 @@ function FileMenu() {
           <button type="button" className={item} onClick={() => { fileRef.current?.click(); }}><FolderOpen size={14} /> Open project… <span className="ml-auto text-[10px] text-ink-500">.brand.json</span></button>
           <button type="button" className={item} onClick={() => { saveProjectFile(s().project); setOpen(false); }}><Save size={14} /> Save project file</button>
           <button type="button" className={item} onClick={() => { importRef.current?.click(); }}><Upload size={14} /> Import images, SVG, fonts…</button>
+          {kept && (
+            <button type="button" className={item} title="The project that stopped the app while opening, kept aside by safe mode" onClick={async () => {
+              setOpen(false);
+              try { await openProjectData(await recoveredAutosave(), 'the project safe mode kept'); s().notify('Opened the project safe mode kept. If it stops the app again, reload: safe mode will keep it aside again.'); }
+              catch (err) { s().notify((err as Error).message, 'error'); }
+            }}><LifeBuoy size={14} /> Open the project safe mode kept</button>
+          )}
           <input ref={fileRef} type="file" accept=".json,application/json" className="hidden" onChange={async (e) => {
             const f = e.target.files?.[0];
             if (f) {
-              try { await loadProjectFile(f); s().notify(`Opened ${f.name}`); } catch (err) { s().notify((err as Error).message, 'error'); }
+              try { await loadProjectFile(f); s().notify(`Opened ${f.name}. Undo brings back the project it replaced.`); } catch (err) { s().notify((err as Error).message, 'error'); }
             }
             setOpen(false);
             e.target.value = '';
           }} />
-          <input ref={importRef} type="file" multiple accept="image/*,.svg,.ttf,.otf,.woff,.woff2" className="hidden" onChange={async (e) => {
+          <input ref={importRef} type="file" multiple accept="image/*,.svg,.ttf,.otf,.woff,.woff2,.ttc,.otc,.txt" className="hidden" onChange={async (e) => {
             const files = e.target.files ? [...e.target.files] : [];
             const res = await importFiles(files);
             s().notify(res.errors[0] ?? (res.messages.join(' ') || 'Imported.'), res.errors.length ? 'error' : 'info');

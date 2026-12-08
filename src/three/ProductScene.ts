@@ -23,7 +23,7 @@ import type { AnimationMode, AnimationOptions, BackdropOptions, CameraOptions, L
 import { ENV_INFO, disposeEnvironments, environmentEquirect, loadEnvironment, type EnvPreset } from './env';
 import { InstancedMesh, Matrix4, MeshStandardMaterial, type Material, type MeshPhysicalMaterial, type Object3D } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { denoisePhoto } from './photoDenoise';
+import { denoisePhoto, snapshotTexture, type DenoisedPhoto } from './photoDenoise';
 
 export interface PhotoOptions {
   width: number;
@@ -856,7 +856,14 @@ export class ProductScene {
     if (drops) { drops.visible = true; restore.push(() => { drops.visible = false; }); }
     restore.push(bakeInstances(this.scene));
     this.scene.updateMatrixWorld(true);
-    const pt = new WebGLPathTracer(this.renderer);
+    // three-gpu-pathtracer 0.0.24 still passes three-mesh-bvh a deprecated option (a warning per
+    // BVH): name the new one instead, and keep the warning from its constructor's empty scene out
+    // of the console.
+    const warn = console.warn;
+    console.warn = (...a: unknown[]) => { if (!(typeof a[0] === 'string' && a[0].includes('maxLeafTris'))) warn(...a); };
+    let pt: InstanceType<typeof WebGLPathTracer>;
+    try { pt = new WebGLPathTracer(this.renderer); } finally { console.warn = warn; }
+    (pt as unknown as { _generator: { bvhOptions: Record<string, unknown> } })._generator.bvhOptions = { maxLeafTris: 0, maxLeafSize: 1 };
     nanSafePathTracer(pt);
     let aborted = false;
     try {
@@ -900,6 +907,9 @@ export class ProductScene {
         pt.renderToCanvas = false;
       };
       let batch = 1, tunedPass = -1, shown = performance.now();
+      // The image at half the samples, kept for the denoiser's per-pixel noise estimate.
+      let half: DenoisedPhoto | null = null;
+      restore.push(() => half?.dispose());
       while (pt.samples < o.samples) {
         if (o.signal?.aborted) { aborted = true; break; }
         if (lost) throw new Error('The GPU reset during the photo render; try fewer samples or a smaller size.');
@@ -919,6 +929,7 @@ export class ProductScene {
           const next = perTile > 140 ? Math.ceil(tiles * 1.4) : perTile < 12 && tiles > 1 ? Math.floor(tiles / 1.4) : tiles;
           if (next !== tiles && next >= 1 && next <= 40) { tiles = next; pt.tiles.set(tiles, tiles); tunedPass = pass; }
         }
+        if (!half && o.samples >= 16 && pt.samples >= o.samples / 2) half = snapshotTexture(this.renderer, pt.target.texture, w, h);
         if (performance.now() - shown > 500) { present(); shown = performance.now(); }
         o.onProgress?.(Math.min(1, pt.samples / o.samples), pt.samples);
       }
@@ -926,7 +937,7 @@ export class ProductScene {
       if (lost) throw new Error('The GPU reset during the photo render; try fewer samples or a smaller size.');
       if (o.denoise !== false) {
         // Guided by albedo, normals and depth of this very view: grain goes, print stays sharp.
-        const dn = denoisePhoto(this.renderer, this.scene, this.camera, pt.target.texture, w, h, o.denoise?.strength ?? 1);
+        const dn = denoisePhoto(this.renderer, this.scene, this.camera, pt.target.texture, w, h, o.denoise?.strength ?? 1, half?.texture ?? null);
         const plain = pt.renderToCanvasCallback;
         pt.renderToCanvasCallback = (target, renderer, quad) => {
           (quad.material as unknown as { map: unknown }).map = dn.texture;

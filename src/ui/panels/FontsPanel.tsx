@@ -3,11 +3,43 @@ import clsx from 'clsx';
 import type { Draft } from 'immer';
 import { Upload } from 'lucide-react';
 import { useStore } from '../../store/store';
-import { getFamilies, getFamily, getFace, ensureFamily, useFontStore, cssFamily, fontVariationCss, fontFeatureCss } from '../../engine/fonts';
+import { getFamilies, getFamily, getFace, ensureFamily, useFontStore, cssFamily, fontVariationCss, fontFeatureCss, type FaceState, type Script } from '../../engine/fonts';
 import { importFiles } from '../importFiles';
 import { Section, Slider, Button, Hint, TextInput } from '../controls';
 import { findElement } from '../../model/surfaces';
 import type { TextElement } from '../../model/types';
+
+/** A specimen line for each script a face covers beyond Latin. */
+const SCRIPT_SAMPLES: Partial<Record<Script, string>> = {
+  hangul: '다람쥐 헌 쳇바퀴에 타고파 — 상큼한 시트러스 워터',
+  kana: 'いろはにほへと ちりぬるを — 柑橘の炭酸水',
+  han: '永和九年 歲在癸丑 — 柑橘氣泡水',
+  cyrillic: 'Съешь же ещё этих мягких французских булок',
+  greek: 'Ξεσκεπάζω τὴν ψυχοφθόρα βδελυγμία',
+};
+
+/** Code point ranges sampled for the glyph grid, and how many of each (CJK fonts have thousands). */
+const GLYPH_RANGES: [number, number, number][] = [
+  [0x21, 0x24f, 150], [0x370, 0x3ff, 24], [0x400, 0x4ff, 32], [0x2000, 0x2bff, 24],
+  [0x3131, 0x318e, 24], [0xac00, 0xd7a3, 48], [0x3040, 0x30ff, 40], [0x4e00, 0x9fff, 40],
+];
+
+function glyphSample(face: FaceState | undefined): string[] {
+  const fk = face?.fk;
+  if (!fk) return [];
+  let set: number[];
+  try { set = fk.characterSet; } catch { return []; }
+  const out: string[] = [];
+  for (const [lo, hi, n] of GLYPH_RANGES) {
+    let k = 0;
+    for (const c of set) {
+      if (c < lo || c > hi || (c >= 0x7f && c < 0xa0)) continue;
+      out.push(String.fromCodePoint(c));
+      if (++k >= n) break;
+    }
+  }
+  return out;
+}
 
 export function FontsPanel() {
   useFontStore((s) => s.version);
@@ -30,11 +62,7 @@ export function FontsPanel() {
     return out;
   }, [face, axes]);
 
-  const glyphs = useMemo(() => {
-    const fk = face?.fk;
-    if (!fk) return [] as string[];
-    return fk.characterSet.filter((c) => c > 32 && c < 0xfb07 && !(c >= 0x7f && c < 0xa0)).slice(0, 240).map((c) => String.fromCodePoint(c));
-  }, [face]);
+  const glyphs = useMemo(() => glyphSample(face), [face, face?.fk]);
 
   const applyToSelection = () => {
     const st = s();
@@ -72,7 +100,7 @@ export function FontsPanel() {
       <Section title="Library" id="fonts-lib" right={
         <button type="button" title="Upload fonts" className="rounded p-1 text-ink-400 hover:bg-ink-700" onClick={() => input.current?.click()}><Upload size={13} /></button>
       }>
-        <input ref={input} type="file" multiple accept=".ttf,.otf,.woff,.woff2" className="hidden" onChange={async (e) => {
+        <input ref={input} type="file" multiple accept=".ttf,.otf,.woff,.woff2,.ttc,.otc" className="hidden" onChange={async (e) => {
           const r = await importFiles(e.target.files ? [...e.target.files] : []);
           if (r.errors.length) s().notify(r.errors[0], 'error'); else s().notify(r.messages.join(' '));
           e.target.value = '';
@@ -85,8 +113,8 @@ export function FontsPanel() {
             </button>
           ))}
         </div>
-        <Button className="w-full" onClick={() => input.current?.click()}><Upload size={12} /> Upload OTF · TTF · WOFF · WOFF2</Button>
-        <Hint>Variable fonts expose their fvar axes below. Uploads stay in this browser (IndexedDB) and travel inside saved project files.</Hint>
+        <Button className="w-full" onClick={() => input.current?.click()}><Upload size={12} /> Upload OTF · TTF · WOFF · WOFF2 · TTC</Button>
+        <Hint>Any script: Korean, Japanese and Chinese fonts work, and a collection (.ttc) adds every style in it. Variable fonts expose their fvar axes below. Uploads stay in this browser (IndexedDB) and travel inside saved project files.</Hint>
       </Section>
 
       <Section title={fam.name} id="fonts-detail">
@@ -101,9 +129,12 @@ export function FontsPanel() {
           <div className="text-[34px] leading-[1.05]" style={style}>Aa Gg Rr &amp; 1984</div>
           <div className="mt-2 text-[15px] leading-snug" style={style}>{sample}</div>
           <div className="mt-2 text-[11px] leading-snug" style={style}>Sphinx of black quartz, judge my vow — 0123456789 & fresh citrus.</div>
+          {(face?.scripts ?? []).map((sc) => SCRIPT_SAMPLES[sc] && <div key={sc} className="mt-2 text-[15px] leading-snug" style={style}>{SCRIPT_SAMPLES[sc]}</div>)}
         </div>
         <TextInput label="Specimen text" value={sample} onChange={setSample} />
         {face?.status === 'loading' && <Hint>Loading…</Hint>}
+        {face?.status === 'error' && <Hint>This font couldn’t be loaded{face.error ? ` (${face.error})` : ''}; text set in it uses a stand-in.</Hint>}
+        {face?.browserOnly && <Hint>The browser sets this font: the app’s shaping engine can’t read it{face.error ? ` (${face.error})` : ''}. It works in the editor and 3D views; PDFs print its text as a high-resolution image instead of vectors.</Hint>}
         {face && face.axes.length > 0 && (
           <div className="space-y-1">
             <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-ink-400">fvar axes</span>
