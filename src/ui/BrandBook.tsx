@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { ArrowDown, ArrowUp, Box as BoxIcon, FileDown, Image as ImageIcon, Minus, Plus, Presentation, RotateCcw, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Box as BoxIcon, ChevronDown, FileDown, FileText, Image as ImageIcon, LayoutTemplate, Minus, Plus, Presentation, RotateCcw, Trash2 } from 'lucide-react';
 import type { BookFormat, BookSectionId, BrandBookSettings, BrandValue } from '../model/types';
 import { useStore } from '../store/store';
 import { useFontStore, ensureProjectFonts } from '../engine/fonts';
@@ -14,6 +14,7 @@ import {
 import { downloadBlob, safeName } from './projectIO';
 import { Button, Hint, IconButton, Section, Segmented, TextInput, Toggle } from './controls';
 import { markMilestone } from './BrandChecklist';
+import { Popover, MenuItem, MenuLabel } from './social/Popover';
 
 /* -------------------------------------------------------------------------- */
 /* Page markup                                                                  */
@@ -154,7 +155,7 @@ export default function BrandBook() {
     } catch (e) { failed(e); } finally { setBusy(null); }
   };
 
-  // The brand's presentation template: theme, master, layouts and sample slides.
+  // The brand's office templates: slides (theme, master, layouts, sample slides) and a letter.
   const exportSlides = async () => {
     if (busy) return;
     setBusy({ label: 'Building slides', p: 0.4 });
@@ -163,6 +164,16 @@ export default function BrandBook() {
       const { brandSlideTemplate } = await import('../export/slideTemplate');
       downloadBlob(await brandSlideTemplate(p), `${safeName(p.brand.name)}-slides.pptx`);
       useStore.getState().notify('Slide template downloaded: open it in PowerPoint, Keynote or Google Slides, with the brand fonts installed.');
+    } catch (e) { failed(e); } finally { setBusy(null); }
+  };
+  const exportLetter = async () => {
+    if (busy) return;
+    setBusy({ label: 'Building letter', p: 0.4 });
+    try {
+      const p = useStore.getState().project;
+      const { brandLetterTemplate } = await import('../export/letterTemplate');
+      downloadBlob(await brandLetterTemplate(p), `${safeName(p.brand.name)}-letter.docx`);
+      useStore.getState().notify('Letter template downloaded: open it in Word, Pages or Google Docs, with the brand fonts installed.');
     } catch (e) { failed(e); } finally { setBusy(null); }
   };
 
@@ -191,7 +202,26 @@ export default function BrandBook() {
             <span className="w-[86px] truncate text-right text-[11px] tabular-nums text-ink-400" title={busy?.label}>{busy ? busy.label : `Page ${Math.min(current + 1, pages.length)} of ${pages.length}`}</span>
             <span className="mx-2 h-5 w-px bg-ink-700" />
             <Button onClick={exportPng} disabled={!!busy} title="Download the current page as a PNG"><ImageIcon size={13} /> Export page PNG</Button>
-            <Button onClick={exportSlides} disabled={!!busy} title="A presentation template in the brand's colours, type and logo (.pptx): PowerPoint, Keynote and Google Slides"><Presentation size={13} /> Slides</Button>
+            <Popover width={272} align="right" button={({ toggle, ref, open }) => (
+              <button ref={ref} type="button" onClick={toggle} disabled={!!busy} title="Office templates in the brand's colours, type and logo"
+                className={clsx('inline-flex h-7 items-center gap-1.5 rounded-[5px] border px-2.5 text-[11.5px] font-medium text-ink-100 disabled:opacity-60', open ? 'border-ink-400 bg-ink-700' : 'border-ink-600 bg-ink-750 hover:border-ink-500 hover:bg-ink-700')}>
+                <LayoutTemplate size={13} /> Templates <ChevronDown size={12} className="text-ink-400" />
+              </button>
+            )}>
+              {(close) => (
+                <div>
+                  <MenuLabel>Office templates in the brand</MenuLabel>
+                  <MenuItem onClick={() => { close(); void exportSlides(); }} hint=".pptx">
+                    <Presentation size={13} className="shrink-0 text-ink-400" />
+                    <span className="min-w-0"><span className="block">Presentation</span><span className="block text-[10.5px] text-ink-500">PowerPoint, Keynote, Google Slides</span></span>
+                  </MenuItem>
+                  <MenuItem onClick={() => { close(); void exportLetter(); }} hint=".docx">
+                    <FileText size={13} className="shrink-0 text-ink-400" />
+                    <span className="min-w-0"><span className="block">Letter</span><span className="block text-[10.5px] text-ink-500">Word, Pages, Google Docs</span></span>
+                  </MenuItem>
+                </div>
+              )}
+            </Popover>
             <Button variant="primary" onClick={exportPdf} disabled={!!busy} className="min-w-[112px]" title={`${safeName(project.brand.name)}-brand-book.pdf`}>
               <FileDown size={13} /> {busy ? `Exporting ${Math.round(busy.p * 100)}%` : 'Export PDF'}
             </Button>
