@@ -55,7 +55,7 @@ function steps(p: Project, marks: Milestone[]): Step[] {
     { id: 'products', title: 'Products', hint: 'Packaging, apparel and print on real dielines', done: designed, view: 'design', action: designed ? undefined : () => s().setGalleryOpen(true) },
     { id: '3d', title: '3D mockups', hint: 'A still, photo or video of a product', done: marks.includes('3d'), view: '3d' },
     { id: 'social', title: 'Social posts', hint: 'A kit of posts, stories and banners with captions', done: posts, view: 'social' },
-    { id: 'book', title: 'Brand book', hint: 'The guidelines as a PDF', done: marks.includes('book') || !!p.book, view: 'book' },
+    { id: 'book', title: 'Brand book', hint: 'The guidelines as a PDF', done: marks.includes('book') || Object.keys(p.book ?? {}).some((k) => k !== 'boardMockups'), view: 'book' },
     { id: 'deliver', title: 'Hand-over', hint: 'One download with everything, website included', done: marks.includes('deliver'), view: 'deliver' },
   ];
 }

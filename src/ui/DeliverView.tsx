@@ -173,7 +173,7 @@ export default function DeliverView() {
               <div className="grid grid-cols-2 gap-3">
                 <div className={clsx('rounded-lg border p-3', plan.book.board ? 'border-ink-600 bg-ink-800/60' : 'border-ink-700')}>
                   <Toggle label={<span className="font-medium">Brand board</span>} checked={plan.book.board} onChange={(board) => set('book', { board })} />
-                  <p className="mt-1.5 pl-[34px] text-[10.5px] leading-snug text-ink-400">Logo, palette, typefaces and the range · PNG + SVG</p>
+                  <p className="mt-1.5 pl-[34px] text-[10.5px] leading-snug text-ink-400">Logo, palette, typefaces and the range{project.book?.boardMockups ? ' in 3D' : ''} · PNG + SVG</p>
                 </div>
                 <div className={clsx('rounded-lg border p-3', plan.book.book ? 'border-ink-600 bg-ink-800/60' : 'border-ink-700')}>
                   <Toggle label={<span className="font-medium">Brand book PDF</span>} checked={plan.book.book} onChange={(book) => set('book', { book })} />

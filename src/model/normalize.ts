@@ -160,7 +160,7 @@ function repairBook(bk: Obj, fix: () => void) {
       bk.values = ok;
     }
   }
-  if (bk.mockups != null && typeof bk.mockups !== 'boolean') drop('mockups');
+  for (const k of ['mockups', 'boardMockups'] as const) if (bk[k] != null && typeof bk[k] !== 'boolean') drop(k);
 }
 
 function repairArt(raw: unknown, ids: Set<string>, fix: () => void): SurfaceArt {

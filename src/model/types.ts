@@ -464,6 +464,8 @@ export interface BrandBookSettings {
   edition?: string;
   /** 3D mockups on the applications pages. */
   mockups?: boolean;
+  /** The brand board's range as 3D mockups rather than flat artwork. */
+  boardMockups?: boolean;
 }
 
 export interface Project {

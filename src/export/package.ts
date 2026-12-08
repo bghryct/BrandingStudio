@@ -436,15 +436,35 @@ export function planItems(project: Project, plan: PackagePlan, env: PlanEnv = {}
   // 03 Brand board
   if (plan.book.board) {
     items.push({
-      id: 'board', group: 'book', label: 'Brand board', detail: 'PNG · SVG', files: 2, seconds: 0, heavy: false, weight: 2,
+      id: 'board', group: 'book', label: 'Brand board', detail: project.book?.boardMockups ? 'PNG · SVG · range as 3D mockups' : 'PNG · SVG', files: 2,
+      seconds: project.book?.boardMockups ? Math.min(8, project.products.length) * 1.2 : 0, heavy: !!project.book?.boardMockups, weight: project.book?.boardMockups ? 6 : 2,
       run: async (ctx) => {
-        const [{ boardPrims, BOARD }, { renderToCanvas, preloadImages }, { primsToSvg }] = await Promise.all([import('../render/board'), import('../render/canvasBackend'), import('../render/svgString')]);
-        const p = boardPrims(project);
+        const [{ boardPrims, boardProducts, BOARD }, { renderToCanvas, preloadImages }, { primsToSvg }] = await Promise.all([import('../render/board'), import('../render/canvasBackend'), import('../render/svgString')]);
+        // The range as the board shows it: 3D mockups (cached, shared with the brand book) or artwork.
+        let mockups: Record<string, string> | undefined;
+        if (project.book?.boardMockups) {
+          // Stills already rendered on screen are reused; the rest come from the package's 3D studio.
+          const { cachedMockups, MOCKUP_SIZE } = await import('../render/book/mockups');
+          const range = boardProducts(project);
+          mockups = cachedMockups(project, range);
+          const todo = range.filter((p) => !mockups![p.id]);
+          if (todo.length) {
+            const studio = await ctx.studio();
+            await studio.applySettings({ transparent: false });
+            for (const [i, p] of todo.entries()) {
+              aborted(ctx.signal);
+              ctx.progress((0.6 * i) / todo.length, `3D mockup · ${p.name}`);
+              await studio.show(project, [p], { signal: ctx.signal, maxPx: 2048 });
+              mockups[p.id] = studio.still(MOCKUP_SIZE.w, MOCKUP_SIZE.h).toDataURL('image/jpeg', 0.9);
+            }
+          }
+        }
+        const p = boardPrims(project, { mockups });
         await preloadImages(p);
-        ctx.progress(0.3);
+        ctx.progress(0.7);
         const canvas = renderToCanvas(p, { x: 0, y: 0, ...BOARD }, 2);
         await ctx.add(`${brand}-brand-board.png`, await canvasPng(canvas));
-        ctx.progress(0.7);
+        ctx.progress(0.85);
         const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${BOARD.w}pt" height="${BOARD.h}pt" viewBox="0 0 ${BOARD.w} ${BOARD.h}">${primsToSvg(p, { pxPerPt: 2, idPrefix: 'bb', outlineText: true })}</svg>\n`;
         await ctx.add(`${brand}-brand-board.svg`, svg);
       },

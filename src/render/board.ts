@@ -1,7 +1,7 @@
 /**
  * The brand board: one composition with the logo, palette (HEX / CMYK / spot), typefaces and
- * every product's flat artwork. Built as display-list primitives, so the same board shows on
- * screen and exports as SVG or PNG.
+ * every product, as flat artwork or as 3D mockups. Built as display-list primitives, so the same
+ * board shows on screen and exports as SVG or PNG.
  */
 import type { Project, Element } from '../model/types';
 import type { Prim } from './primitives';
@@ -11,12 +11,17 @@ import { makeLogo, makeText, textStyle } from '../model/factory';
 import { dielineOf, getTemplate, surfaceOf } from '../products';
 import { luminance, rgbToCmyk } from '../lib/color';
 import { getFamily } from '../engine/fonts';
+import { MOCKUP_SIZE } from './book/mockups';
 
 export const BOARD = { w: 1600, h: 1000 };
 
 const ink = (bg: string) => (luminance(bg) > 0.45 ? '#16151a' : '#ffffff');
 
-export function boardPrims(project: Project): Prim[] {
+/** The products the board shows in its range (the first eight). */
+export const boardProducts = (project: Project) => project.products.slice(0, 8);
+
+/** `mockups`: 3D stills by product id (1200 × 900), shown in place of the flat artwork. */
+export function boardPrims(project: Project, o: { mockups?: Record<string, string> } = {}): Prim[] {
   const k = project.brand;
   const ctx: CompileContext = { project, product: null, surface: null };
   const out: Prim[] = [];
@@ -56,14 +61,21 @@ export function boardPrims(project: Project): Prim[] {
 
   // Products.
   text('Range', x0, 470, 300, 20, { fontFamily: k.fonts.body, fontSize: 11, leading: 13, weight: 700, tracking: 160, textTransform: 'uppercase', color: '#16151a' });
-  const products = project.products.slice(0, 8);
+  const products = boardProducts(project);
   const cols = 4, gap = 16;
   const cw = (BOARD.w - x0 - 60 - gap * (cols - 1)) / cols, ch = 220;
   products.forEach((p, i) => {
     const cx = x0 + (i % cols) * (cw + gap), cy = 500 + Math.floor(i / cols) * (ch + gap);
     out.push({ t: 'path', d: rectPath(cx, cy, cw, ch, 6), fill: '#e7e4de' });
+    const shot = o.mockups?.[p.id];
     const s = dielineOf(p).surfaces[0];
-    if (s) {
+    if (shot) {
+      // The still fills the tile above the caption, cropped to it.
+      const tw = cw, th = ch - 46;
+      const k2 = Math.max(tw / MOCKUP_SIZE.w, th / MOCKUP_SIZE.h);
+      const dw = MOCKUP_SIZE.w * k2, dh = MOCKUP_SIZE.h * k2;
+      out.push({ t: 'group', clip: rectPath(cx, cy, cw, ch, 6), children: [{ t: 'image', href: shot, x: cx + (tw - dw) / 2, y: cy + (th - dh) / 2, w: dw, h: dh, clip: { x: cx, y: cy, w: tw, h: th } }] });
+    } else if (s) {
       const sf = surfaceOf(p, s.id)!;
       const b = sf.bleed;
       const bw = sf.w + 2 * b, bh = sf.h + 2 * b;
