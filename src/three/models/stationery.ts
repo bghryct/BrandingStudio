@@ -905,7 +905,7 @@ export function buildGreetingCard(input: ModelInput): ProductModel {
   const a = makeCard();
   a.set(95 * deg);
   a.card.rotation.y = 80 * deg;
-  a.card.position.set(-1.27 * pw, 0, 0.42 * pw);
+  a.card.position.set(-1.5 * pw, 0, 0.62 * pw);
   const b = makeCard();
   b.card.position.set(0.4 * pw, 0, -0.68 * pw);
   stage.add(a.card, b.card);

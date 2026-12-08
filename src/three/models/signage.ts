@@ -406,7 +406,9 @@ export function buildFlyer(input: ModelInput): ProductModel {
   const sa = sheet((u, v) => Math.pow(Math.max(0, u + v - 1.3) / 0.7, 2) * mm(10) + Math.sin(u * Math.PI) * mm(0.8), fm, bm, fb, bb);
   sa.rotation.x = -Math.PI / 2;
   a.add(sa);
-  const sbInner = sheet((u, v) => Math.pow(Math.max(0, 0.3 - u - v + 0.7) / 0.7, 2) * mm(4), bm, fm, bb, fb);
+  // Its curl lifts the far right corner, clear of the sheet over it: a curl under that sheet would
+  // push up through it.
+  const sbInner = sheet((u, v) => Math.pow(Math.max(0, u - v - 0.5) / 0.5, 2) * mm(4), bm, fm, bb, fb);
   sbInner.rotation.x = -Math.PI / 2;
   bG.add(sbInner);
   // Both clear of the contact shadow's plane a hair above the floor.
