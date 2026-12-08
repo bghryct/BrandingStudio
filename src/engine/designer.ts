@@ -14,6 +14,7 @@ import { mm } from '../model/units';
 import { canGeometry } from '../products/cans';
 import { bottleDef } from '../products/bottles';
 import { cupGeometry } from '../products/drinkware';
+import { noodleGeometry } from '../products/noodles';
 import { designPromo, PROMO_TEMPLATES } from './promoDesigner';
 
 export interface DesignInput { kit: BrandKit; copy: BrandCopy; look: BrandLook; variant: number }
@@ -73,6 +74,7 @@ function sizeLabel(product: Product): string {
     case 'perfume': return '50 ml e · 1.7 fl oz';
     case 'jar': return '60 ml · 2 fl oz';
     case 'pouch': return 'Net wt 250 g · 8.8 oz';
+    case 'noodles': { const s = noodleGeometry(o).size; return `Net wt ${s.g} g · ${s.oz}`; }
     default: return '';
   }
 }
