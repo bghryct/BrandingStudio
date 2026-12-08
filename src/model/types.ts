@@ -449,7 +449,10 @@ export type BookFormat = 'a4' | 'letter' | 'slides';
 
 export type BookSectionId =
   | 'cover' | 'contents' | 'story' | 'logo' | 'variations' | 'clearspace' | 'misuse'
-  | 'colour' | 'typography' | 'graphics' | 'icons' | 'photography' | 'applications' | 'social' | 'stationery' | 'contact';
+  | 'colour' | 'typography' | 'graphics' | 'icons' | 'photography' | 'illustration' | 'applications' | 'social' | 'stationery' | 'contact';
+
+/** How the brand draws (the brand book's illustration direction). */
+export type IllustrationStyle = 'flat' | 'soft' | 'line' | 'geometric' | 'cut-paper';
 
 export interface BrandValue { title: string; text: string }
 
@@ -482,6 +485,8 @@ export interface BrandBookSettings {
   boardMockups?: boolean;
   /** The mood board: the client's reference images (asset ids), in order. */
   mood?: { images?: ID[] };
+  /** The illustration style (unset: read from the tone of voice). */
+  illustration?: IllustrationStyle;
 }
 
 export interface Project {

@@ -12,7 +12,9 @@ import {
   resolveBook, suggestedCopy, type BookPage,
 } from '../render/brandbook';
 import { downloadBlob, safeName } from './projectIO';
-import { Button, Hint, IconButton, Section, Segmented, TextInput, Toggle } from './controls';
+import { Button, Hint, IconButton, Section, Segmented, Select, TextInput, Toggle } from './controls';
+import { ILLUSTRATION_STYLES, illustrationStyleOf } from '../engine/illustration';
+import type { IllustrationStyle } from '../model/types';
 import { markMilestone } from './BrandChecklist';
 import { Popover, MenuItem, MenuLabel } from './social/Popover';
 
@@ -321,6 +323,9 @@ function Sidebar({ settings, pages, onGo, mockups }: { settings: ReturnType<type
     b.off = [...off];
   });
   const reset = (k: keyof BrandBookSettings) => setBook((b) => { delete b[k]; });
+  // The illustration style the tone of voice suggests, for the "automatic" choice.
+  const autoStyle = useMemo(() => illustrationStyleOf({ ...project, book: { ...book, illustration: undefined } }).style, [project.brand, book.tone, project.products]); // eslint-disable-line react-hooks/exhaustive-deps
+  const styleInfo = (id: IllustrationStyle) => ILLUSTRATION_STYLES.find((x) => x.id === id)!;
 
   return (
     <aside className="scroll-thin flex w-[292px] shrink-0 flex-col overflow-y-auto border-r border-ink-700 bg-ink-900">
@@ -382,6 +387,19 @@ function Sidebar({ settings, pages, onGo, mockups }: { settings: ReturnType<type
             )}
           </div>
         )}
+      </Section>
+
+      <Section title="Illustration" id="book.illustration" defaultOpen={false}>
+        <Select<IllustrationStyle | 'auto'>
+          label="Style"
+          value={book.illustration ?? 'auto'}
+          options={[
+            { value: 'auto', label: `From the tone: ${styleInfo(autoStyle).label.toLowerCase()}` },
+            ...ILLUSTRATION_STYLES.map((x) => ({ value: x.id, label: x.label })),
+          ]}
+          onChange={(v) => setBook((b) => { if (v === 'auto') delete b.illustration; else b.illustration = v; })}
+        />
+        <Hint>{styleInfo(book.illustration ?? autoStyle).hint}. The illustration pages draw the brand’s motifs in it.</Hint>
       </Section>
 
       <Section title="Brand story" id="book.story">

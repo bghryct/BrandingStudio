@@ -142,7 +142,8 @@ export function normalizeProject(input: unknown, repairs: Repairs = { count: 0 }
 }
 
 const BOOK_FORMATS: BookFormat[] = ['a4', 'letter', 'slides'];
-const BOOK_SECTIONS: BookSectionId[] = ['cover', 'contents', 'story', 'logo', 'variations', 'clearspace', 'misuse', 'colour', 'typography', 'graphics', 'applications', 'social', 'stationery', 'contact'];
+const BOOK_SECTIONS: BookSectionId[] = ['cover', 'contents', 'story', 'logo', 'variations', 'clearspace', 'misuse', 'colour', 'typography', 'graphics', 'icons', 'photography', 'illustration', 'applications', 'social', 'stationery', 'contact'];
+const ILLUSTRATION_STYLES = ['flat', 'soft', 'line', 'geometric', 'cut-paper'];
 
 /**
  * Brand book settings: every field is optional (unset copy follows the brand), so anything of the
@@ -151,6 +152,7 @@ const BOOK_SECTIONS: BookSectionId[] = ['cover', 'contents', 'story', 'logo', 'v
 function repairBook(bk: Obj, fix: () => void) {
   const drop = (k: string) => { delete bk[k]; fix(); };
   if (bk.format != null && !BOOK_FORMATS.includes(bk.format as BookFormat)) drop('format');
+  if (bk.illustration != null && !ILLUSTRATION_STYLES.includes(bk.illustration as string)) drop('illustration');
   for (const k of ['order', 'off'] as const) {
     if (bk[k] == null) continue;
     if (!Array.isArray(bk[k])) { drop(k); continue; }

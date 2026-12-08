@@ -25,7 +25,7 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 | Brand pattern | Yes | Identity › Brand pattern |
 | Icon set | Yes | Identity › Icons (line, duotone or badge, drawn to match the logo); Brand book › Iconography; Deliver › Logo › Brand icons |
 | Photography direction | Yes | Brand book › Photography: light, grade, framing, subjects, do and don't, crops and delivery; the grade shown on the mood board's pictures or 3D shots |
-| Illustration direction | Not yet | |
+| Illustration direction | Yes | Brand book › Illustration: five styles read from the tone or chosen; the brand's motifs as a scene, a library and spots; line, colour, shape, texture, do and don't; Deliver › Logo › Illustrations (SVG, PNG) |
 
 ## Guidelines and presentation
 
@@ -99,6 +99,5 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 
 ## Gaps, most valuable first
 
-1. **Illustration direction**: a page in the brand book on drawing style.
-2. **Vehicle wrap**: a van with the livery on its sides.
-3. **Umbrella, lanyard**: two more merchandise pieces.
+1. **Vehicle wrap**: a van with the livery on its sides.
+2. **Umbrella, lanyard**: two more merchandise pieces.

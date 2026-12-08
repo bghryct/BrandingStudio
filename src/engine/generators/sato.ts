@@ -41,7 +41,7 @@ function radial(cx: number, cy: number, r: number, stops: GradientStop[]): Radia
 }
 
 /** Deterministic film grain, defined in pt space so it looks the same at any zoom. */
-function grainRaster(w: number, h: number, amount: number): Prim {
+export function grainRaster(w: number, h: number, amount: number): Prim {
   const key = `sato-grain:${hashStr(`${w}x${h}|${amount}`)}`;
   return {
     t: 'raster', key, x: 0, y: 0, w, h, blend: 'overlay', opacity: clamp(amount, 0, 1) * 0.45,

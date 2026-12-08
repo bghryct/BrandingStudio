@@ -21,6 +21,7 @@ export const BOOK_SECTIONS: SectionInfo[] = [
   { id: 'graphics', title: 'Graphic elements', note: 'Patterns and textures' },
   { id: 'icons', title: 'Iconography', note: 'The icon set and how to draw more' },
   { id: 'photography', title: 'Photography', note: 'Light, grade, framing and subjects for every shoot' },
+  { id: 'illustration', title: 'Illustration', note: 'Style, line, colour and motifs for every drawing' },
   { id: 'applications', title: 'Applications', note: 'Packaging and products' },
   { id: 'social', title: 'Social', note: 'Posts, stories and banners' },
   { id: 'stationery', title: 'Stationery', note: 'Cards and letterheads' },
