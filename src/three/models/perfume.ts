@@ -1,147 +1,128 @@
 /**
- * Perfume flacons: thick-walled glass lofted from a rounded-rectangle, round (pillow-edged) or
- * octagonal footprint, split at the fill level so the fragrance tints the lower volume; a metal
- * collar, pump and dip tube; a cube / cylinder / sphere / column / gem cap; and the decoration as
- * a paper label, a screen print on the glass or a frosted etch.
+ * Perfume flacons in heavy, polished glass: the body lofted from its footprint (rounded
+ * rectangle, circle, octagon, chamfered square, pebble) over rows that round, chamfer or step its
+ * edges; the fragrance inside as its own volume, inset by the wall and standing on a thick glass
+ * base, with its level seen through the glass; a crimped metal collar, the dip tube; caps in
+ * metal, lacquer, cut crystal, carved stone or wood; and the decoration as a paper label, a
+ * screen print on the glass or a frosted etch.
  */
-import {
-  BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, MeshPhysicalMaterial, PlaneGeometry, SphereGeometry, Vector2,
-} from 'three';
-import { flaconGeometry } from '../../products/perfume';
+import { BackSide, BufferAttribute, BufferGeometry, Color, CylinderGeometry, FrontSide, Group, LatheGeometry, MeshPhysicalMaterial, PlaneGeometry, SphereGeometry, Vector2 } from 'three';
+import { flaconGeometry, type FlaconGeom } from '../../products/perfume';
 import { mm } from '../../products/geom';
-import { num, str } from '../../products/types';
-import { glassMaterial, liquidGlassMaterial, metalMaterial, printMaterial, revolve, surfaceUV, bleedBox, CAP_COLORS, type GlassKind } from '../build';
+import { num, str, type Opts } from '../../products/types';
+import { printMaterial, revolve, surfaceUV, bleedBox, CAP_COLORS, type GlassKind } from '../build';
 import { compose, applyComposite } from '../finishing';
 import { Bag, type ModelInput, type ProductModel } from './common';
-import { labelPatch, labelMeshes } from './bottle';
+import { labelPatch, labelMeshes, outOfGlass } from './bottle';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { MeshStandardMaterial } from 'three';
+import {
+  chamferFootprint, circleFootprint, fillet, flatCap, loft, polygonFootprint, roundedRectFootprint, superellipseFootprint, wrapGrid,
+  type Footprint, type LoftRow,
+} from '../glass/geometry';
+import { crystalMaterial, hardwareMaterial, liquidMaterial, liquidSurfaceMaterial, polishedGlass, stoneMaterial, woodMaterial } from '../glass/materials';
 
-type Footprint = (inset: number) => [number, number][];
+interface Solid { fp: Footprint; rows: LoftRow[]; faceted: boolean }
 
-function roundedRectFootprint(W: number, D: number, rc: number): Footprint {
-  return (inset) => {
-    const w = W / 2 - inset, d = D / 2 - inset, r = Math.max(0.01, Math.min(rc - inset, w, d));
-    const pts: [number, number][] = [];
-    const corner = (cx: number, cz: number, a0: number) => { for (let i = 0; i <= 8; i++) { const a = a0 + (i / 8) * (Math.PI / 2); pts.push([cx + r * Math.cos(a), cz + r * Math.sin(a)]); } };
-    corner(w - r, d - r, 0); corner(-w + r, d - r, Math.PI / 2); corner(-w + r, -d + r, Math.PI); corner(w - r, -d + r, 1.5 * Math.PI);
-    return pts;
-  };
+/** Rows from y0 to y1, rounding the bottom and/or top edge with radius r. */
+function rounded(y0: number, y1: number, r: number, roundBottom: boolean, roundTop: boolean, rTop = r): LoftRow[] {
+  const out: LoftRow[] = [];
+  const N = 7;
+  if (roundBottom) for (let i = 0; i <= N; i++) { const a = (i / N) * (Math.PI / 2); out.push({ y: y0 + r * (1 - Math.cos(a)), inset: r * (1 - Math.sin(a)) }); }
+  else out.push({ y: y0, inset: 0 });
+  if (roundTop) for (let i = 0; i <= N; i++) { const a = (i / N) * (Math.PI / 2); out.push({ y: y1 - rTop + rTop * Math.sin(a), inset: rTop * (1 - Math.cos(a)) }); }
+  else out.push({ y: y1, inset: 0 });
+  return out.filter((v, i, a) => i === 0 || v.y > a[i - 1].y + 1e-4 || v.inset !== a[i - 1].inset);
 }
 
-function octagonFootprint(W: number): Footprint {
-  return (inset) => {
-    const R = (W / 2 - inset) / Math.cos(Math.PI / 8);
-    const pts: [number, number][] = [];
-    for (let k = 0; k < 8; k++) { const a = Math.PI / 8 + (k * Math.PI) / 4; pts.push([R * Math.sin(a), R * Math.cos(a)]); }
-    return pts;
-  };
+/** A body of revolution-like profile from an angle range: y(φ), radius fraction(φ). */
+function arcRows(n: number, f: (t: number) => { y: number; inset: number }): LoftRow[] {
+  const out: LoftRow[] = [];
+  for (let i = 0; i <= n; i++) out.push(f(i / n));
+  return out;
 }
 
-/** Loft a footprint over rows [y, inset], capped at either end; normals face outward. */
-function loft(fp: Footprint, rowsIn: [number, number][], flat: boolean, capBottom = true, capTop = true): BufferGeometry {
-  const rings = rowsIn.map(([y, inset]) => fp(inset).map(([x, z]) => [x, y, z] as [number, number, number]));
-  const n = rings[0].length;
-  const pos: number[] = [];
-  for (const ring of rings) for (const p of ring) pos.push(...p);
-  const cb = pos.length / 3; pos.push(0, rings[0][0][1], 0);
-  const ct = pos.length / 3; pos.push(0, rings[rings.length - 1][0][1], 0);
-  // Footprints run counter-clockwise seen from above (+y): outward quads are (a, d, c), (a, c, b).
-  const idx: number[] = [];
-  for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < n; i++) {
-    const a = j * n + i, b = j * n + ((i + 1) % n), c = (j + 1) * n + ((i + 1) % n), d = (j + 1) * n + i;
-    idx.push(a, c, b, a, d, c);
+/** The outer glass of each flacon: footprint, rows (height, inset) and shading. */
+function flaconSolid(g: FlaconGeom): Solid {
+  const { W, D, H } = g;
+  switch (g.shape) {
+    case 'round': {
+      // A cylinder with pillowed (quarter-round) edges.
+      return { fp: circleFootprint(W / 2, 128), rows: rounded(0, H, g.round, true, true), faceted: false };
+    }
+    case 'faceted': return { fp: polygonFootprint(W / 2, 8), rows: rounded(0, H, mm(1.5), true, true), faceted: true };
+    case 'square': {
+      // Polished bevels all round: chamfered vertical edges and a crisp bevel at foot and shoulder.
+      const c = mm(2.4);
+      return { fp: chamferFootprint(W, W, g.round), rows: [{ y: 0, inset: c }, { y: c, inset: 0, crease: true }, { y: H - c, inset: 0, crease: true }, { y: H, inset: c, crease: true }], faceted: true };
+    }
+    case 'deco': {
+      // Art Deco: a tall block stepping in towards the collar in three tiers.
+      const c = mm(1.4);
+      const s = Math.max(mm(1.2), Math.min(mm(2.6), (D - g.collarD - 2 * c - mm(1)) / 6));
+      const y1 = H * 0.7, h1 = H * 0.085, h2 = H * 0.075;
+      const rows: LoftRow[] = [
+        { y: 0, inset: c }, { y: c, inset: 0, crease: true }, { y: y1, inset: 0, crease: true }, { y: y1, inset: s, crease: true },
+        { y: y1 + h1, inset: s, crease: true }, { y: y1 + h1, inset: 2 * s, crease: true }, { y: y1 + h1 + h2, inset: 2 * s, crease: true },
+        { y: y1 + h1 + h2, inset: 3 * s, crease: true }, { y: H - c, inset: 3 * s, crease: true }, { y: H, inset: 3 * s + c, crease: true },
+      ];
+      return { fp: roundedRectFootprint(W, D, g.round, 4), rows, faceted: false };
+    }
+    case 'column': return { fp: circleFootprint(W / 2, 128), rows: rounded(0, H, mm(2.5), true, true, mm(7)), faceted: false };
+    case 'sphere': {
+      // A spheroid on a flat foot, its top flattened for the collar.
+      const R = W / 2, rf = 0.55, rt = Math.min(0.9, (g.collarD / 2 + mm(3.5)) / R);
+      const pf = -Math.asin(Math.sqrt(1 - rf * rf)), pt = Math.asin(Math.sqrt(1 - rt * rt));
+      const b = H / (Math.sin(pt) - Math.sin(pf)), yc = -b * Math.sin(pf);
+      return { fp: circleFootprint(R, 128), rows: arcRows(30, (t) => { const p = pf + (pt - pf) * t; return { y: Math.max(0, Math.min(H, yc + b * Math.sin(p))), inset: R * (1 - Math.cos(p)) }; }), faceted: false };
+    }
+    case 'pebble': {
+      // A smooth river stone: a superellipse footprint, a softly squared vertical section.
+      const m = D / 2, pv = 2.6, rf = 0.62, rt = Math.min(0.9, (g.collarD / 2 + mm(2.5)) / m);
+      const pf = -Math.acos(Math.pow(rf, pv / 2)), pt = Math.acos(Math.pow(rt, pv / 2));
+      const S = (p: number) => Math.sign(Math.sin(p)) * Math.pow(Math.abs(Math.sin(p)), 2 / pv);
+      const b = H / (S(pt) - S(pf)), yc = -b * S(pf);
+      return { fp: superellipseFootprint(W, D, 2.4, 128), rows: arcRows(28, (t) => { const p = pf + (pt - pf) * t; return { y: Math.max(0, Math.min(H, yc + b * S(p))), inset: m * (1 - Math.pow(Math.abs(Math.cos(p)), 2 / pv)) }; }), faceted: false };
+    }
+    default: return { fp: roundedRectFootprint(W, D, g.round), rows: rounded(0, H, mm(3.5), true, true), faceted: false };
   }
-  const last = (rings.length - 1) * n;
-  for (let i = 0; i < n; i++) {
-    if (capBottom) idx.push(cb, i, (i + 1) % n);
-    if (capTop) idx.push(ct, last + ((i + 1) % n), last + i);
-  }
-  let g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  // Check orientation on the first side vertex; flip the winding if the normals point inward.
-  const p0 = g.getAttribute('position'), n0 = g.getAttribute('normal');
-  const k = n; // a vertex of the second ring
-  if (p0.getX(k) * n0.getX(k) + p0.getZ(k) * n0.getZ(k) < 0) {
-    for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
-    g.setIndex(idx);
-  }
-  if (flat) g = g.toNonIndexed();
-  g.computeVertexNormals();
-  return g;
 }
 
-/** Rows for a part from y0 to y1, rounding the bottom and/or top edge with radius r. */
-function rows(y0: number, y1: number, r: number, roundBottom: boolean, roundTop: boolean): [number, number][] {
-  const out: [number, number][] = [];
-  const N = 6;
-  if (roundBottom) for (let i = 0; i <= N; i++) { const a = (i / N) * (Math.PI / 2); out.push([y0 + r * (1 - Math.cos(a)), r * (1 - Math.sin(a))]); }
-  else out.push([y0, 0]);
-  if (roundTop) for (let i = 0; i <= N; i++) { const a = (i / N) * (Math.PI / 2); out.push([y1 - r + r * Math.sin(a), r * (1 - Math.cos(a))]); }
-  else out.push([y1, 0]);
-  return out.filter((v, i, a) => i === 0 || v[0] > a[i - 1][0] + 1e-4);
+/** Inset of the outer rows at a height (the innermost where rows share a height). */
+function insetAt(rows: LoftRow[], y: number): number {
+  let best = -1;
+  for (let i = 0; i < rows.length - 1; i++) {
+    const a = rows[i], b = rows[i + 1];
+    if (y < a.y - 1e-6 || y > b.y + 1e-6) continue;
+    const v = b.y - a.y < 1e-6 ? Math.max(a.inset, b.inset) : a.inset + ((b.inset - a.inset) * (y - a.y)) / (b.y - a.y);
+    best = Math.max(best, v);
+  }
+  return best < 0 ? rows[rows.length - 1].inset : best;
 }
 
-export function buildPerfume(input: ModelInput): ProductModel {
-  const o = input.options;
-  const g = flaconGeometry(o);
-  const bag = new Bag();
-  const group = new Group();
-  const glass = str(o, 'glass', 'flint') as GlassKind;
-  const base = mm(9); // thick glass base
-  const yL = Math.min(g.H - mm(4), base + num(o, 'fill', 0.8) * (g.H - base - mm(6)));
-  const liquidColor = str(o, 'liquidColor', '#f2c98a');
-  const lm = liquidGlassMaterial(glass, liquidColor, g.D, input.scale, 0.35);
-  const gm = glassMaterial(glass, mm(5), input.scale);
-  gm.thickness = mm(14);
-  const rr = Math.min(g.round, mm(6));
-
-  // Three bands of one solid: the thick glass base, the fragrance, and the empty glass above it.
-  // Only the outside bottom, the liquid surface and the top are capped, so no two faces share a
-  // plane at the fill line (they used to fight there).
-  const baseGlass = glassMaterial(glass, mm(9), input.scale);
-  if (g.shape === 'round') {
-    const R = g.W / 2, re = g.round;
-    const prof: [number, number][] = [[0, 0], [0, R - re]];
-    for (let i = 1; i <= 8; i++) { const a = (i / 8) * (Math.PI / 2); prof.push([re * (1 - Math.cos(a)), R - re + re * Math.sin(a)]); }
-    prof.push([g.H - re, R]);
-    for (let i = 1; i <= 8; i++) { const a = (i / 8) * (Math.PI / 2); prof.push([g.H - re + re * Math.sin(a), R - re * (1 - Math.cos(a))]); }
-    prof.push([g.H, 0]);
-    const rAt = (y: number) => { for (let i = 0; i < prof.length - 1; i++) if (y >= prof[i][0] && y <= prof[i + 1][0] && prof[i + 1][0] > prof[i][0]) return prof[i][1] + ((prof[i + 1][1] - prof[i][1]) * (y - prof[i][0])) / (prof[i + 1][0] - prof[i][0]); return R; };
-    const at = (y: number): [number, number] => [y, rAt(y)];
-    const bottom = [...prof.filter(([y]) => y < base), at(base)];
-    const fluid = [at(base), ...prof.filter(([y]) => y > base && y < yL), at(yL), [yL + mm(0.4), rAt(yL) * 0.8] as [number, number], [yL + mm(0.5), 0] as [number, number]];
-    const upper = [at(yL), ...prof.filter(([y]) => y > yL)];
-    bag.mesh(revolve(bottom, 96), baseGlass, group);
-    bag.mesh(revolve(fluid, 96), lm, group);
-    bag.mesh(revolve(upper, 96), gm, group);
-  } else {
-    const fp = g.shape === 'faceted' ? octagonFootprint(g.W) : roundedRectFootprint(g.W, g.D, rr);
-    const rad = g.shape === 'faceted' ? mm(1.5) : mm(3.5);
-    const flat = g.shape === 'faceted';
-    const lowRows = rows(0, yL, rad, true, false);
-    bag.mesh(loft(fp, lowRows.filter(([y]) => y <= base).concat([[base, 0]]), flat, true, false), baseGlass, group);
-    bag.mesh(loft(fp, [[base, 0] as [number, number], ...lowRows.filter(([y]) => y > base)], flat, false, true), lm, group);
-    bag.mesh(loft(fp, rows(yL, g.H, rad, false, true), flat, false, true), gm, group);
-  }
-
-  // Collar, pump and dip tube.
-  const collar = metalMaterial(str(o, 'capMaterial') === 'silver' ? '#d6d9dd' : '#d8b25a', 0.2);
-  bag.mesh(new CylinderGeometry(g.collarD / 2, g.collarD / 2 + mm(0.6), g.collarH, 48).translate(0, g.H + g.collarH / 2, 0), collar, group);
-  bag.mesh(new CylinderGeometry(mm(1.6), mm(1.6), mm(6), 16).translate(0, g.H + g.collarH + mm(3), 0), collar.clone(), group);
-  bag.mesh(new CylinderGeometry(mm(0.9), mm(0.9), g.H - base - mm(2), 12).translate(0, base + (g.H - base) / 2, 0), new MeshPhysicalMaterial({ color: '#eef1f2', roughness: 0.3, transmission: 0, opacity: 0.9 }), group);
-
-  // Cap.
-  const capKind = str(o, 'cap', 'cube');
+function capMaterial(bag: Bag, o: Opts, scale: number, size: number): MeshPhysicalMaterial {
   const cm = str(o, 'capMaterial', 'gold');
-  const look = cm === 'color' ? { color: str(o, 'capColor', '#8e2c48'), metal: 0, rough: 0.18 } : CAP_COLORS[cm] ?? CAP_COLORS.gold;
-  const capMat = cm === 'glass' ? glassMaterial('flint', mm(10), input.scale) : new MeshPhysicalMaterial({ color: new Color(look.color), metalness: look.metal, roughness: look.rough, clearcoat: look.metal ? 0 : 0.8, clearcoatRoughness: 0.1 });
-  const y0 = g.H + g.collarH - mm(1);
-  let capGeo: BufferGeometry;
+  switch (cm) {
+    case 'glass': case 'crystal': return crystalMaterial(scale, size * 0.5);
+    case 'wood': return woodMaterial(bag, 'oak', 1 / mm(30));
+    case 'walnut': return woodMaterial(bag, 'walnut', 1 / mm(30));
+    case 'marble': case 'onyx': return stoneMaterial(bag, cm, 1 / mm(48));
+    case 'color': return new MeshPhysicalMaterial({ color: new Color(str(o, 'capColor', '#8e2c48')), metalness: 0, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05 });
+    default: {
+      const look = CAP_COLORS[cm] ?? CAP_COLORS.gold;
+      // Polished metal: a warm, bright gold (the flat faces mirror a grey studio).
+      return look.metal
+        ? new MeshPhysicalMaterial({ color: new Color(cm === 'silver' ? '#e4e7ea' : '#efcd79'), metalness: 1, roughness: 0.2, envMapIntensity: 1.4 })
+        : new MeshPhysicalMaterial({ color: new Color(look.color), metalness: 0, roughness: look.rough, clearcoat: 1, clearcoatRoughness: 0.06 });
+    }
+  }
+}
+
+/** The cap's form, sitting on y0. */
+function capGeometry(kind: string, g: FlaconGeom, y0: number): BufferGeometry {
   const s = Math.min(g.W * 0.55, mm(34));
-  switch (capKind) {
+  const deep = g.shape === 'rect' || g.shape === 'deco' || g.shape === 'pebble';
+  switch (kind) {
     case 'cylinder': {
       // Turned cylinder with eased edges.
       const r = g.collarD * 0.95, h = mm(26), e = mm(2);
@@ -149,51 +130,168 @@ export function buildPerfume(input: ModelInput): ProductModel {
       for (let i = 0; i <= 6; i++) { const a = (i / 6) * (Math.PI / 2); pts.push(new Vector2(r - e + e * Math.sin(a), e - e * Math.cos(a))); }
       for (let i = 0; i <= 6; i++) { const a = (i / 6) * (Math.PI / 2); pts.push(new Vector2(r - e + e * Math.cos(a), h - e + e * Math.sin(a))); }
       pts.push(new Vector2(0.01, h));
-      capGeo = new LatheGeometry(pts, 72).translate(0, y0, 0);
-      break;
+      return new LatheGeometry(pts, 72).translate(0, y0, 0);
     }
-    case 'sphere': capGeo = new SphereGeometry(mm(17), 64, 48).translate(0, y0 + mm(15), 0); break;
-    case 'tall': capGeo = new CylinderGeometry(g.collarD * 0.62, g.collarD * 0.7, mm(50), 48).translate(0, y0 + mm(25), 0); break;
+    case 'sphere': return new SphereGeometry(mm(17), 64, 48).translate(0, y0 + mm(15), 0);
+    case 'tall': return new CylinderGeometry(g.collarD * 0.62, g.collarD * 0.7, mm(50), 48).translate(0, y0 + mm(25), 0);
     case 'faceted': {
       const r = mm(16);
-      capGeo = new LatheGeometry([new Vector2(0.01, 0), new Vector2(r * 0.75, 0), new Vector2(r, r * 0.45), new Vector2(r * 0.8, r * 1.4), new Vector2(0.01, r * 1.9)], 8).toNonIndexed();
-      capGeo.computeVertexNormals();
-      capGeo.translate(0, y0, 0);
-      break;
+      const geo = new LatheGeometry([new Vector2(0.01, 0), new Vector2(r * 0.75, 0), new Vector2(r, r * 0.45), new Vector2(r * 0.8, r * 1.4), new Vector2(0.01, r * 1.9)], 8).toNonIndexed();
+      geo.computeVertexNormals();
+      return geo.translate(0, y0, 0);
     }
-    default: capGeo = new RoundedBoxGeometry(s, s, s * (g.shape === 'rect' ? Math.min(1, g.D / g.W + 0.25) : 1), 4, mm(1.6)).translate(0, y0 + s / 2, 0);
+    case 'bevel': {
+      // A cut block: chamfered corners, a crisp foot bevel and a broad bevel onto a flat table.
+      const w = s * 1.04, d = deep ? w * Math.min(1, g.D / g.W + 0.3) : w, h = s * 0.92;
+      const b = mm(1.6), t = Math.min(mm(5.5), h * 0.22);
+      return loft(chamferFootprint(w, d, Math.min(w, d) * 0.2), [{ y: 0, inset: b }, { y: b, inset: 0, crease: true }, { y: h - t, inset: 0, crease: true }, { y: h, inset: t, crease: true }], { faceted: true }).translate(0, y0, 0);
+    }
+    case 'pebble': {
+      // Carved stone: a smooth, slightly flattened pebble.
+      const w = s * 1.25, d = s * 0.85, h = s * 0.78, m = d / 2;
+      const pf = -Math.PI / 2 * 0.72, pt = Math.PI / 2 * 0.93;
+      const b = h / (Math.sin(pt) - Math.sin(pf)), yc = -b * Math.sin(pf);
+      return loft(superellipseFootprint(w, d, 2.3, 96), arcRows(22, (q) => { const p = pf + (pt - pf) * q; return { y: yc + b * Math.sin(p), inset: m * (1 - Math.cos(p)) * 0.98 }; })).translate(0, y0, 0);
+    }
+    case 'sculpted': {
+      // A sculpted bud: twisting flutes rising to a soft point.
+      const R0 = s * 0.46, h = s * 1.3;
+      const geo = wrapGrid(12 * 14, 64, (a, v) => {
+        if (v === 0) return [y0, 0];
+        const t = (v - 1 / 64) / (1 - 1 / 64);
+        const body = R0 * (0.58 + 0.5 * Math.sin(Math.PI * Math.pow(t, 0.72))) * (1 - Math.pow(t, 5)) + R0 * 0.02;
+        const flute = Math.pow(Math.abs(Math.cos(6 * (a + 0.9 * t))), 0.6) - 0.62;
+        const r = t >= 1 ? 0 : body * (1 + 0.09 * flute * (1 - t * 0.6));
+        return [y0 + Math.max(0, t) * h, Math.max(0, r)];
+      });
+      return geo;
+    }
+    default: return new RoundedBoxGeometry(s, s, s * (g.shape === 'rect' ? Math.min(1, g.D / g.W + 0.25) : 1), 4, mm(1.6)).translate(0, y0 + s / 2, 0);
   }
-  bag.mesh(capGeo, capMat, group);
+}
+
+/** Decoration geometry on the front (angle 0) or back (π) of the flacon. */
+function decoGeometry(g: FlaconGeom, solid: Solid, side: 'front' | 'back', box: { x: number; y: number; w: number; h: number }): BufferGeometry {
+  let geo: BufferGeometry;
+  if (g.face === 'curved') {
+    // Projected onto the pebble's curved front.
+    const nx = 36, ny = 18, p = 2.4;
+    const pos = new Float32Array((nx + 1) * (ny + 1) * 3), uvs = new Float32Array((nx + 1) * (ny + 1) * 2);
+    let k = 0;
+    const front = (x: number, y: number) => {
+      const ins = insetAt(solid.rows, y);
+      const a = g.W / 2 - ins, b = g.D / 2 - ins;
+      return b * Math.pow(Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(x) / a), p)), 1 / p);
+    };
+    const e = mm(0.5);
+    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
+      const u = i / nx, v = j / ny;
+      const x = (u - 0.5) * g.decoW, y = g.decoY + g.decoH * (1 - v);
+      // Stand clear of the glass by the same distance however steeply the front curves away.
+      const zx = (front(x + e, y) - front(x - e, y)) / (2 * e), zy = (front(x, y + e) - front(x, y - e)) / (2 * e);
+      const z = front(x, y) + mm(0.4) * Math.sqrt(1 + zx * zx + zy * zy);
+      pos[3 * k] = x; pos[3 * k + 1] = y; pos[3 * k + 2] = z;
+      const t = surfaceUV(box, u * g.decoW, v * g.decoH);
+      uvs[2 * k] = t[0]; uvs[2 * k + 1] = t[1];
+      k++;
+    }
+    const idx: number[] = [];
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 2, d = a + nx + 1;
+      idx.push(a, d, c, a, c, b);
+    }
+    geo = new BufferGeometry();
+    geo.setAttribute('position', new BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new BufferAttribute(uvs, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+  } else {
+    geo = new PlaneGeometry(g.decoW, g.decoH);
+    const uv = geo.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) {
+      const [u, v] = surfaceUV(box, uv.getX(i) * g.decoW, (1 - uv.getY(i)) * g.decoH);
+      uv.setXY(i, u, v);
+    }
+    geo.translate(0, g.decoY + g.decoH / 2, g.faceZ + mm(0.25));
+  }
+  if (side === 'back') geo.rotateY(Math.PI);
+  return geo;
+}
+
+export function buildPerfume(input: ModelInput): ProductModel {
+  const o = input.options;
+  const g = flaconGeometry(o);
+  const bag = new Bag();
+  const group = new Group();
+  const kind = str(o, 'glass', 'flint') as GlassKind;
+  const solid = flaconSolid(g);
+
+  // Heavy glass: one solid body, deep refraction in its thick base.
+  const glass = polishedGlass(kind, g.wall * 2.5, input.scale, { internal: kind === 'amber' || kind === 'smoke' ? 0.5 : 0.95, base: { y: g.base, thickness: g.D * 1.2 } });
+  bag.mesh(loft(solid.fp, solid.rows, { faceted: solid.faceted }), glass, group);
+
+  // The fragrance: the cavity (inset by the wall, its foot rounded) filled to the level.
+  const cavTop = g.H - g.top;
+  const yL = Math.min(cavTop, g.base + mm(1.5) + num(o, 'fill', 0.8) * (cavTop - g.base - mm(1.5)));
+  const liquidColor = str(o, 'liquidColor', '#f2c98a');
+  const inner = (y: number) => insetAt(solid.rows, y) + g.wall;
+  const f = mm(2);
+  const lrows: LoftRow[] = [
+    { y: g.base, inset: inner(g.base) + f }, { y: g.base + f * 0.3, inset: inner(g.base + f * 0.3) + f * 0.29 }, { y: g.base + f * 0.7, inset: inner(g.base + f * 0.7) + f * 0.05 },
+  ];
+  for (const r of solid.rows) if (r.y > g.base + f && r.y < yL) lrows.push({ y: r.y, inset: r.inset + g.wall, crease: r.crease });
+  lrows.push({ y: yL, inset: inner(yL), crease: true });
+  const lm = liquidMaterial(liquidColor, g.D, input.scale, kind, 0.4);
+  bag.mesh(loft(solid.fp, lrows, { faceted: solid.faceted }), lm, group, false);
+  // Its surface seen from above (raster only: the volume's own top is hidden behind the glass).
+  const surf = bag.mesh(flatCap(solid.fp, inner(yL), yL + mm(0.05), false), liquidSurfaceMaterial(liquidColor, g.D, input.scale), group, false);
+  surf.userData.shadowOnly = true;
+
+  // Collar (a crimped ferrule), the actuator stem and the dip tube.
+  const cm = str(o, 'capMaterial', 'gold');
+  const silver = ['silver', 'crystal', 'glass', 'marble', 'onyx'].includes(cm);
+  const collar = hardwareMaterial(silver ? 'silver' : 'gold', 0.16);
+  const rC = g.collarD / 2, H = g.H, cH = g.collarH;
+  // Under a clear cap the actuator would show as a peg multiplied in every facet: a flat top there.
+  const clearCap = cm === 'crystal' || cm === 'glass';
+  const ferrule = fillet([
+    [H - mm(0.4), 0], [H - mm(0.4), rC + mm(0.2), mm(0.4)], [H + mm(1.6), rC + mm(0.3), mm(0.5)], [H + mm(2.1), rC - mm(0.15), mm(0.3)], [H + cH - mm(1.2), rC - mm(0.15), mm(1.3)], [H + cH, rC - mm(2.4), mm(0.5)],
+    ...(clearCap ? [[H + cH, 0, 0] as [number, number, number]] : [[H + cH, mm(2.4), mm(0.4)], [H + cH + mm(4.5), mm(2.4), mm(1)], [H + cH + mm(4.5), 0, 0]] as [number, number, number][]),
+  ], 5);
+  bag.mesh(revolve(ferrule, 72), collar, group);
+  const tubeTop = H - mm(1), tubeBot = g.base + mm(1.2);
+  const tube = (y0: number, y1: number, color: string) => { if (y1 > y0) bag.mesh(new CylinderGeometry(mm(1.05), mm(1.05), y1 - y0, 14).translate(mm(0.6), (y0 + y1) / 2, 0), new MeshPhysicalMaterial({ color: new Color(color), roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.2 }), group, false); };
+  tube(Math.max(tubeBot, yL), tubeTop, '#e8eded');
+  tube(tubeBot, Math.min(yL, tubeTop), `#${new Color(liquidColor).lerp(new Color('#ffffff'), 0.4).getHexString()}`);
+
+  // Cap.
+  const y0 = H + cH - mm(1);
+  const capKind = str(o, 'cap', 'cube');
+  bag.mesh(capGeometry(capKind, g, y0), capMaterial(bag, o, input.scale, Math.min(g.W * 0.55, mm(34))), group);
 
   // Decoration.
   const decoKind = str(o, 'deco', 'label');
-  const decos: { id: string; mat: MeshPhysicalMaterial; back: MeshStandardMaterial | null }[] = [];
-  for (const sid of ['front', 'back']) {
+  const decos: { id: string; mat: MeshPhysicalMaterial; back: MeshStandardMaterial | null; under?: MeshPhysicalMaterial }[] = [];
+  for (const sid of ['front', 'back'] as const) {
     const s2 = input.dieline.surfaces.find((x) => x.id === sid);
     if (!s2) continue;
     const box = bleedBox(s2);
-    const mat = printMaterial({ side: DoubleSide, bumpScale: 0.6 });
-    let geo: BufferGeometry;
-    if (g.shape === 'round') {
-      geo = labelPatch([[0, g.W / 2], [g.H, g.W / 2]], g.decoW, g.decoY, g.decoH, sid === 'front' ? 0 : Math.PI, s2, mm(0.2));
-    } else {
-      geo = new PlaneGeometry(g.decoW, g.decoH);
-      const uv = geo.getAttribute('uv');
-      for (let i = 0; i < uv.count; i++) {
-        const [u, v] = surfaceUV(box, uv.getX(i) * g.decoW, (1 - uv.getY(i)) * g.decoH);
-        uv.setXY(i, u, v);
-      }
-      const zf = (g.shape === 'faceted' ? g.W / 2 : g.D / 2) + mm(0.25);
-      geo.translate(0, g.decoY + g.decoH / 2, zf);
-      if (sid === 'back') geo.rotateY(Math.PI);
-    }
+    const geo = g.face === 'wrap'
+      ? labelPatch(solid.rows.map((r) => [r.y, g.W / 2 - r.inset] as [number, number]), g.decoW, g.decoY, g.decoH, sid === 'front' ? 0 : Math.PI, s2, mm(0.22))
+      : decoGeometry(g, solid, sid, box);
     if (decoKind === 'label') {
-      mat.dispose();
       const lm2 = labelMeshes(bag, geo, group, 'white', s2);
       decos.push({ id: sid, mat: lm2.mat, back: lm2.back });
     } else {
+      // Ink on the glass: its face drawn with the glass (out of what the glass looks through, or
+      // it showed again as a refracted ghost beside itself); its underside, seen through the
+      // flacon from behind, with the set.
+      const mat = printMaterial({ side: FrontSide, bumpScale: 0.6 });
+      outOfGlass(mat);
       bag.mesh(geo, mat, group, false);
-      decos.push({ id: sid, mat, back: null });
+      const under = printMaterial({ side: BackSide, bumpScale: 0.6 });
+      bag.mesh(geo, under, group, false);
+      decos.push({ id: sid, mat, back: null, under });
     }
   }
 
@@ -211,12 +309,14 @@ export function buildPerfume(input: ModelInput): ProductModel {
           mode: decoKind === 'label' ? 'opaque' : decoKind === 'etched' ? 'etched' : 'clear', widthPt: bleedBox(s2).w, anisotropy: input.anisotropy,
         });
         bag.setComposite(d.id, c);
-        applyComposite(d.mat, c);
-        // Ink and frosting are cut out (alpha test / hash) rather than blended, so they render with
-        // the opaque objects and show through the glass from the other side as well.
-        if (decoKind !== 'label') { d.mat.transparent = false; d.mat.alphaTest = decoKind === 'screen' ? 0.5 : 0; d.mat.alphaHash = decoKind === 'etched'; }
-        if (decoKind === 'etched') { d.mat.map = null; d.mat.color.set('#eef3f4'); d.mat.opacity = 0.75; d.mat.roughness = 1; }
-        d.mat.needsUpdate = true;
+        for (const m of d.under ? [d.mat, d.under] : [d.mat]) {
+          applyComposite(m, c);
+          // Ink and frosting are cut out (alpha test / hash) rather than blended, so they render
+          // as solid surfaces and show through the glass from the other side as well.
+          if (decoKind !== 'label') { m.transparent = false; m.alphaTest = decoKind === 'screen' ? 0.5 : 0; m.alphaHash = decoKind === 'etched'; }
+          if (decoKind === 'etched') { m.map = null; m.color.set('#eef3f4'); m.opacity = 0.75; m.roughness = 1; }
+          m.needsUpdate = true;
+        }
       }
     },
     dispose: () => bag.dispose(),
