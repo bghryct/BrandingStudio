@@ -55,21 +55,53 @@ export function buildPillow(input: ModelInput): ProductModel {
   mat.normalMap = bag.texture(tiledNormal(board.value === 'kraft' ? 'kraft' : 'paper', box.w / mm(22), box.h / mm(22)));
   mat.normalScale = new Vector2(0.3, 0.3);
   bag.add(mat);
-  let meshes: { front: BufferGeometry; back: BufferGeometry } | null = null;
-  const build = (thick: number) => {
-    const t = (u: number, v: number) => {
-      const d = (e * Math.sin(Math.PI * v)) / L;
-      const taper = d > 0 ? sstep(0, d * 1.6 + 1e-4, Math.min(u, 1 - u)) : 0;
-      return (thick / 2) * Math.pow(Math.sin(Math.PI * v), 0.75) * taper;
-    };
-    const front = grid(L, W, 80, 40, (u, v) => ({ x: (u - 0.5) * L, y: T / 2 + t(u, v), z: (v - 0.5) * W * 0.97, uv: surfaceUV(box, pf.x + u * L, pf.y + v * W) }));
-    const back = grid(L, W, 80, 40, (u, v) => ({ x: (u - 0.5) * L, y: T / 2 - t(u, v), z: (0.5 - v) * W * 0.97, uv: surfaceUV(box, pb.x + u * L, pb.y + v * W) }));
-    flipIfInward(front, 1, null);
-    flipIfInward(back, -1, null);
-    return { front, back };
+  /**
+   * Each face is a shallow vault across its width, flat along its length, between two curved
+   * creases (arcs on the net, e deep). Beyond each crease a lens-shaped flap turns in towards the
+   * middle plane: the top and bottom flaps meet there, closing the end in a rounded lip. Three
+   * pieces per face (flap, face, flap) so the creases stay crisp.
+   */
+  type Piece = { geo: BufferGeometry; side: 1 | -1 };
+  const build = (thick: number): Piece[] => {
+    const h = (v: number) => (thick / 2) * Math.pow(Math.sin(Math.PI * v), 0.9);
+    const depth = (v: number) => e * Math.sin(Math.PI * v);
+    // The vault's chord is a touch narrower than the flat width it is made of.
+    const zOf = (v: number) => (v - 0.5) * (W - 0.12 * thick);
+    const out: Piece[] = [];
+    for (const side of [1, -1] as const) {
+      const panel = side === 1 ? pf : pb;
+      const at = (x: number, v: number) => {
+        // x along the net (0…L between the end lines); the creases are at depth(v) inside them.
+        const d = depth(v), hv = h(v);
+        let px = x, py = hv;
+        const flap = x < d ? d - x : x > L - d ? x - (L - d) : 0;
+        if (flap > 0) {
+          const c = x < d ? d : L - d, dir = x < d ? -1 : 1;
+          const reach = 2 * d;
+          // The flap hinges down from the crease; its tip reaches the middle plane when it can.
+          const drop = Math.min(hv, reach * 0.98);
+          const k = flap / Math.max(reach, 1e-6);
+          const run = Math.sqrt(Math.max(0, reach * reach - drop * drop));
+          // A slight curl: the flap bows outward a little on its way in.
+          const bow = Math.sin(Math.PI * k) * reach * 0.08;
+          px = c + dir * (k * run + bow);
+          py = hv - k * drop;
+        }
+        const z = side === 1 ? zOf(v) : -zOf(v);
+        return { x: px - L / 2, y: T / 2 + side * py, z, uv: surfaceUV(box, panel.x + x, panel.y + v * W) as [number, number] };
+      };
+      const piece = (x0: (v: number) => number, x1: (v: number) => number, nx: number) => {
+        const g = grid(1, 1, nx, 48, (a, v) => at(x0(v) + a * (x1(v) - x0(v)), v));
+        flipIfInward(g, side, null);
+        out.push({ geo: g, side });
+      };
+      piece((v) => -depth(v), (v) => depth(v), 12);
+      piece((v) => depth(v), (v) => L - depth(v), 72);
+      piece((v) => L - depth(v), (v) => L + depth(v), 12);
+    }
+    return out;
   };
-  const fm = bag.mesh(build(T).front, mat, group);
-  const bm = bag.mesh(build(T).back, mat, group);
+  const meshes = build(T).map((p) => bag.mesh(p.geo, mat, group));
   let lastFold = 1;
   return {
     group,
@@ -77,10 +109,8 @@ export function buildPillow(input: ModelInput): ProductModel {
     pose({ fold }) {
       if (Math.abs(fold - lastFold) < 1e-4) return;
       lastFold = fold;
-      meshes = build(T * Math.max(0.001, fold));
-      fm.geometry.dispose(); bm.geometry.dispose();
-      fm.geometry = meshes.front; bm.geometry = meshes.back;
-      fm.position.y = bm.position.y = -(T / 2) * (1 - fold);
+      const next = build(T * Math.max(0.001, fold));
+      meshes.forEach((m, i) => { m.geometry.dispose(); m.geometry = next[i].geo; m.position.y = -(T / 2) * (1 - fold); });
     },
     applyTextures(tex) {
       const co = str(o, 'finish', 'matte');
