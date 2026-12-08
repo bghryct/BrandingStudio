@@ -234,7 +234,7 @@ def body_collider(g, depth, sleeve):
 
     a_chest = girth_a(uy)
     # Shoulders are wider than the chest (deltoids): the form narrows from them into the armpits.
-    top = sx * SHOULDER_FIT * FORM_SHOULDER
+    top = sx * SHOULDER_FIT * FORM_SHOULDER[g['kind']]
     rings = []
     n = 48
     stations = [2, 6, 12, 20, 30, sy, sy + 14, sy + 30, 70, 100, 130, 165, 200, 235, uy, 300, 350, 400, 450, 500, 560, 620, length - 90, length - 45]
@@ -688,6 +688,37 @@ def relax_sleeves(ob, box, sleeve_poly, below, iterations=12):
     ob.data.update()
 
 
+def round_shoulder_points(ob, box, shoulder, radius, iterations=30):
+    """Round off the shoulder points: where the shoulder seam meets a steep sleeve the cloth keeps a
+    little peak (the pattern's corner). Plain Laplacian smoothing, strongest at the corner and
+    fading out over `radius` mm of the rest pattern, pulls the peak into the curve around it."""
+    rest = rest_coords(ob, box)
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bm.verts.ensure_lookup_table()
+    sx, sy = shoulder
+    ws = {}
+    for v in bm.verts:
+        gx, gy = rest.get(v.index, (0.0, 1e9))
+        d = math.hypot(abs(gx) - sx, gy - sy)
+        if d < radius:
+            u = d / radius
+            ws[v] = (1 - u * u) ** 2
+    for _ in range(iterations):
+        new = {}
+        for v, w in ws.items():
+            ns = [e.other_vert(v) for e in v.link_edges]
+            if not ns:
+                continue
+            avg = sum((o.co for o in ns), Vector()) / len(ns)
+            new[v] = v.co.lerp(avg, 0.6 * w)
+        for v, c in new.items():
+            v.co = c
+    bm.to_mesh(ob.data)
+    bm.free()
+    ob.data.update()
+
+
 def measure(ob, band, rest=None):
     """Front-to-back depth in mm within a band of rest heights (three y = -gy)."""
     me = ob.data
@@ -934,7 +965,9 @@ FORM_DEPTH = {'tee': 222.0, 'hoodie': 232.0}
 FORM_EASE = float(os.environ.get('FORM_EASE', 0.95))
 FORM_EASE_HEM = float(os.environ.get('FORM_EASE_HEM', 1.0))
 # The form's shoulder width as a share of the pattern's shoulder point (× SHOULDER_FIT).
-FORM_SHOULDER = float(os.environ.get('FORM_SHOULDER', 1.0))
+# The hoodie's narrower form lets the heavier fleece roll over the shoulder into its steep sleeves
+# instead of standing out in a square shelf.
+FORM_SHOULDER = {'tee': float(os.environ.get('FORM_SHOULDER', 1.0)), 'hoodie': float(os.environ.get('FORM_SHOULDER', 0.88))}
 # How far the arms follow the form's side in from the flat pattern's underarm (share of the
 # difference), and the room they keep from the form (mm).
 ARM_INSET = float(os.environ.get('ARM_INSET', 0.5))
@@ -950,11 +983,12 @@ CHEST_FIT = float(os.environ.get('CHEST_FIT', 0.95))
 # (FORM=slab; the body form always has the rounded cap).
 ROUND_SHOULDERS = float(os.environ.get('ROUND_SHOULDERS', 0))
 # Extra drop of the shoulder seam at the shoulder point (mm) over the pattern's slope.
-SHOULDER_DROP = {'tee': float(os.environ.get('SHOULDER_DROP', 12)), 'hoodie': float(os.environ.get('SHOULDER_DROP', 0))}
+SHOULDER_DROP = {'tee': float(os.environ.get('SHOULDER_DROP', 12)), 'hoodie': float(os.environ.get('SHOULDER_DROP', 40))}
 # The shoulder seam is pinned this far out from the neck (mm); beyond, it rests on the form.
 # (The tee's seam rests on the form beyond the neck, for a natural slope; the hoodie's stays pinned
-# out to the shoulder point, so the heavier hood drapes back over a supported neckline.)
-SHOULDER_PIN = {'tee': float(os.environ.get('SHOULDER_PIN', 60)), 'hoodie': float(os.environ.get('SHOULDER_PIN', 1e9))}
+# most of the way, so the heavier hood drapes back over a supported neckline, and its last 45 mm
+# roll over the shoulder: pinned to the point, the shoulders stood out square.)
+SHOULDER_PIN = {'tee': float(os.environ.get('SHOULDER_PIN', 60)), 'hoodie': float(os.environ.get('SHOULDER_PIN', 105))}
 # Hoodie: a real hood sewn round the whole neckline and draped down (add_hood) instead of the
 # flat pattern flap folded over the back.
 HOOD_SHELL = os.environ.get('HOOD_SHELL', '1') == '1'
@@ -969,8 +1003,10 @@ PRESSURE = {'tee': float(os.environ.get('PRESSURE', 0.0)), 'hoodie': float(os.en
 # Sleeves swing down from the flat pattern's angle to a relaxed ghost-mannequin pose:
 # tee 32° → ~58° below horizontal (a relaxed arm, as product photographers pose it); hoodie 66° → ~72°.
 DROP = {'tee': float(os.environ.get('DROP', 26)), 'hoodie': float(os.environ.get('DROP', 6))}
+# Radius (mm of the rest pattern) round each shoulder point that is smoothed into a curve (0 = off).
+SHOULDER_ROUND = {'tee': float(os.environ.get('SHOULDER_ROUND', 0)), 'hoodie': float(os.environ.get('SHOULDER_ROUND', 55))}
 # Taubin smoothing passes over the shoulders and sleeves after the solve (crumples, not drape).
-SLEEVE_SMOOTH = {'tee': int(os.environ.get('SLEEVE_SMOOTH', 16)), 'hoodie': int(os.environ.get('SLEEVE_SMOOTH', 0))}
+SLEEVE_SMOOTH = {'tee': int(os.environ.get('SLEEVE_SMOOTH', 16)), 'hoodie': int(os.environ.get('SLEEVE_SMOOTH', 20))}
 
 
 def main():
@@ -1013,6 +1049,8 @@ def main():
         g = json.load(open(os.path.join(DATA, 'garments_M.json')))[name]
         if SLEEVE_SMOOTH.get(name, 0) > 0:
             relax_sleeves(ob, box, g['sleevePoly'], g['sleevePoly'][3]['y'] + 60, iterations=SLEEVE_SMOOTH[name])
+        if SHOULDER_ROUND.get(name, 0) > 0:
+            round_shoulder_points(ob, box, (g['sleevePoly'][0]['x'], g['sleevePoly'][0]['y']), SHOULDER_ROUND[name])
         m = measure_pattern(ob, box, g['chest'], g['length'])
         if name == 'hoodie' and HOOD_SHELL:
             hood, anchors = add_hood(ob, box)
