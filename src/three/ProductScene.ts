@@ -780,6 +780,15 @@ export class ProductScene {
     const hidden: Object3D[] = [this.ground, this.contact.group];
     // Raster stand-ins that only cast shadows (garment hem caps) would be solid to the tracer.
     this.scene.traverse((x) => { if (x.userData.shadowOnly) hidden.push(x); });
+    // Raster tricks with a physical twin for the tracer (a frame's glass: an additive reflection
+    // live, thin transmissive glass in the photo).
+    this.scene.traverse((x) => {
+      const mesh = x as Mesh, twin = x.userData.photoMaterial as Material | undefined;
+      if (!mesh.isMesh || !twin) return;
+      const live = mesh.material;
+      mesh.material = twin;
+      restore.push(() => { mesh.material = live; });
+    });
     for (const obj of hidden) { const v = obj.visible; obj.visible = false; restore.push(() => { obj.visible = v; }); }
     // The HDRI's softboxes light the photo; the raster rig's point-like key would cast hard
     // shadows, so it is only a gentle accent here.

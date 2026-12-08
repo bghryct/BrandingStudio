@@ -7,8 +7,8 @@ import { buildPillow, buildTube, buildPouch, buildJar } from './packaging';
 import { buildTote, buildGarment, buildCap } from './textile';
 import { buildCup, buildMug } from './drinkware';
 import { buildCard, buildLetterhead } from './stationery';
-import { buildFlat } from './flat';
 import { buildDevice } from './device';
+import { buildPoster, buildRollup, buildFlyer } from './signage';
 
 export type { ModelInput, ProductModel, PoseParams } from './common';
 
@@ -31,8 +31,9 @@ export function buildModel(input: ModelInput): ProductModel {
     case 'card': return buildCard(input);
     case 'letterhead': return buildLetterhead(input);
     case 'social': return buildDevice(input);
-    // Placeholders until their own models land: frames, stands.
-    case 'poster': case 'rollup': case 'flyer': return buildFlat(input);
+    case 'poster': return buildPoster(input);
+    case 'rollup': return buildRollup(input);
+    case 'flyer': return buildFlyer(input);
     default: return buildCan(input);
   }
 }
