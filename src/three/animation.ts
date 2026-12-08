@@ -44,7 +44,7 @@ export const ANIMATIONS: { id: Exclude<AnimationMode, 'none'>; label: string; du
   { id: 'roll', label: 'Roll in', duration: 6, description: 'The can rolls in on its side and comes to rest with the front facing you.' },
   { id: 'fold', label: 'Fold up', duration: 9, description: 'The flat dieline folds itself into the finished box, then turns.' },
   { id: 'slide', label: 'Slide open', duration: 6, description: 'The tray slides out of its sleeve and back.' },
-  { id: 'open', label: 'Open lid', duration: 6, description: 'The lid lifts off the tube and drops back.' },
+  { id: 'open', label: 'Open', duration: 6, description: 'The lid, the flap or the card opens and closes again.' },
   { id: 'spin', label: 'Card flip', duration: 5, description: 'The card lifts and flips to show both sides.' },
   { id: 'sway', label: 'Sway', duration: 6, description: 'A gentle swing, as if hanging in a shop.' },
   { id: 'float', label: 'Float', duration: 6, description: 'Hovering and drifting, for social loops.' },

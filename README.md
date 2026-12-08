@@ -64,6 +64,11 @@ All geometry is in points internally. Fields accept and display mm, cm, in, pt, 
 | | Mug | 11 or 15 oz wrap with handle side marked, glaze and inside colour, gloss or matte. |
 | Stationery | Business card | EU, US, JP and square sizes, landscape or portrait, round corners, standard, thick or duplex board, coloured edge. |
 | | Letterhead | A4 or US Letter on white, cotton, cream or kraft. |
+| | Envelope | DL, C5, C4 and US #10 wallet envelopes with a straight, pointed or curved seal flap and an optional left address window. A real die-cut net with side flaps, back flap, side glue, seal gum, folds and bleed, the return address on the flap or the front, and an optional printed inside. In 3D the flap opens over the pocket and the window shows the letter. |
+| | Compliments slip | DL (99 × 210 mm) or A6, one or two sided. |
+| | Sticker / label | Die-cut circle, square, rounded rectangle or oval at 50 or 75 mm with bleed, on matte or gloss paper, clear vinyl (with a white underprint) or kraft. Shown on its liner and peeled off. |
+| | Swing tag | 50 × 90, 40 × 70 or 55 × 85 mm with square, rounded or clipped corners, a 5 mm hole with an optional eyelet, printed both sides on card, kraft or black, with a string in any colour. |
+| | Greeting card | Folded A6 (from A5) or 148 mm square: front, back, inside left and inside right around a scored fold. In 3D one card stands showing the front while another opens its inside spread. |
 | Signage | Poster | A3, A2, A1, 50 × 70 cm, 18 × 24 in and 24 × 36 in, portrait or landscape, framed or unframed. |
 | | Roll-up banner | 850, 1000 or 1200 × 2000 mm, with the part hidden in the cassette marked. |
 | | Flyer | Double-sided A6, A5, A4, DL, US Letter and Half Letter. |

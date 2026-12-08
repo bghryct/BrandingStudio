@@ -1124,7 +1124,12 @@ export class ProductScene {
     const c = this.center;
     this.backdrop.follow(c.x, c.z, Math.atan2(this.camera.position.x - c.x, this.camera.position.z - c.z));
     if (this.shadowDirty) {
-      if (this.backdropState.showGround && this.slots.length) this.contact.render(this.renderer, this.scene, [this.ground, this.backdrop.group]);
+      if (this.backdropState.showGround && this.slots.length) {
+        // Clear films (vinyl stickers, window film) let the light through: no contact shadow.
+        const hide: Object3D[] = [this.ground, this.backdrop.group];
+        for (const s of this.slots) s.model.group.traverse((x) => { if (x.userData.noContactShadow) hide.push(x); });
+        this.contact.render(this.renderer, this.scene, hide);
+      }
       this.renderer.shadowMap.needsUpdate = true;
       this.shadowDirty = false;
     }
