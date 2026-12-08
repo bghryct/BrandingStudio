@@ -155,12 +155,13 @@ export default function DeliverView() {
               <PaletteStrip project={project} />
               <Field label="Formats">
                 <ChipGroup
-                  values={(['swatches', 'code', 'sheet'] as const).filter((k) => plan.colour[k])}
-                  onChange={(v) => set('colour', { swatches: v.includes('swatches'), code: v.includes('code'), sheet: v.includes('sheet') })}
+                  values={(['swatches', 'code', 'sheet', 'pattern'] as const).filter((k) => plan.colour[k])}
+                  onChange={(v) => set('colour', { swatches: v.includes('swatches'), code: v.includes('code'), sheet: v.includes('sheet'), pattern: v.includes('pattern') })}
                   options={[
                     { value: 'swatches', label: <>Swatches <span className="text-ink-500">ASE · GPL · CSV</span></>, title: 'Adobe Swatch Exchange (Illustrator, InDesign, Photoshop, Affinity), GIMP / Inkscape palette, CSV' },
                     { value: 'code', label: <>Code <span className="text-ink-500">CSS · SCSS · tokens · Tailwind</span></>, title: 'CSS custom properties, SCSS variables, W3C design tokens (JSON), Tailwind v3 and v4' },
                     { value: 'sheet', label: <>Swatch sheet <span className="text-ink-500">SVG · PNG</span></> },
+                    { value: 'pattern', label: <>Brand pattern <span className="text-ink-500">seamless SVG · PNG</span></>, title: 'The brand mark repeat as seamless tiles, on the primary colour and on light: a swatch for Illustrator or Figma, a background for the web' },
                   ]}
                 />
               </Field>

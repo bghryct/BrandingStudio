@@ -57,7 +57,7 @@ export type BookFormat = 'a4' | 'letter' | 'slides';
 
 export interface PackagePlan {
   logo: { on: boolean; svg: boolean; png: boolean; icons: boolean; avatar: boolean; signature?: boolean; motion?: boolean };
-  colour: { on: boolean; swatches: boolean; code: boolean; sheet: boolean };
+  colour: { on: boolean; swatches: boolean; code: boolean; sheet: boolean; pattern?: boolean };
   book: { board: boolean; book: boolean; format: BookFormat };
   print: { on: boolean; products: Picks };
   artwork: { on: boolean; products: Picks; svg: boolean; png: boolean; dpi: number };
@@ -148,7 +148,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
   const mp4 = support ? (support.mp4 ? 'mp4' : support.webm ? 'webm' : 'gif') : 'mp4';
   const base: PackagePlan = {
     logo: { on: true, svg: true, png: true, icons: true, avatar: true, signature: true, motion: true },
-    colour: { on: true, swatches: true, code: true, sheet: true },
+    colour: { on: true, swatches: true, code: true, sheet: true, pattern: true },
     book: { board: true, book: true, format: 'a4' },
     print: { on: true, products: all(project, physical) },
     artwork: { on: true, products: all(project, physical), svg: true, png: true, dpi: 300 },
@@ -167,7 +167,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
       return {
         ...base,
         logo: { on: true, svg: true, png: true, icons: false, avatar: false },
-        colour: { on: true, swatches: true, code: false, sheet: true },
+        colour: { on: true, swatches: true, code: false, sheet: true, pattern: true },
         book: { board: false, book: true, format: 'a4' },
         mockups: { ...base.mockups, on: false },
         video: { ...base.video, on: false },
@@ -178,7 +178,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
       return {
         ...base,
         logo: { on: true, svg: true, png: true, icons: false, avatar: true, signature: true, motion: true },
-        colour: { on: true, swatches: true, code: false, sheet: true },
+        colour: { on: true, swatches: true, code: false, sheet: true, pattern: true },
         book: { board: false, book: false, format: 'a4' },
         print: { ...base.print, on: false },
         artwork: { ...base.artwork, on: false },
@@ -192,7 +192,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
       return {
         ...base,
         logo: { on: true, svg: true, png: true, icons: true, avatar: true, signature: true },
-        colour: { on: true, swatches: false, code: true, sheet: true },
+        colour: { on: true, swatches: false, code: true, sheet: true, pattern: true },
         book: { board: false, book: false, format: 'a4' },
         print: { ...base.print, on: false },
         artwork: { ...base.artwork, on: false },
@@ -395,11 +395,11 @@ export function planItems(project: Project, plan: PackagePlan, env: PlanEnv = {}
   }
 
   // 02 Colour
-  if (plan.colour.on && (plan.colour.swatches || plan.colour.code || plan.colour.sheet)) {
+  if (plan.colour.on && (plan.colour.swatches || plan.colour.code || plan.colour.sheet || plan.colour.pattern)) {
     const c = plan.colour;
-    const files = (c.swatches ? 3 : 0) + (c.code ? 5 : 0) + (c.sheet ? 2 : 0);
+    const files = (c.swatches ? 3 : 0) + (c.code ? 5 : 0) + (c.sheet ? 2 : 0) + (c.pattern ? 4 : 0);
     items.push({
-      id: 'colour', group: 'colour', label: 'Colour palette', detail: [c.swatches && 'ASE · GPL · CSV', c.code && 'CSS · SCSS · tokens · Tailwind', c.sheet && 'swatch sheet'].filter(Boolean).join(' · '),
+      id: 'colour', group: 'colour', label: 'Colour palette', detail: [c.swatches && 'ASE · GPL · CSV', c.code && 'CSS · SCSS · tokens · Tailwind', c.sheet && 'swatch sheet', c.pattern && 'brand pattern'].filter(Boolean).join(' · '),
       files, seconds: 0, heavy: false, weight: 1.5,
       run: async (ctx) => {
         if (c.swatches) {
@@ -420,6 +420,14 @@ export function planItems(project: Project, plan: PackagePlan, env: PlanEnv = {}
           const s = await swatchSheet(project);
           await ctx.add(`${brand}-swatches.svg`, s.svg);
           await ctx.add(`${brand}-swatches.png`, s.png);
+          ctx.progress(0.8);
+        }
+        if (c.pattern) {
+          const { brandPatternTiles } = await import('./patternTiles');
+          for (const t of await brandPatternTiles(project)) {
+            await ctx.add(`Pattern/${brand}-pattern-${t.name}.svg`, t.svg);
+            await ctx.add(`Pattern/${brand}-pattern-${t.name}.png`, t.png);
+          }
         }
       },
     });
@@ -839,6 +847,7 @@ const GROUP_BLURB: Record<GroupId, (plan: PackagePlan, project: Project, has: (r
     plan.colour.swatches ? 'Swatches: Adobe Swatch Exchange (.ase) for Illustrator, InDesign, Photoshop and Affinity (an RGB group and a print group with the CMYK builds and spot colours); .gpl for GIMP, Inkscape and Krita; .csv.' : '',
     plan.colour.code ? 'Code: CSS custom properties, SCSS variables, W3C design tokens (tokens.json), Tailwind v3 (tailwind.colors.js) and v4 (tailwind-theme.css).' : '',
     plan.colour.sheet ? 'A swatch sheet as SVG and PNG.' : '',
+    plan.colour.pattern ? 'Pattern: the brand mark repeat as seamless tiles on the primary colour and on light. Drag the SVG into Illustrator\'s Swatches panel (or use it as a Figma image fill, tiled); on the web: background-image: url(pattern.png); background-size: 96px.' : '',
   ].filter(Boolean).join('\n'),
   book: (_plan, _project, has) => [has(/-brand-board\.(png|svg)$/) ? 'The brand board as PNG and SVG.' : '', has(/-brand-book\.pdf$/) ? 'The brand book (brand guidelines) as a PDF.' : ''].filter(Boolean).join('\n'),
   print: () => 'Print-ready PDFs, one per product: CMYK, 3 mm bleed, crop and registration marks, colour bars, the dieline on the CutContour and Fold spot layers, finishes on named spot plates.',
