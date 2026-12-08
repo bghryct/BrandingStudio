@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { ArrowDown, ArrowUp, Box as BoxIcon, FileDown, Image as ImageIcon, Minus, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Box as BoxIcon, FileDown, Image as ImageIcon, Minus, Plus, Presentation, RotateCcw, Trash2 } from 'lucide-react';
 import type { BookFormat, BookSectionId, BrandBookSettings, BrandValue } from '../model/types';
 import { useStore } from '../store/store';
 import { useFontStore, ensureProjectFonts } from '../engine/fonts';
@@ -154,6 +154,18 @@ export default function BrandBook() {
     } catch (e) { failed(e); } finally { setBusy(null); }
   };
 
+  // The brand's presentation template: theme, master, layouts and sample slides.
+  const exportSlides = async () => {
+    if (busy) return;
+    setBusy({ label: 'Building slides', p: 0.4 });
+    try {
+      const p = useStore.getState().project;
+      const { brandSlideTemplate } = await import('../export/slideTemplate');
+      downloadBlob(await brandSlideTemplate(p), `${safeName(p.brand.name)}-slides.pptx`);
+      useStore.getState().notify('Slide template downloaded: open it in PowerPoint, Keynote or Google Slides, with the brand fonts installed.');
+    } catch (e) { failed(e); } finally { setBusy(null); }
+  };
+
   const fmt = BOOK_FORMATS[settings.format];
   return (
     <div className="flex h-full min-h-0">
@@ -179,6 +191,7 @@ export default function BrandBook() {
             <span className="w-[86px] truncate text-right text-[11px] tabular-nums text-ink-400" title={busy?.label}>{busy ? busy.label : `Page ${Math.min(current + 1, pages.length)} of ${pages.length}`}</span>
             <span className="mx-2 h-5 w-px bg-ink-700" />
             <Button onClick={exportPng} disabled={!!busy} title="Download the current page as a PNG"><ImageIcon size={13} /> Export page PNG</Button>
+            <Button onClick={exportSlides} disabled={!!busy} title="A presentation template in the brand's colours, type and logo (.pptx): PowerPoint, Keynote and Google Slides"><Presentation size={13} /> Slides</Button>
             <Button variant="primary" onClick={exportPdf} disabled={!!busy} className="min-w-[112px]" title={`${safeName(project.brand.name)}-brand-book.pdf`}>
               <FileDown size={13} /> {busy ? `Exporting ${Math.round(busy.p * 100)}%` : 'Export PDF'}
             </Button>

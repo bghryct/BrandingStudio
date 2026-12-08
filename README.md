@@ -93,6 +93,7 @@ Each dieline carries panels (with a role such as front, back, side, lid or band,
 - **Starter brands**: Citrus & Co. (sparkling water), Nordhavn (coffee roastery), Maison Lumière (perfume), Verdant (botanicals), Hopline (craft beer) and POP/KOLLEKTIV (streetwear), each with a kit, copy, a look and a product range.
 - **Generative designer** (`src/engine/designer.ts`) lays out hero, back-of-pack (story, ingredients, barcode, web), side, lid and band panels for any product from the kit and copy, in several layouts (circle, band, frame, split, stack). Panels that read upside down on the net are designed upside down.
 - **Brand board**: logo, palette with CMYK and spot values, type specimens and the whole range on one sheet, the range as flat artwork or as 3D mockups, exported as PNG or SVG.
+- **Presentation template**: a .pptx for PowerPoint, Keynote and Google Slides with the brand's colours as the theme, its typefaces as the theme fonts, the logo on the slide master, nine layouts (title, contents, section on the brand pattern, two columns, statement, title only, picture with caption, closing, blank) and sample slides, from the Brand book view or in the Deliver package.
 
 ## 3D mockups (`src/three/`)
 

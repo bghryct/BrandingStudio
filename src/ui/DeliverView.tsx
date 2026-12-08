@@ -168,9 +168,9 @@ export default function DeliverView() {
             </Card>
 
             {/* 03 Brand book */}
-            <Card n="03" icon={<BookOpen size={15} />} title="Brand book" files={byGroup.book} on={plan.book.board || plan.book.book} onToggle={(on) => set('book', { board: on, book: on })}
-              desc="The brand board on one page, and the guidelines book: logo use, colour, type and the products in use.">
-              <div className="grid grid-cols-2 gap-3">
+            <Card n="03" icon={<BookOpen size={15} />} title="Brand book" files={byGroup.book} on={plan.book.board || plan.book.book || plan.book.slides !== false} onToggle={(on) => set('book', { board: on, book: on, slides: on })}
+              desc="The brand board on one page, the guidelines book (logo use, colour, type and the products in use) and a presentation template.">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                 <div className={clsx('rounded-lg border p-3', plan.book.board ? 'border-ink-600 bg-ink-800/60' : 'border-ink-700')}>
                   <Toggle label={<span className="font-medium">Brand board</span>} checked={plan.book.board} onChange={(board) => set('book', { board })} />
                   <p className="mt-1.5 pl-[34px] text-[10.5px] leading-snug text-ink-400">Logo, palette, typefaces and the range{project.book?.boardMockups ? ' in 3D' : ''} · PNG + SVG</p>
@@ -180,6 +180,10 @@ export default function DeliverView() {
                   <div className="mt-2 pl-[34px]">
                     <Segmented value={plan.book.format} onChange={(format) => set('book', { format })} options={[{ value: 'a4', label: 'A4' }, { value: 'letter', label: 'US Letter' }, { value: 'slides', label: 'Slides 16:9' }]} />
                   </div>
+                </div>
+                <div className={clsx('rounded-lg border p-3', plan.book.slides !== false ? 'border-ink-600 bg-ink-800/60' : 'border-ink-700')}>
+                  <Toggle label={<span className="font-medium">Presentation template</span>} checked={plan.book.slides !== false} onChange={(slides) => set('book', { slides })} />
+                  <p className="mt-1.5 pl-[34px] text-[10.5px] leading-snug text-ink-400">Master, nine layouts and sample slides in the brand · .pptx for PowerPoint, Keynote and Google Slides</p>
                 </div>
               </div>
               {plan.book.book && plan.mockups.on && <Hint>The book&rsquo;s applications pages use the 3D shots from 06 Mockups.</Hint>}
