@@ -69,22 +69,31 @@ export function capHeight(t: Pick<TypeSpec, 'family' | 'weight' | 'italic'>): nu
   return 0.7;
 }
 
-/** Greedy word wrap (explicit line breaks are kept). */
+/**
+ * Pieces a line can break between: words, and each Chinese or Japanese character on its own (the
+ * text engine breaks between them). Spaces are kept as their own pieces.
+ */
+const PIECES = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\u3000-\u303f\uff01-\uff60]|[^\s\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\u3000-\u303f\uff01-\uff60]+|\s+/gu;
+const pieces = (s: string) => s.match(PIECES) ?? [];
+
+/** Greedy line wrap (explicit line breaks are kept). */
 export function wrap(text: string, t: TypeSpec, width: number): string[] {
   const out: string[] = [];
   for (const para of text.split('\n')) {
-    const words = para.split(/\s+/).filter(Boolean);
     let line = '';
-    for (const w of words) {
-      const next = line ? `${line} ${w}` : w;
-      if (line && textWidth(next, t) > width) { out.push(line); line = w; } else line = next;
+    let space = '';
+    for (const p of pieces(para)) {
+      if (/^\s+$/.test(p)) { space = line ? ' ' : ''; continue; }
+      const next = line + space + p;
+      if (line && textWidth(next, t) > width) { out.push(line); line = p; } else line = next;
+      space = '';
     }
     out.push(line);
   }
   return out;
 }
 
-export const longestWord = (text: string, t: TypeSpec) => Math.max(0, ...text.split(/\s+/).filter(Boolean).map((w) => textWidth(w, t)));
+export const longestWord = (text: string, t: TypeSpec) => Math.max(0, ...pieces(text).filter((p) => !/^\s+$/.test(p)).map((w) => textWidth(w, t)));
 
 /**
  * The largest size (≤ t.size, ≥ min) at which the text wraps into at most `maxLines` lines of

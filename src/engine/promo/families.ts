@@ -510,7 +510,7 @@ export const cta: Family = (pc) => {
       return;
     }
     // Taller: copy above, stage below.
-    const res = stack(pc, { x: L.x, y: top, w: L.w, h: (bottom(L) - top) * 0.6 }, items(L.w * 0.13, 3), { anchor: 'top' });
+    const res = stack(pc, { x: L.x, y: top, w: L.w, h: (bottom(L) - top) * 0.6 }, items(L.w * 0.16, 3), { anchor: 'top' });
     const st = res.y + res.h + pc.m;
     const room = Math.max(bottom(pc.clear), bottom(L)) - st;
     if (room > pc.W * 0.2) {
