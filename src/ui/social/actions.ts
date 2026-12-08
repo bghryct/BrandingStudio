@@ -8,7 +8,7 @@ import { makeProduct } from '../../model/factory';
 import { designProduct, type DesignInput } from '../../engine/designer';
 import { preparePromoFonts, promoFamily } from '../../engine/promoDesigner';
 import { placeShot, shotTarget } from '../../engine/promo/shot';
-import { BRAND_PRESETS, type BrandPreset } from '../../model/brands';
+import { BRAND_PRESETS, brandCopy, type BrandPreset } from '../../model/brands';
 import { SOCIAL_FORMATS, socialFormat, type SocialFormat } from '../../products/social';
 import { dielineOf, optionsOf } from '../../products';
 import { uid } from '../../lib/random';
@@ -35,7 +35,7 @@ export const presetOf = (id: string): BrandPreset => BRAND_PRESETS.find((b) => b
 
 const inputFor = (project: Project, look: string, variant: number): DesignInput => {
   const preset = presetOf(look);
-  return { kit: project.brand, copy: preset.copy, look: preset.look, variant };
+  return { kit: project.brand, copy: brandCopy(project.brand), look: preset.look, variant };
 };
 
 /** The layout family a post has (for its card). */

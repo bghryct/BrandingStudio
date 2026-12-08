@@ -2,7 +2,7 @@
  * The deliverables package: one ZIP with the brand kit, built from a plan the Deliver view edits.
  *
  *   <brand>-brand-kit/
- *     01 Logo        every variant × colourway as SVG and PNG, favicon and app icons, avatar
+ *     01 Logo        every variant × colourway as SVG and PNG, favicon and app icons, avatar, email signature
  *     02 Colour      ASE, GPL, CSV, CSS, SCSS, JSON tokens, Tailwind, swatch sheet
  *     03 Brand book  brand board (PNG + SVG) and the brand book PDF
  *     04 Print       print-ready PDF per product
@@ -53,7 +53,7 @@ export type StillBackground = 'backdrop' | 'transparent' | 'both';
 export type BookFormat = 'a4' | 'letter' | 'slides';
 
 export interface PackagePlan {
-  logo: { on: boolean; svg: boolean; png: boolean; icons: boolean; avatar: boolean };
+  logo: { on: boolean; svg: boolean; png: boolean; icons: boolean; avatar: boolean; signature?: boolean };
   colour: { on: boolean; swatches: boolean; code: boolean; sheet: boolean };
   book: { board: boolean; book: boolean; format: BookFormat };
   print: { on: boolean; products: Picks };
@@ -142,7 +142,7 @@ const physical = (p: Product) => !isSocial(p);
 export function presetPlan(id: PresetId, project: Project, support?: VideoSupport | null): PackagePlan {
   const mp4 = support ? (support.mp4 ? 'mp4' : support.webm ? 'webm' : 'gif') : 'mp4';
   const base: PackagePlan = {
-    logo: { on: true, svg: true, png: true, icons: true, avatar: true },
+    logo: { on: true, svg: true, png: true, icons: true, avatar: true, signature: true },
     colour: { on: true, swatches: true, code: true, sheet: true },
     book: { board: true, book: true, format: 'a4' },
     print: { on: true, products: all(project, physical) },
@@ -170,7 +170,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
     case 'social':
       return {
         ...base,
-        logo: { on: true, svg: true, png: true, icons: false, avatar: true },
+        logo: { on: true, svg: true, png: true, icons: false, avatar: true, signature: true },
         colour: { on: true, swatches: true, code: false, sheet: true },
         book: { board: false, book: false, format: 'a4' },
         print: { ...base.print, on: false },
@@ -183,7 +183,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
     case 'web':
       return {
         ...base,
-        logo: { on: true, svg: true, png: true, icons: true, avatar: true },
+        logo: { on: true, svg: true, png: true, icons: true, avatar: true, signature: true },
         colour: { on: true, swatches: false, code: true, sheet: true },
         book: { board: false, book: false, format: 'a4' },
         print: { ...base.print, on: false },
@@ -349,6 +349,21 @@ export function planItems(project: Project, plan: PackagePlan, env: PlanEnv = {}
     items.push({
       id: 'logo', group: 'logo', label: 'Logo pack', detail: parts.join(' · '), files, seconds: 0, heavy: false, weight: 2 + files * 0.15,
       run: (ctx) => writeLogoPack(project, { ...o, signal: ctx.signal, onProgress: (f, l) => ctx.progress(f, l) }, (f) => ctx.add(f.path, f.data)),
+    });
+  }
+
+  if (plan.logo.on && plan.logo.signature) {
+    items.push({
+      id: 'signature', group: 'logo', label: 'Email signature', detail: 'HTML to copy · plain text · logo PNG', files: 4, seconds: 0, heavy: false, weight: 1,
+      run: async (ctx) => {
+        const { emailSignature } = await import('./signature');
+        const sig = await emailSignature(project);
+        aborted(ctx.signal);
+        await ctx.add('Email signature/signature.html', sig.page);
+        await ctx.add('Email signature/signature-snippet.html', sig.snippet);
+        await ctx.add('Email signature/signature.txt', sig.text);
+        await ctx.add(`Email signature/${sig.logoName}`, sig.logo);
+      },
     });
   }
 
@@ -762,6 +777,7 @@ const GROUP_BLURB: Record<GroupId, (plan: PackagePlan, project: Project, has: (r
       plan.logo.svg || plan.logo.png ? `Every logo variant in full colour, black, white and reversed on ${prim}${plan.logo.svg ? ', as SVG (type as outlines)' : ''}${plan.logo.png ? `${plan.logo.svg ? ' and' : ','} transparent PNG at ${DEFAULT_LOGO_PNG_SIZES.join(' and ')} px` : ''}.` : '',
       plan.logo.icons ? 'Favicon & app icons: favicon.ico (16, 32, 48), favicon.svg, Apple touch icon, Android and maskable icons, site.webmanifest and the HTML to paste.' : '',
       plan.logo.avatar ? 'Social avatar: 400 × 400 px; platforms crop it to a circle.' : '',
+      plan.logo.signature ? 'Email signature: open signature.html in a browser, click Copy signature and paste it into Apple Mail, Outlook or Gmail (steps on the page); plain-text version and the logo PNG alongside.' : '',
     ].filter(Boolean).join('\n');
   },
   colour: (plan) => [

@@ -3,7 +3,7 @@
  * logo mark), product copy, a visual "look" for the generative designer, and the product range
  * the brand would typically launch with.
  */
-import type { BrandKit, OptionValue, PatternKind, Swatch } from './types';
+import type { BrandCopy, BrandKit, OptionValue, PatternKind, Swatch } from './types';
 import { mm } from './units';
 
 export interface BrandLook {
@@ -20,15 +20,7 @@ export interface BrandLook {
   foil: 'gold-foil' | 'silver-foil' | null;
 }
 
-export interface BrandCopy {
-  variants: string[];
-  descriptor: string;
-  blurb: string;
-  ingredients: string;
-  web: string;
-  claim: string;
-  contact: { name: string; title: string; phone: string; email: string; address: string };
-}
+export type { BrandCopy } from './types';
 
 export interface BrandPreset {
   id: string;
@@ -253,3 +245,62 @@ export const BRAND_PRESETS: BrandPreset[] = [
 ];
 
 export const getBrandPreset = (id: string) => BRAND_PRESETS.find((b) => b.id === id) ?? BRAND_PRESETS[0];
+
+/** The starter brand a kit is (matched by name), if any. */
+export function presetOfKit(kit: BrandKit): BrandPreset | null {
+  const n = kit.name.trim().toLowerCase();
+  return BRAND_PRESETS.find((p) => p.kit.name.toLowerCase() === n) ?? null;
+}
+
+const domain = (name: string) => `${name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '').slice(0, 24) || 'yourbrand'}.com`;
+
+/** Copy written from the brand's name, for a brand that has none of its own yet. */
+export function genericCopy(kit: BrandKit): BrandCopy {
+  const name = kit.name.trim() || 'Your Brand';
+  const web = domain(name);
+  return {
+    variants: ['Original', 'Signature', 'Classic', 'Limited edition'],
+    descriptor: 'Thoughtfully made',
+    blurb: `${name} makes everyday things a little better: carefully made, honestly described and a pleasure to use.`,
+    ingredients: 'Ingredients: list the ingredients or materials here, largest first. Net quantity, allergens and care instructions follow.',
+    web,
+    claim: kit.tagline.trim() || 'Made with care',
+    contact: { name: 'Your Name', title: 'Founder', phone: '+1 555 0100', email: `hello@${web}`, address: '1 Market Street, Your City' },
+  };
+}
+
+/** The copy a brand gets where it has written none: the starter brand's, else a default from its name. */
+export function suggestedBrandCopy(kit: BrandKit): BrandCopy {
+  return presetOfKit(kit)?.copy ?? genericCopy(kit);
+}
+
+const filled = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
+
+/** The brand's copy: its own words over the suggested copy, field by field. */
+export function brandCopy(kit: BrandKit): BrandCopy {
+  const base = suggestedBrandCopy(kit);
+  const own = kit.copy;
+  if (!own) return base;
+  const variants = Array.isArray(own.variants) ? own.variants.filter(filled).map((v) => v.trim()) : [];
+  const ct = own.contact;
+  const pick = (k: 'descriptor' | 'blurb' | 'ingredients' | 'web' | 'claim') => (filled(own[k]) ? own[k]!.trim() : base[k]);
+  const contact = { ...base.contact };
+  if (ct) for (const k of ['name', 'title', 'phone', 'email', 'address'] as const) if (filled(ct[k])) contact[k] = ct[k].trim();
+  return {
+    variants: variants.length ? variants : base.variants,
+    descriptor: pick('descriptor'), blurb: pick('blurb'), ingredients: pick('ingredients'), web: pick('web'), claim: pick('claim'),
+    contact,
+  };
+}
+
+/** Only the copy that is really the brand's (its own words, or a starter brand's): no defaults. */
+export function ownCopy(kit: BrandKit): Partial<BrandCopy> {
+  const c = brandCopy(kit);
+  if (presetOfKit(kit)) return c;
+  const own = kit.copy ?? {};
+  const out: Partial<BrandCopy> = {};
+  for (const k of ['descriptor', 'blurb', 'ingredients', 'web', 'claim'] as const) if (filled(own[k])) out[k] = c[k];
+  if (own.variants?.some(filled)) out.variants = c.variants;
+  if (own.contact && Object.values(own.contact).some(filled)) out.contact = c.contact;
+  return out;
+}

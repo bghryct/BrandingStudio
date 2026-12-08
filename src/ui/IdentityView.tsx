@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { Check, Plus, Shuffle, Stamp, Trash, Upload, Wand2, X } from 'lucide-react';
+import { Check, Plus, RotateCcw, Shuffle, Stamp, Trash, Upload, Wand2, X } from 'lucide-react';
 import { useStore, activeSurfaceKey } from '../store/store';
 import type { BrandKit, ColorRole, LogoMark, LogoVariant, Swatch } from '../model/types';
 import { Button, ColorField, NumberField, Select, Slider, TextInput, Toggle } from './controls';
@@ -10,13 +10,12 @@ import { primsToSvg } from '../render/svgString';
 import { makeLogo } from '../model/factory';
 import { cssFamily, ensureFamily, familyOptions, familyValue, getFamily, useFontStore } from '../engine/fonts';
 import { importFiles } from './importFiles';
-import { applyKit, setKitFont, setPaletteColor } from '../model/brandOps';
+import { applyKit, renameKit, setKitFont, setPaletteColor } from '../model/brandOps';
 import { nearestSpot } from '../lib/spots';
 import { luminance, parseColor, rgbToCmyk, toHex } from '../lib/color';
 import { uid } from '../lib/random';
-import { BRAND_PRESETS } from '../model/brands';
-import { designProduct } from '../engine/designer';
-import { useDesignStyle } from './panels/ProductPanel';
+import { BRAND_PRESETS, brandCopy, suggestedBrandCopy, type BrandCopy } from '../model/brands';
+import { redesignAllProducts } from './redesign';
 
 /*
  * The identity workspace: the decisions everything else is built from — name, logo, colour and
@@ -322,6 +321,78 @@ function TypeCard({ kit }: { kit: BrandKit }) {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Copy & voice                                                                */
+/* -------------------------------------------------------------------------- */
+
+type CopyText = 'descriptor' | 'claim' | 'web' | 'blurb' | 'ingredients';
+type ContactKey = keyof BrandCopy['contact'];
+const NO_CONTACT: BrandCopy['contact'] = { name: '', title: '', phone: '', email: '', address: '' };
+
+/** A pack back in the brand's colours and type: how the copy reads on a design. */
+function CopyPreview({ kit, copy }: { kit: BrandKit; copy: BrandCopy }) {
+  const bg = roleHex(kit, 'background', '#ffffff');
+  const ink = onColour(bg) === '#ffffff' ? '#ffffff' : roleHex(kit, 'neutral', '#16151a');
+  const hi = roleHex(kit, 'primary', ink);
+  const head = cssFamily(kit.fonts.headline), body = cssFamily(kit.fonts.body), accent = cssFamily(kit.fonts.accent);
+  return (
+    <div className="flex h-full min-h-[300px] flex-col rounded-xl border border-ink-700 p-5" style={{ background: bg, color: ink }}>
+      <div className="text-[9.5px] uppercase tracking-[0.22em] opacity-70" style={{ fontFamily: body }}>{copy.descriptor}</div>
+      <div className="mt-1 text-[28px] font-bold leading-[1.05] tracking-tight" style={{ fontFamily: head, color: luminance(hi) > 0.8 ? ink : hi }}>{copy.variants[0] ?? kit.name}</div>
+      <div className="mt-1 text-[10.5px] opacity-70" style={{ fontFamily: body }}>{copy.variants.slice(1, 4).join('  ·  ')}</div>
+      <div className="mt-4 text-[12.5px] font-semibold uppercase tracking-[0.1em]" style={{ fontFamily: accent }}>{copy.claim}</div>
+      <p className="mt-2 text-[11.5px] leading-[1.45]" style={{ fontFamily: body }}>{copy.blurb}</p>
+      <p className="mt-3 line-clamp-3 text-[8.5px] leading-[1.35] opacity-75" style={{ fontFamily: body }}>{copy.ingredients}</p>
+      <div className="mt-auto flex items-end justify-between gap-3 border-t pt-3 text-[9.5px]" style={{ fontFamily: body, borderColor: `${ink}33` }}>
+        <span className="font-semibold">{copy.web}</span>
+        <span className="text-right opacity-70">{copy.contact.email}</span>
+      </div>
+    </div>
+  );
+}
+
+function CopyCard({ kit, onRedesign, productCount }: { kit: BrandKit; onRedesign: () => void; productCount: number }) {
+  const s = useStore.getState;
+  const own = kit.copy ?? {};
+  const sug = suggestedBrandCopy(kit);
+  const copy = brandCopy(kit);
+  // One undo step per field: a checkpoint when a field is focused, then typing without history.
+  const set = (fn: (c: Partial<BrandCopy>) => void) => s().update((d) => { fn((d.brand.copy ??= {}) as Partial<BrandCopy>); }, { history: false });
+  const text = (k: CopyText) => ({ value: own[k] ?? '', placeholder: sug[k], onChange: (v: string) => set((c) => { c[k] = v; }) });
+  const contact = (k: ContactKey) => ({ value: own.contact?.[k] ?? '', placeholder: sug.contact[k], onChange: (v: string) => set((c) => { c.contact = { ...NO_CONTACT, ...c.contact, [k]: v }; }) });
+  const written = Object.values(own).some((v) => (Array.isArray(v) ? v.some((x) => x.trim()) : typeof v === 'string' ? v.trim() : v && Object.values(v).some((x) => x.trim())));
+  return (
+    <Card title="Copy & voice" subtitle="The words every design is written with: product names, claim, story, small print and contact details. Leave a field empty to use the suggestion in grey." right={
+      <div className="flex gap-1.5">
+        {written && <Button variant="ghost" title="Go back to the suggested copy" onClick={() => { s().update((d) => { delete d.brand.copy; }); s().notify('Copy reset to the suggestions — ⌘Z to undo.'); }}><RotateCcw size={12} /> Reset</Button>}
+        <Button onClick={onRedesign} title="Lay out every product again with this copy"><Wand2 size={12} /> Use on all {productCount} designs</Button>
+      </div>
+    }>
+      <div className="grid gap-4 lg:grid-cols-[1fr_1fr_300px]" onFocusCapture={() => s().checkpoint()}>
+        <div className="space-y-2.5">
+          <TextInput label="Product names · one per line" multiline rows={4} value={(own.variants ?? []).join('\n')} placeholder={sug.variants.join('\n')} onChange={(v) => set((c) => { c.variants = v.split('\n'); })} />
+          <TextInput label="What it is" {...text('descriptor')} />
+          <TextInput label="Claim or slogan" {...text('claim')} />
+          <TextInput label="Story" multiline rows={4} {...text('blurb')} />
+        </div>
+        <div className="space-y-2.5">
+          <TextInput label="Ingredients, materials or small print" multiline rows={4} {...text('ingredients')} />
+          <TextInput label="Website" {...text('web')} />
+          <div className="grid grid-cols-2 gap-2">
+            <TextInput label="Contact name" {...contact('name')} />
+            <TextInput label="Job title" {...contact('title')} />
+            <TextInput label="Email" {...contact('email')} />
+            <TextInput label="Phone" {...contact('phone')} />
+          </div>
+          <TextInput label="Address" {...contact('address')} />
+          <p className="text-[10.5px] leading-snug text-ink-500">Business cards, letterheads, flyers, posters and posts use the contact details; the brand book and the email signature too.</p>
+        </div>
+        <CopyPreview kit={kit} copy={copy} />
+      </div>
+    </Card>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
 /* View                                                                        */
 /* -------------------------------------------------------------------------- */
 
@@ -331,12 +402,7 @@ export default function IdentityView() {
   const s = useStore.getState;
   const setKit = (fn: (k: BrandKit) => void, history = true) => s().update((d) => { fn(d.brand as BrandKit); }, { history });
   const primary = roleHex(kit, 'primary', '#16151a');
-  const redesignAll = () => {
-    const style = BRAND_PRESETS.find((b) => b.id === useDesignStyle.getState().style) ?? BRAND_PRESETS[0];
-    const p = s().project;
-    s().update((d) => { d.products.forEach((prod, i) => { prod.surfaces = designProduct(p.products[i], { kit: p.brand, copy: style.copy, look: style.look, variant: i }) as typeof prod.surfaces; }); });
-    s().notify('Every product redesigned from the kit — ⌘Z to undo.');
-  };
+  const redesignAll = () => { void redesignAllProducts().then(() => s().notify('Every product redesigned from the kit — ⌘Z to undo.')); };
   return (
     <div className="pasteboard h-full overflow-y-auto scroll-thin">
       <div className="mx-auto max-w-[1180px] space-y-4 px-6 py-6">
@@ -345,7 +411,7 @@ export default function IdentityView() {
           <div className="grid gap-4 p-6 md:grid-cols-[1fr_320px]" style={{ color: onColour(primary) }}>
             <div>
               <div className="text-[10.5px] font-semibold uppercase tracking-[0.18em] opacity-70">Brand identity</div>
-              <input value={kit.name} onChange={(e) => setKit((k) => { k.name = e.target.value; }, false)} className="mt-1 w-full bg-transparent text-[38px] font-semibold leading-tight outline-none placeholder:opacity-40" style={{ fontFamily: cssFamily(kit.fonts.headline), color: 'inherit' }} placeholder="Brand name" />
+              <input value={kit.name} onChange={(e) => setKit((k) => { renameKit(k, e.target.value); }, false)} className="mt-1 w-full bg-transparent text-[38px] font-semibold leading-tight outline-none placeholder:opacity-40" style={{ fontFamily: cssFamily(kit.fonts.headline), color: 'inherit' }} placeholder="Brand name" />
               <input value={kit.tagline} onChange={(e) => setKit((k) => { k.tagline = e.target.value; }, false)} className="mt-1 w-full bg-transparent text-[16px] outline-none placeholder:opacity-40" style={{ fontFamily: cssFamily(kit.fonts.body), color: 'inherit' }} placeholder="Tagline" />
               <p className="mt-3 text-[11px] opacity-70">Logos and text frames follow the name and tagline ({'{brand}'} and {'{tagline}'} in any text).</p>
             </div>
@@ -358,6 +424,7 @@ export default function IdentityView() {
         <LogoCard kit={kit} />
         <ColourCard kit={kit} />
         <TypeCard kit={kit} />
+        <CopyCard kit={kit} onRedesign={redesignAll} productCount={productCount} />
         <Card title="Starting points" subtitle="Try another starter's colours and type on your designs (your name stays), or load the whole starter brand.">
           <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-6">
             {BRAND_PRESETS.map((b) => (

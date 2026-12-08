@@ -346,9 +346,27 @@ export type Element =
 export type LogoMark = 'circle' | 'leaf' | 'wave' | 'star' | 'drop' | 'bolt' | 'sun' | 'diamond' | 'arch'
   | 'square' | 'hexagon' | 'shield' | 'mountain' | 'flower' | 'flame' | 'crown' | 'heart' | 'ring' | 'spark' | 'none';
 
+/** The brand's words, used by every generated design (packaging, print, posts, the brand book). */
+export interface BrandCopy {
+  /** Product, flavour or range names: one per product, in order. */
+  variants: string[];
+  /** What the product is, in a few words ("Sparkling citrus water"). */
+  descriptor: string;
+  /** A short story for backs of packs, posts and posters. */
+  blurb: string;
+  /** Ingredients, materials or the small print on a back panel. */
+  ingredients: string;
+  web: string;
+  /** A short claim or slogan for headlines. */
+  claim: string;
+  contact: { name: string; title: string; phone: string; email: string; address: string };
+}
+
 export interface BrandKit {
   name: string;
   tagline: string;
+  /** The brand's own copy; fields left out follow the starter brand's, or a default from the name. */
+  copy?: Partial<BrandCopy>;
   palette: Swatch[];
   fonts: { headline: string; body: string; accent: string };
   logo: {

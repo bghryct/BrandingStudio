@@ -84,9 +84,18 @@ export function applyKit(kit: BrandKit, opts: { keepName?: boolean } = {}) {
   s.update((d) => {
     recolorAll(d, map);
     refontAll(d, fonts);
-    const name = d.brand.name, tagline = d.brand.tagline, asset = d.brand.logo.assetId;
+    const name = d.brand.name, tagline = d.brand.tagline, asset = d.brand.logo.assetId, copy = d.brand.copy;
     d.brand = JSON.parse(JSON.stringify(kit));
-    if (opts.keepName) { d.brand.name = name; d.brand.tagline = tagline; }
+    // Keeping the name keeps the brand's own words too.
+    if (opts.keepName) { d.brand.name = name; d.brand.tagline = tagline; if (copy) d.brand.copy = copy; }
     d.brand.logo.assetId = asset;
   });
+}
+
+const initial = (name: string) => (Array.from(name.trim())[0] ?? '').toUpperCase();
+
+/** Rename the brand; a monogram that was the old name's initial follows the new name. */
+export function renameKit(k: BrandKit, name: string) {
+  if (!k.logo.monogram || k.logo.monogram === initial(k.name)) k.logo.monogram = initial(name) || k.logo.monogram;
+  k.name = name;
 }

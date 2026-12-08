@@ -163,6 +163,7 @@ export default function Viewer3D() {
   function applyAll() {
     call((s) => s.setRefresh(refreshOpts()));
     call((s) => s.setToneMapping(st.tone));
+    call((s) => s.setMono(!!st.mono));
     call((s) => s.setEnvironment(st.env === 'auto' ? autoEnv(st.lighting) : st.env));
     call((s) => s.setLighting({ preset: st.lighting, ...st.light }));
     call((s) => s.setBackdrop({ preset: st.backdrop, color: st.color, color2: st.color2, showGround: st.ground }));
@@ -236,6 +237,7 @@ export default function Viewer3D() {
   useEffect(() => { call((s) => s.setLighting({ preset: st.lighting, ...st.light })); }, [st.lighting, st.light]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { call((s) => s.setEnvironment(st.env === 'auto' ? autoEnv(st.lighting) : st.env)); }, [st.env, st.lighting]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { call((s) => s.setToneMapping(st.tone)); }, [st.tone]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { call((s) => s.setMono(!!st.mono)); }, [st.mono]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { call((s) => s.setRefresh(refreshOpts())); }, [st.dew, st.dewSize, st.drips, st.frost, st.ice, st.iceBed, st.glass, st.liquid, st.liquidColor, st.glassIce]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { call((s) => s.setBackdrop({ preset: st.backdrop, color: st.color, color2: st.color2, showGround: st.ground })); }, [st.backdrop, st.color, st.color2, st.ground]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { call((s) => s.setCamera({ fov: st.fov })); }, [st.fov]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -416,20 +418,20 @@ function ProductPicker() {
  * only what it names, so the user's other choices stay.
  */
 const LOOKS: { id: string; label: string; swatch: string; set: Parameters<ReturnType<typeof useScene3D.getState>['set']>[0] }[] = [
-  { id: 'clean', label: 'Clean studio', swatch: '#e6e5e2', set: { lighting: 'studio', light: {}, backdrop: 'studio-sweep', color: '#e3e2df', color2: '#bdbcb8', ground: true, env: 'auto', dew: 0, ice: 0, iceBed: false, glass: false } },
-  { id: 'cold', label: 'Ice cold', swatch: '#cfe6ee', set: { lighting: 'soft-box', light: {}, backdrop: 'gradient', color: '#dbeef3', color2: '#9fc6d4', ground: true, env: 'auto', dew: 0.8, frost: 0.4, drips: true, ice: 5, iceBed: false } },
-  { id: 'golden', label: 'Golden hour', swatch: '#e9b36a', set: { lighting: 'golden-hour', light: {}, backdrop: 'linen', ground: true, env: 'auto', dew: 0, ice: 0 } },
-  { id: 'luxe', label: 'Dark luxe', swatch: '#1c1b1f', set: { lighting: 'dramatic', light: {}, backdrop: 'solid', color: '#18171b', color2: '#0d0c0f', ground: true, env: 'auto', dew: 0, ice: 0, iceBed: false, glass: false } },
-  { id: 'gallery', label: 'Gallery', swatch: '#b9b6b0', set: { lighting: 'gallery', light: {}, backdrop: 'concrete', ground: true, env: 'auto', dew: 0, ice: 0 } },
-  { id: 'kitchen', label: 'Wood table', swatch: '#a87a52', set: { lighting: 'window', light: {}, backdrop: 'wood', ground: true, env: 'auto' } },
-  { id: 'marble', label: 'Marble', swatch: '#ecebe8', set: { lighting: 'overcast', light: {}, backdrop: 'marble', ground: true, env: 'auto', dew: 0, ice: 0 } },
-  { id: 'spot', label: 'Spotlight', swatch: 'radial-gradient(circle at 50% 30%, #6b6a70, #111014 70%)', set: { lighting: 'spotlight', light: {}, backdrop: 'solid', color: '#141317', color2: '#08070a', ground: true, env: 'auto', dew: 0, ice: 0 } },
-  { id: 'neon', label: 'Neon night', swatch: 'linear-gradient(135deg, #ff2fb4, #2a0a3c 55%, #21e3ff)', set: { lighting: 'neon', light: {}, backdrop: 'gradient', color: '#3a0d4a', color2: '#12061c', ground: true, env: 'auto', dew: 0, ice: 0 } },
-  { id: 'sunset', label: 'Sunset', swatch: 'linear-gradient(180deg, #f6a65a, #c4503a)', set: { lighting: 'sunset', light: {}, backdrop: 'gradient', color: '#f1b07a', color2: '#b95a44', ground: true, env: 'auto' } },
-  { id: 'noir', label: 'Noir', swatch: 'repeating-linear-gradient(170deg, #d8d8d8 0 4px, #101010 4px 9px)', set: { lighting: 'noir', light: {}, backdrop: 'solid', color: '#1a1a1c', color2: '#0b0b0c', ground: true, env: 'auto', dew: 0, ice: 0 } },
-  { id: 'beauty', label: 'Beauty', swatch: 'linear-gradient(180deg, #2b2a30, #0e0d11)', set: { lighting: 'beauty', light: {}, backdrop: 'gradient', color: '#2a292f', color2: '#0c0b0f', ground: true, env: 'auto', dew: 0, ice: 0 } },
-  { id: 'rim', label: 'Backlit', swatch: 'radial-gradient(circle at 50% 50%, #1a1a1e 45%, #e8e4dc 100%)', set: { lighting: 'rim', light: {}, backdrop: 'solid', color: '#121115', color2: '#070609', ground: true, env: 'auto' } },
-  { id: 'cutout', label: 'Cut-out', swatch: 'repeating-conic-gradient(#3a3940 0% 25%, #2b2a2f 0% 50%) 50% / 8px 8px', set: { lighting: 'studio', light: {}, backdrop: 'transparent', ground: false } },
+  { id: 'clean', label: 'Clean studio', swatch: '#e6e5e2', set: { lighting: 'studio', light: {}, backdrop: 'studio-sweep', color: '#e3e2df', color2: '#bdbcb8', ground: true, env: 'auto', dew: 0, ice: 0, iceBed: false, glass: false, mono: false } },
+  { id: 'cold', label: 'Ice cold', swatch: '#cfe6ee', set: { lighting: 'soft-box', light: {}, backdrop: 'gradient', color: '#dbeef3', color2: '#9fc6d4', ground: true, env: 'auto', dew: 0.8, frost: 0.4, drips: true, ice: 5, iceBed: false, mono: false } },
+  { id: 'golden', label: 'Golden hour', swatch: '#e9b36a', set: { lighting: 'golden-hour', light: {}, backdrop: 'linen', ground: true, env: 'auto', dew: 0, ice: 0, mono: false } },
+  { id: 'luxe', label: 'Dark luxe', swatch: '#1c1b1f', set: { lighting: 'dramatic', light: {}, backdrop: 'solid', color: '#18171b', color2: '#0d0c0f', ground: true, env: 'auto', dew: 0, ice: 0, iceBed: false, glass: false, mono: false } },
+  { id: 'gallery', label: 'Gallery', swatch: '#b9b6b0', set: { lighting: 'gallery', light: {}, backdrop: 'concrete', ground: true, env: 'auto', dew: 0, ice: 0, mono: false } },
+  { id: 'kitchen', label: 'Wood table', swatch: '#a87a52', set: { lighting: 'window', light: {}, backdrop: 'wood', ground: true, env: 'auto', mono: false } },
+  { id: 'marble', label: 'Marble', swatch: '#ecebe8', set: { lighting: 'overcast', light: {}, backdrop: 'marble', ground: true, env: 'auto', dew: 0, ice: 0, mono: false } },
+  { id: 'spot', label: 'Spotlight', swatch: 'radial-gradient(circle at 50% 30%, #6b6a70, #111014 70%)', set: { lighting: 'spotlight', light: {}, backdrop: 'solid', color: '#141317', color2: '#08070a', ground: true, env: 'auto', dew: 0, ice: 0, mono: false } },
+  { id: 'neon', label: 'Neon night', swatch: 'linear-gradient(135deg, #ff2fb4, #2a0a3c 55%, #21e3ff)', set: { lighting: 'neon', light: {}, backdrop: 'gradient', color: '#3a0d4a', color2: '#12061c', ground: true, env: 'auto', dew: 0, ice: 0, mono: false } },
+  { id: 'sunset', label: 'Sunset', swatch: 'linear-gradient(180deg, #f6a65a, #c4503a)', set: { lighting: 'sunset', light: {}, backdrop: 'gradient', color: '#f1b07a', color2: '#b95a44', ground: true, env: 'auto', mono: false } },
+  { id: 'noir', label: 'Noir', swatch: 'repeating-linear-gradient(170deg, #d8d8d8 0 4px, #101010 4px 9px)', set: { lighting: 'noir', light: {}, backdrop: 'solid', color: '#1a1a1c', color2: '#0b0b0c', ground: true, env: 'auto', dew: 0, ice: 0, mono: true } },
+  { id: 'beauty', label: 'Beauty', swatch: 'linear-gradient(180deg, #2b2a30, #0e0d11)', set: { lighting: 'beauty', light: {}, backdrop: 'gradient', color: '#2a292f', color2: '#0c0b0f', ground: true, env: 'auto', dew: 0, ice: 0, mono: false } },
+  { id: 'rim', label: 'Backlit', swatch: 'radial-gradient(circle at 50% 50%, #1a1a1e 45%, #e8e4dc 100%)', set: { lighting: 'rim', light: {}, backdrop: 'solid', color: '#121115', color2: '#070609', ground: true, env: 'auto', mono: false } },
+  { id: 'cutout', label: 'Cut-out', swatch: 'repeating-conic-gradient(#3a3940 0% 25%, #2b2a2f 0% 50%) 50% / 8px 8px', set: { lighting: 'studio', light: {}, backdrop: 'transparent', ground: false, mono: false } },
 ];
 
 function ScenePanel({ anims, mode, startMode }: { anims: typeof ANIMATIONS; mode: AnimationMode; startMode: (m: AnimationMode) => void }) {
@@ -475,6 +477,7 @@ function ScenePanel({ anims, mode, startMode }: { anims: typeof ANIMATIONS; mode
           ))}
         </div>
         <Select label="Environment (reflections)" value={st.env} options={[{ value: 'auto', label: 'Auto (follows the lighting)' }, ...ENV_PRESETS.map((e) => ({ value: e.id, label: e.label }))]} onChange={(v) => st.set({ env: v as typeof st.env })} />
+        <Toggle label="Black & white" checked={!!st.mono} onChange={(v) => st.set({ mono: v })} />
         <Select label="Tone mapping" value={st.tone} options={[{ value: 'neutral', label: 'Neutral (true brand colours)' }, { value: 'agx', label: 'AgX (filmic, soft highlights)' }, { value: 'aces', label: 'ACES (contrasty)' }]} onChange={(v) => st.set({ tone: v as typeof st.tone })} />
         <Slider label="Intensity" value={L.intensity} min={0} max={3} onChange={(v) => light('intensity', v)} />
         <Slider label="Key light direction" value={L.azimuth} min={-180} max={180} step={1} onChange={(v) => light('azimuth', v)} format={(v) => `${Math.round(v)}°`} />

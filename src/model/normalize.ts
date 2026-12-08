@@ -48,6 +48,21 @@ export function normalizeProject(input: unknown, repairs: Repairs = { count: 0 }
   if (!isObj(b.logo)) { b.logo = { ...blank.brand.logo }; fix(); }
   b.logo = { ...blank.brand.logo, ...(b.logo as Obj) };
   if (typeof b.propagate !== 'boolean') b.propagate = true;
+  if (b.copy !== undefined) {
+    if (!isObj(b.copy)) { delete b.copy; fix(); }
+    else {
+      const c = b.copy as Obj;
+      for (const k of ['descriptor', 'blurb', 'ingredients', 'web', 'claim']) if (k in c && typeof c[k] !== 'string') { delete c[k]; fix(); }
+      if ('variants' in c) {
+        if (!Array.isArray(c.variants)) { delete c.variants; fix(); }
+        else c.variants = (c.variants as unknown[]).filter((v): v is string => typeof v === 'string');
+      }
+      if ('contact' in c) {
+        if (!isObj(c.contact)) { delete c.contact; fix(); }
+        else { const ct = c.contact as Obj; for (const k of ['name', 'title', 'phone', 'email', 'address']) if (typeof ct[k] !== 'string') ct[k] = ''; }
+      }
+    }
+  }
 
   // Assets, fonts and styles
   if (!isObj(p.assets)) { p.assets = {}; fix(); }

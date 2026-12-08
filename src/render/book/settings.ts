@@ -4,7 +4,7 @@
  * carry a full story of their own, any other brand gets one built around its name and tagline.
  */
 import type { BookFormat, BookSectionId, BrandBookSettings, BrandKit, BrandValue, Project } from '../../model/types';
-import { BRAND_PRESETS, type BrandPreset } from '../../model/brands';
+import { BRAND_PRESETS, ownCopy, type BrandPreset } from '../../model/brands';
 
 export interface SectionInfo { id: BookSectionId; title: string; note: string }
 
@@ -163,11 +163,13 @@ export function suggestedCopy(brand: BrandKit): BookCopy {
     voiceDo: ['Say it plainly, in short sentences', 'Lead with what the customer gets', 'Be specific: facts beat adjectives'],
     voiceDont: ['Hide behind jargon or hype', 'Shout with capitals and exclamation marks', 'Promise what the product can’t deliver'],
   };
-  const c = preset?.copy.contact;
-  const web = preset?.copy.web ?? `${slug(name)}.com`;
+  // Contact details the brand has written (or a starter brand's); otherwise a plain team address.
+  const own = ownCopy(brand);
+  const c = own.contact;
+  const web = own.web ?? `${slug(name)}.com`;
   return {
     ...base,
-    contact: c ? `${c.name}, ${c.title}\n${c.email}\n${c.phone}\n${c.address}` : `Brand team\nhello@${web}`,
+    contact: c ? [c.name && c.title ? `${c.name}, ${c.title}` : c.name || c.title, c.email, c.phone, c.address].filter(Boolean).join('\n') : `Brand team\nhello@${web}`,
     website: web,
     edition: edition(),
   };

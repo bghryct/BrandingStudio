@@ -14,7 +14,7 @@ import { PATTERN_KINDS } from '../../engine/generators/patterns';
 import { onColor } from '../../engine/generators/logo';
 import { dielineOf, getTemplate, piecePath } from '../../products';
 import type { DielineSurface } from '../../products/types';
-import { presetFor } from './settings';
+import { ownCopy } from '../../model/brands';
 import {
   type Book, type Box, type Draft, type TextSpec, Page, M, CT, col, contentBottom, contrast, fitBox, header, styles, textWidth, uploadedLogo,
 } from './kit';
@@ -198,7 +198,7 @@ function typefacesPage(b: Book, no: string): Draft {
   const H = getFamily(b.font.head), Bd = getFamily(b.font.body), A = getFamily(b.font.accent);
   header(pg, no, 'Typography', 'Typefaces', `${H.name} for headlines and the logo, ${Bd.name} for reading${A.id !== H.id && A.id !== Bd.id ? `, and ${A.name} for accents` : ''}. Together they give ${b.brand.name} one consistent voice in type.`);
   const bottom = contentBottom(b);
-  const copy = presetFor(b.brand)?.copy;
+  const copy = ownCopy(b.brand);
   const faces: { role: string; id: string; weight: number; use: string; sample: string; sampleSpec: Omit<TextSpec, 'font' | 'color'> & { color?: string } }[] = [
     {
       role: 'Headline', id: b.font.head, weight: b.font.headWeight, use: 'Headlines, product names and the wordmark. Set tight and confident, in sentence case.',
@@ -241,7 +241,7 @@ function scalePage(b: Book, no: string): Draft {
   const sc = pg.sc, st = styles(b, sc);
   header(pg, no, 'Typography', 'Type scale & pairing', 'A fixed scale keeps every layout in proportion, from a shelf wobbler to a website. Print sizes are in pt; on screen use the px values.');
   const bottom = contentBottom(b);
-  const copy = presetFor(b.brand)?.copy;
+  const copy = ownCopy(b.brand);
   const sentence = (copy?.blurb ?? `${b.brand.name}: ${b.brand.tagline}.`).split(/(?<=[.!?])\s/)[0];
   const rows: { name: string; font: string; weight: number; size: number; lead: number; px: string; sample: string; lines?: number; caps?: boolean; tracking?: number }[] = [
     { name: 'Display', font: b.font.head, weight: b.font.headWeight, size: 44, lead: 46, px: '96 / 100', sample: b.brand.name, tracking: -20 },

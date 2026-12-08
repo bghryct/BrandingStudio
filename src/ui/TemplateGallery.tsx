@@ -6,7 +6,7 @@ import { CATEGORIES, TEMPLATES, cutPath, dielineOf, templateDefaults } from '../
 import type { ProductTemplate } from '../products/types';
 import { polyToPath } from '../products/geom';
 import { Toggle } from './controls';
-import { BRAND_PRESETS } from '../model/brands';
+import { BRAND_PRESETS, brandCopy } from '../model/brands';
 import { designProduct } from '../engine/designer';
 import { makeProduct } from '../model/factory';
 import { useDesignStyle } from './panels/ProductPanel';
@@ -73,7 +73,7 @@ function DesignedPreview({ t, project, style }: { t: ProductTemplate; project: P
     try {
       const preset = BRAND_PRESETS.find((b) => b.id === style) ?? BRAND_PRESETS[0];
       const p = makeProduct(t.id, t.name);
-      p.surfaces = designProduct(p, { kit: project.brand, copy: preset.copy, look: preset.look, variant: 0 });
+      p.surfaces = designProduct(p, { kit: project.brand, copy: brandCopy(project.brand), look: preset.look, variant: 0 });
       return p;
     } catch {
       return null;
@@ -106,7 +106,7 @@ export default function TemplateGallery() {
       const preset = BRAND_PRESETS.find((b) => b.id === useDesignStyle.getState().style) ?? BRAND_PRESETS[0];
       const p = s().project.products.find((x) => x.id === id);
       if (p) {
-        const art = designProduct(p, { kit: s().project.brand, copy: preset.copy, look: preset.look, variant: s().project.products.length });
+        const art = designProduct(p, { kit: s().project.brand, copy: brandCopy(s().project.brand), look: preset.look, variant: s().project.products.length });
         s().update((d) => { const x = d.products.find((y) => y.id === id); if (x) x.surfaces = art; }, { history: false });
       }
     }

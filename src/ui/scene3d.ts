@@ -21,6 +21,8 @@ interface SceneSettings {
   /** Reflections and bounce light: a studio HDRI, or 'auto' (follows the lighting preset). */
   env: 'auto' | EnvPreset;
   tone: ToneMappingId;
+  /** Black and white: the live view, stills, photos and videos (the Noir look turns it on). */
+  mono: boolean;
   /** Refreshing: condensation on cans, bottles and cups. */
   dew: number;
   dewSize: number;
@@ -39,7 +41,7 @@ const DEFAULTS: SceneSettings = {
   mode: 'turntable', loop: true, speed: 1,
   lighting: 'studio', light: {}, backdrop: 'studio-sweep', color: '#d8d8d6', color2: '#b4b3b0', ground: true,
   fov: 30, panel: true, lineup: false,
-  env: 'auto', tone: 'neutral',
+  env: 'auto', tone: 'neutral', mono: false,
   dew: 0, dewSize: 1, drips: true, frost: 0.4, ice: 0, iceBed: false, glass: false, liquid: 'cola', liquidColor: null, glassIce: 2,
 };
 

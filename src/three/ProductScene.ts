@@ -8,7 +8,7 @@
  * on the side, travel) → slot.center → model.group (own roll / fold / open).
  */
 import {
-  ACESFilmicToneMapping, AgXToneMapping, BackSide, Box3, Color, Euler, Group, Mesh, NeutralToneMapping, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Scene, ShadowMaterial,
+  ACESFilmicToneMapping, AgXToneMapping, BackSide, FramebufferTexture, NoBlending, ShaderMaterial, Box3, Color, Euler, Group, Mesh, NeutralToneMapping, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Scene, ShadowMaterial,
   SRGBColorSpace, Vector2, Vector3, VSMShadowMap, WebGLRenderer, type Texture, type ToneMapping, type WebGLProgramParametersWithUniforms, type WebGLRenderTarget,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -23,6 +23,7 @@ import type { AnimationMode, AnimationOptions, BackdropOptions, CameraOptions, L
 import { ENV_INFO, disposeEnvironments, environmentEquirect, loadEnvironment, type EnvPreset } from './env';
 import { InstancedMesh, Matrix4, MeshStandardMaterial, type Material, type MeshPhysicalMaterial, type Object3D } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { denoisePhoto, snapshotTexture, type DenoisedPhoto } from './photoDenoise';
 
 export interface PhotoOptions {
@@ -417,6 +418,51 @@ export class ProductScene {
       this.applyLighting();
       this.shadowDirty = true;
     });
+  }
+
+  /** Black and white: a last pass over whatever was drawn to the canvas (live, stills, photos, video). */
+  private mono = false;
+  private monoQuad: FullScreenQuad | null = null;
+  private monoTex: FramebufferTexture | null = null;
+
+  setMono(on: boolean): void {
+    if (this.mono === on) return;
+    this.mono = on;
+    this.dirty = true;
+  }
+
+  private monoPass(): void {
+    if (!this.mono || this.disposed) return;
+    const r = this.renderer;
+    const size = r.getDrawingBufferSize(new Vector2());
+    const w = Math.max(1, Math.floor(size.x)), h = Math.max(1, Math.floor(size.y));
+    if (!this.monoTex || this.monoTex.image.width !== w || this.monoTex.image.height !== h) {
+      this.monoTex?.dispose();
+      this.monoTex = new FramebufferTexture(w, h);
+    }
+    if (!this.monoQuad) {
+      this.monoQuad = new FullScreenQuad(new ShaderMaterial({
+        uniforms: { tDiffuse: { value: null } },
+        vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+        // Luminance of the display image (premultiplied), with a gentle film curve: deeper blacks,
+        // brighter highlights, the midtones where they were.
+        fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
+          void main() {
+            vec4 c = texture2D(tDiffuse, vUv);
+            float a = c.a;
+            float y = a > 0.0 ? clamp(dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)) / a, 0.0, 1.0) : 0.0;
+            y = mix(y, y * y * (3.0 - 2.0 * y), 0.35);
+            gl_FragColor = vec4(vec3(y * a), a);
+          }`,
+        depthTest: false, depthWrite: false, blending: NoBlending, toneMapped: false,
+      }));
+    }
+    const prev = r.getRenderTarget();
+    r.setRenderTarget(null);
+    r.copyFramebufferToTexture(this.monoTex);
+    (this.monoQuad.material as ShaderMaterial).uniforms.tDiffuse.value = this.monoTex;
+    this.monoQuad.render(r);
+    r.setRenderTarget(prev);
   }
 
   setToneMapping(id: ToneMappingId): void {
@@ -997,6 +1043,7 @@ export class ProductScene {
         pt.renderSample();
         pt.pausePathTracing = false;
         pt.renderToCanvas = false;
+        this.monoPass();
       };
       let batch = 1, tunedPass = -1, shown = performance.now();
       // The image at half the samples, kept for the denoiser's per-pixel noise estimate.
@@ -1075,6 +1122,7 @@ export class ProductScene {
     this.fitClipPlanes();
     this.renderer.info.render.frame++;
     this.renderer.render(this.scene, this.camera);
+    this.monoPass();
     this.dirty = false;
   }
 
@@ -1161,6 +1209,9 @@ export class ProductScene {
     if (this.disposed) return;
     this.disposed = true;
     cancelAnimationFrame(this.raf);
+    this.monoQuad?.dispose();
+    (this.monoQuad?.material as ShaderMaterial | undefined)?.dispose();
+    this.monoTex?.dispose();
     this.controls.dispose();
     for (const s of this.slots) s.model.dispose();
     this.slots = [];

@@ -10,7 +10,7 @@ import { makePattern } from '../../model/factory';
 import { mix, parseColor } from '../../lib/color';
 import { shape, glyphPath, glyphKerns, canOutline, expandRun, getFamily } from '../../engine/fonts';
 import { LOGO_MARKS } from '../../engine/generators/logo';
-import { presetFor } from './settings';
+import { ownCopy } from '../../model/brands';
 import {
   type Book, type Box, type Draft, type TextSpec, Page, M, TOP, CT, col, contentBottom, contrast, fitBox, header, logoArt, styles, uploadedLogo,
 } from './kit';
@@ -173,7 +173,7 @@ export function storyPages(b: Book, no: string): Draft[] {
     }
     // A sample of the voice closes the right-hand side: the brand's own copy where there is some.
     const R = col(b, 6, 6);
-    const sample = presetFor(b.brand)?.copy.blurb;
+    const sample = ownCopy(b.brand).blurb;
     let listBottom = bottom;
     if (sample) {
       const qs: TextSpec = { font: b.font.head, size: 15, leading: 20, weight: Math.max(400, b.font.headWeight - 100), color: sc.hi };

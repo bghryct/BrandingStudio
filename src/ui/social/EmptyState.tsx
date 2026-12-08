@@ -11,6 +11,7 @@ import { PostPreview, fitInto } from './PostPreview';
 import { Popover } from './Popover';
 import { FormatPicker, GROUPS } from './FormatPicker';
 import { presetOf } from './actions';
+import { brandCopy } from '../../model/brands';
 
 const SAMPLES: { id: string; variant: number; box: [number, number]; className: string }[] = [
   { id: 'story', variant: 0, box: [190, 338], className: '-rotate-[4deg] translate-y-3' },
@@ -30,7 +31,7 @@ export function EmptyState({ project, look, onKit, onAdd }: { project: Project; 
     const preset = presetOf(look);
     return SAMPLES.map((s) => {
       const p: Product = makeProduct('social', s.id, { format: s.id });
-      p.surfaces = designProduct(p, { kit: project.brand, copy: preset.copy, look: preset.look, variant: s.variant });
+      p.surfaces = designProduct(p, { kit: project.brand, copy: brandCopy(project.brand), look: preset.look, variant: s.variant });
       return { ...s, p, f: SOCIAL_FORMATS.find((x) => x.id === s.id)! };
     });
   }, [project.brand, look, fonts]); // eslint-disable-line react-hooks/exhaustive-deps
