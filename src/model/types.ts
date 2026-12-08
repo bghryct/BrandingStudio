@@ -343,7 +343,8 @@ export type Element =
 /* Brand kit                                                                  */
 /* ------------------------------------------------------------------------- */
 
-export type LogoMark = 'circle' | 'leaf' | 'wave' | 'star' | 'drop' | 'bolt' | 'sun' | 'diamond' | 'arch' | 'none';
+export type LogoMark = 'circle' | 'leaf' | 'wave' | 'star' | 'drop' | 'bolt' | 'sun' | 'diamond' | 'arch'
+  | 'square' | 'hexagon' | 'shield' | 'mountain' | 'flower' | 'flame' | 'crown' | 'heart' | 'ring' | 'spark' | 'none';
 
 export interface BrandKit {
   name: string;
