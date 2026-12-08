@@ -408,6 +408,45 @@ export interface UploadedFontMeta {
 /** User-placed ruler guides on one surface, in that surface's coordinates. */
 export interface Guides { x: number[]; y: number[] }
 
+/* ------------------------------------------------------------------------- */
+/* Brand book                                                                 */
+/* ------------------------------------------------------------------------- */
+
+export type BookFormat = 'a4' | 'letter' | 'slides';
+
+export type BookSectionId =
+  | 'cover' | 'contents' | 'story' | 'logo' | 'variations' | 'clearspace' | 'misuse'
+  | 'colour' | 'typography' | 'graphics' | 'applications' | 'social' | 'stationery' | 'contact';
+
+export interface BrandValue { title: string; text: string }
+
+/**
+ * The brand book's settings and its written copy. Copy left unset (undefined) follows the brand:
+ * suggestions derived from the name, tagline and starter copy, so a renamed brand stays in step
+ * until someone writes their own.
+ */
+export interface BrandBookSettings {
+  format?: BookFormat;
+  /** Section ids in reading order (sections added in later versions are appended). */
+  order?: BookSectionId[];
+  /** Section ids left out of the book. */
+  off?: BookSectionId[];
+  mission?: string;
+  vision?: string;
+  values?: BrandValue[];
+  /** Tone-of-voice words ("Warm", "Direct" …). */
+  tone?: string[];
+  voiceDo?: string[];
+  voiceDont?: string[];
+  /** Contact lines on the back cover. */
+  contact?: string;
+  website?: string;
+  /** Edition line on the cover, e.g. "Version 1.0 · March 2027". */
+  edition?: string;
+  /** 3D mockups on the applications pages. */
+  mockups?: boolean;
+}
+
 export interface Project {
   version: 1;
   app: 'branding-studio';
@@ -424,6 +463,8 @@ export interface Project {
   guides?: Record<SurfaceKey, Guides>;
   guidesHidden?: boolean;
   guidesLocked?: boolean;
+  /** Brand book settings and copy (absent until the book is first edited). */
+  book?: BrandBookSettings;
 }
 
 /** `<productId>/<surfaceId>` */
