@@ -647,6 +647,47 @@ def smooth_open_edges(ob, rings=4, iterations=14):
     ob.data.update()
 
 
+def relax_sleeves(ob, box, sleeve_poly, below, iterations=12):
+    """Taubin-smooth the sleeves and the body just inside the armholes (above rest y `below`):
+    the solver leaves small crumples where the sleeve meets the shoulder and under the arm, which
+    read as lumps on a ghost mannequin. Taubin's alternating shrink / inflate passes take out the
+    high-frequency crumple and keep the drape (no shrinkage); the free edges slide along themselves."""
+    rest = rest_coords(ob, box)
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bm.verts.ensure_lookup_table()
+
+    (sx, sy), (ux, uy) = (sleeve_poly[0]['x'], sleeve_poly[0]['y']), (sleeve_poly[3]['x'], sleeve_poly[3]['y'])
+
+    def weight(v):
+        gx, gy = rest.get(v.index, (0.0, 1e9))
+        # Full strength over the sleeves, fading out over 50 mm inside the armhole seam (shoulder
+        # point to underarm) and above `below`, so there is no visible border.
+        ax = sx + (ux - sx) * max(0.0, min(1.0, (gy - sy) / max(1.0, uy - sy)))
+        wx = max(0.0, min(1.0, (abs(gx) - ax + 50) / 50.0))
+        wy = max(0.0, min(1.0, (below - gy) / 60.0))
+        return wx * wy
+
+    ws = {v: weight(v) for v in bm.verts}
+    band = [v for v in bm.verts if ws[v] > 0]
+    for it in range(iterations * 2):
+        k = 0.5 if it % 2 == 0 else -0.53
+        new = {}
+        for v in band:
+            ns = [e.other_vert(v) for e in v.link_edges]
+            if v.is_boundary:
+                ns = [o for o in ns if o.is_boundary]
+            if not ns:
+                continue
+            avg = sum((o.co for o in ns), Vector()) / len(ns)
+            new[v] = v.co + (avg - v.co) * (k * ws[v])
+        for v, c in new.items():
+            v.co = c
+    bm.to_mesh(ob.data)
+    bm.free()
+    ob.data.update()
+
+
 def measure(ob, band, rest=None):
     """Front-to-back depth in mm within a band of rest heights (three y = -gy)."""
     me = ob.data
@@ -926,8 +967,10 @@ SHOULDER_FIT = float(os.environ.get('SHOULDER_FIT', 0.97))
 ARMS = {'tee': True, 'hoodie': os.environ.get('ARMS', '1') == '1'}
 PRESSURE = {'tee': float(os.environ.get('PRESSURE', 0.0)), 'hoodie': float(os.environ.get('PRESSURE', 0.0))}
 # Sleeves swing down from the flat pattern's angle to a relaxed ghost-mannequin pose:
-# tee 32° → ~46° below horizontal (~44° from vertical); hoodie 66° → ~72° (18° from vertical).
-DROP = {'tee': float(os.environ.get('DROP', 14)), 'hoodie': float(os.environ.get('DROP', 6))}
+# tee 32° → ~58° below horizontal (a relaxed arm, as product photographers pose it); hoodie 66° → ~72°.
+DROP = {'tee': float(os.environ.get('DROP', 26)), 'hoodie': float(os.environ.get('DROP', 6))}
+# Taubin smoothing passes over the shoulders and sleeves after the solve (crumples, not drape).
+SLEEVE_SMOOTH = {'tee': int(os.environ.get('SLEEVE_SMOOTH', 16)), 'hoodie': int(os.environ.get('SLEEVE_SMOOTH', 0))}
 
 
 def main():
@@ -968,6 +1011,8 @@ def main():
             bpy.data.objects.remove(c, do_unlink=True)
         smooth_open_edges(ob, rings=6, iterations=28)
         g = json.load(open(os.path.join(DATA, 'garments_M.json')))[name]
+        if SLEEVE_SMOOTH.get(name, 0) > 0:
+            relax_sleeves(ob, box, g['sleevePoly'], g['sleevePoly'][3]['y'] + 60, iterations=SLEEVE_SMOOTH[name])
         m = measure_pattern(ob, box, g['chest'], g['length'])
         if name == 'hoodie' and HOOD_SHELL:
             hood, anchors = add_hood(ob, box)

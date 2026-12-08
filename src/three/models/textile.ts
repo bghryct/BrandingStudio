@@ -105,6 +105,76 @@ function clothLayers(asset: 'tee' | 'hoodie' | 'tote', box: { X0: number; Y0: nu
 }
 
 /**
+ * The garment's open edges (hem, cuffs, neckline) as closed loops of points: edges that bound one
+ * triangle in all the layers together. The layers are separate meshes sewn along shared
+ * positions, so a seam is a boundary edge of two layers and is left out.
+ */
+function openEdgeLoops(geos: BufferGeometry[]): Vector3[][] {
+  const q = (v: number) => Math.round(v * 100);
+  const key = (x: number, y: number, z: number) => `${q(x)},${q(y)},${q(z)}`;
+  const pos = new Map<string, Vector3>();
+  const count = new Map<string, number>();
+  const ekey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+  for (const g of geos) {
+    const p = g.getAttribute('position');
+    const idx = g.getIndex();
+    const n = idx ? idx.count : p.count;
+    const at = (i: number) => (idx ? idx.getX(i) : i);
+    const local = new Map<string, number>();
+    for (let t = 0; t < n; t += 3) {
+      const ks = [at(t), at(t + 1), at(t + 2)].map((i) => {
+        const k = key(p.getX(i), p.getY(i), p.getZ(i));
+        if (!pos.has(k)) pos.set(k, new Vector3(p.getX(i), p.getY(i), p.getZ(i)));
+        return k;
+      });
+      for (const [a, b] of [[ks[0], ks[1]], [ks[1], ks[2]], [ks[2], ks[0]]]) {
+        if (a === b) continue;
+        const e = ekey(a, b);
+        local.set(e, (local.get(e) ?? 0) + 1);
+      }
+    }
+    // Per layer, an edge with one triangle is its boundary (an opening or a seam).
+    for (const [e, c] of local) if (c === 1) count.set(e, (count.get(e) ?? 0) + 1);
+  }
+  // Seams bound both layers; openings bound one.
+  const adj = new Map<string, string[]>();
+  for (const [e, c] of count) {
+    if (c !== 1) continue;
+    const [a, b] = e.split('|');
+    (adj.get(a) ?? adj.set(a, []).get(a)!).push(b);
+    (adj.get(b) ?? adj.set(b, []).get(b)!).push(a);
+  }
+  const loops: Vector3[][] = [];
+  const seen = new Set<string>();
+  for (const start of adj.keys()) {
+    if (seen.has(start)) continue;
+    const loop: string[] = [start];
+    seen.add(start);
+    let prev = '', cur = start;
+    for (;;) {
+      const next = (adj.get(cur) ?? []).find((x) => x !== prev && !seen.has(x));
+      if (!next) break;
+      loop.push(next); seen.add(next); prev = cur; cur = next;
+    }
+    if (loop.length >= 8) loops.push(loop.map((k) => pos.get(k)!));
+  }
+  return loops;
+}
+
+/**
+ * A rolled, stitched edge along an opening: a slim tube following the loop, so cuffs, the hem and
+ * the neckline read as hemmed fabric with a little thickness instead of a paper-thin cut.
+ */
+function edgeBinding(loop: Vector3[], radius: number): BufferGeometry {
+  // Resample evenly (the boundary is the cloth's ~8 mm triangle edges) before the spline.
+  let len = 0;
+  for (let i = 0; i < loop.length; i++) len += loop[i].distanceTo(loop[(i + 1) % loop.length]);
+  const curve = new CatmullRomCurve3(loop, true, 'centripetal');
+  const segs = Math.max(24, Math.min(600, Math.round(len / mm(2.5))));
+  return new TubeGeometry(curve, segs, radius, 8, true);
+}
+
+/**
  * A ghost-mannequin garment is an open tube: the key light and the contact shadow fall straight
  * through its hem and leave a bright hole in the floor shadow. A cap across the hem that only casts
  * shadows (it draws nothing, and the path tracer skips it) closes the shadow like a body would.
@@ -334,6 +404,18 @@ export function buildGarment(input: ModelInput, kind: 'tee' | 'hoodie'): Product
       const cordMat = new MeshPhysicalMaterial({ color: new Color(mix(fabric, '#ffffff', 0.35)), roughness: 0.85, sheen: 0.5, sheenColor: new Color('#ffffff') });
       res.mesh(cloth.cords, cordMat, bag);
     }
+    // Hemmed cuffs and hem, a ribbed neckband: the openings get a rolled edge. (Under a hood
+    // the neckline is sewn to it and hidden: skipped.)
+    const edgeMat = new MeshPhysicalMaterial({ color: new Color(mix(fabric, '#000000', 0.03)), roughness: 0.92, sheen: 0.6, sheenColor: new Color(mix(fabric, '#ffffff', 0.5)) });
+    let topY = -Infinity;
+    for (const geo of [cloth.front, cloth.back]) { geo.computeBoundingBox(); topY = Math.max(topY, geo.boundingBox!.max.y); }
+    for (const loop of openEdgeLoops([cloth.front, cloth.back])) {
+      const cy = loop.reduce((a, v) => a + v.y, 0) / loop.length;
+      const neck = cy > topY - mm(140);
+      if (neck && cloth.hood) continue;
+      const r = neck ? mm(kind === 'hoodie' ? 3.4 : 2.9) : mm(kind === 'hoodie' ? 3.2 : 1.9);
+      res.mesh(edgeBinding(loop, r), edgeMat, bag);
+    }
     hemShadowCap(res, bag, [cloth.front, cloth.back], mm(lift));
   }
   for (const side of (cloth ? [] : ['front', 'back']) as ('front' | 'back')[]) {
@@ -399,6 +481,22 @@ export function buildGarment(input: ModelInput, kind: 'tee' | 'hoodie'): Product
         } else {
           ctx.globalAlpha = 0.45;
           ctx.beginPath(); ctx.moveTo(-gs.chest, gs.length - 22); ctx.lineTo(gs.chest, gs.length - 22); ctx.stroke();
+        }
+        // Cover-stitched sleeve hems (tee): a line inside each cuff, parallel to it.
+        if (!gs.rib) {
+          const [, outer, inner] = gs.sleevePoly;
+          const dx = inner.x - outer.x, dy = inner.y - outer.y, L = Math.hypot(dx, dy) || 1;
+          // Into the sleeve: perpendicular to the cuff, towards the shoulder.
+          const nx = -dy / L, ny = dx / L;
+          const towards = (gs.sleevePoly[0].x - outer.x) * nx + (gs.sleevePoly[0].y - outer.y) * ny > 0 ? 1 : -1;
+          const off = 20 * towards;
+          ctx.globalAlpha = 0.45;
+          for (const m of [1, -1]) {
+            ctx.beginPath();
+            ctx.moveTo(m * (outer.x + nx * off), outer.y + ny * off);
+            ctx.lineTo(m * (inner.x + nx * off), inner.y + ny * off);
+            ctx.stroke();
+          }
         }
         if (s.id === 'front' && gs.pocket) {
           ctx.globalAlpha = 0.7;
