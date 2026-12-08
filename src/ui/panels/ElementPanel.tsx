@@ -3,6 +3,7 @@ import type { Draft } from 'immer';
 import {
   FlipHorizontal2, FlipVertical2, ArrowUpToLine, ArrowDownToLine, Copy, Trash, Upload, Lock, LockOpen, Plus, X, Dices,
   AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
+  Fingerprint, Box, Megaphone, BookOpen, PackageCheck,
 } from 'lucide-react';
 import { useStore } from '../../store/store';
 import { findElement, surfaceElementsDraft, productOf } from '../../model/surfaces';
@@ -52,14 +53,33 @@ export function ElementPanel() {
   return <SinglePanel key={loc.el.id} el={loc.el} surface={surface} project={project} />;
 }
 
+/** Next steps for the whole brand, as one-click actions. */
+const NEXT: { view: 'identity' | '3d' | 'book' | 'social' | 'deliver'; icon: React.ReactNode; title: string; text: string }[] = [
+  { view: 'identity', icon: <Fingerprint size={15} />, title: 'Refine the identity', text: 'Logo, colour and type, large' },
+  { view: '3d', icon: <Box size={15} />, title: 'See it in 3D', text: 'Photoreal mockups, stills, video' },
+  { view: 'social', icon: <Megaphone size={15} />, title: 'Make social posts', text: 'Every platform, every size' },
+  { view: 'book', icon: <BookOpen size={15} />, title: 'Write the brand book', text: 'Guidelines as a PDF' },
+  { view: 'deliver', icon: <PackageCheck size={15} />, title: 'Deliver the kit', text: 'Everything in one ZIP' },
+];
+
 function NothingSelected() {
+  const s = useStore.getState;
   return (
-    <div className="space-y-3 p-4 text-[11.5px] leading-relaxed text-ink-400">
-      <p>Select an item on the dieline, or pick a tool on the left to draw one.</p>
+    <div className="space-y-4 p-4 text-[11.5px] leading-relaxed text-ink-400">
+      <p>Select an item on the artwork, or pick a tool on the left to draw one. Double-click text to edit it.</p>
+      <div>
+        <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-500">Next steps</div>
+        <div className="space-y-1">
+          {NEXT.map((n) => (
+            <button key={n.view} type="button" onClick={() => s().setView(n.view)} className="flex w-full items-center gap-2.5 rounded-lg border border-ink-700 px-2.5 py-2 text-left transition hover:border-ink-500 hover:bg-ink-800">
+              <span className="text-rubric">{n.icon}</span>
+              <span className="min-w-0"><span className="block text-[11.5px] font-medium text-ink-100">{n.title}</span><span className="block text-[10.5px] text-ink-500">{n.text}</span></span>
+            </button>
+          ))}
+        </div>
+      </div>
       <p><span className="text-ink-200">Panels</span> — items drop onto the panel under them (front, side, lid, label…) and stay with it when the product's size changes.</p>
-      <p><span className="text-ink-200">Brand logo</span> items follow the brand kit: change the name, typeface or colours in the Brand tab and every logo updates.</p>
       <p><span className="text-ink-200">Finishes</span> — foils, emboss, deboss, spot UV and white base show in the 3D mockup and separate onto named spot plates in the PDF.</p>
-      <p>The <span className="text-ink-200">Product</span> tab sets dimensions, materials and print options.</p>
     </div>
   );
 }
