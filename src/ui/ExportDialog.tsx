@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import clsx from 'clsx';
-import { X, FileDown, Film, Image as ImageIcon, Save, FolderOpen } from 'lucide-react';
+import { X, FileDown, Film, Image as ImageIcon, Save, FolderOpen, PackageCheck } from 'lucide-react';
 import { useStore } from '../store/store';
 import { exportPdf, DEFAULT_PDF_OPTIONS, type PdfOptions } from '../export/pdf';
 import { exportSurfaceSvg, exportSurfacePng, type SurfaceExportOptions } from '../export/svg';
@@ -28,6 +28,11 @@ export default function ExportDialog() {
           </div>
           <button type="button" title="Close" onClick={close} className="ml-auto rounded p-1 text-ink-400 hover:bg-ink-700 hover:text-ink-100"><X size={16} /></button>
         </header>
+        <button type="button" onClick={() => { close(); useStore.getState().setView('deliver'); }} className="flex items-center gap-3 border-b border-ink-700 bg-gradient-to-r from-rubric/15 to-transparent px-4 py-2.5 text-left hover:from-rubric/25">
+          <PackageCheck size={16} className="shrink-0 text-rubric" />
+          <span className="min-w-0 flex-1 text-[11.5px] text-ink-200"><span className="font-semibold text-ink-100">Need everything at once?</span> Deliver packs logos, colour files, the brand book, print PDFs, artwork, 3D stills, videos and social posts into one ZIP.</span>
+          <span className="shrink-0 text-[11px] font-medium text-rubric">Open Deliver →</span>
+        </button>
         <div className="scroll-thin min-h-0 flex-1 overflow-y-auto p-4">
           {tab === 'pdf' && <PdfTab />}
           {tab === 'svg' && <SvgTab />}
