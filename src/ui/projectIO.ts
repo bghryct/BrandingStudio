@@ -48,21 +48,29 @@ export function saveProjectFile(project: Project): Promise<void> {
   });
 }
 
-async function writeProjectFile(project: Project) {
+/**
+ * The project file (.brand.json) as a Blob: the project with its uploaded fonts. Fonts that aren't
+ * in this browser are left out and their names pushed to `missing` when given.
+ */
+export async function projectFileBlob(project: Project, missing?: string[]): Promise<Blob> {
   // Font bytes come from memory, or from this browser's storage for a face not loaded yet (a save
   // right after opening used to leave those fonts out without a word).
   const fonts: ProjectFile['fonts'] = [];
-  const left: string[] = [];
   for (const f of Array.isArray(project.fonts) ? project.fonts : []) {
     let bytes = faceBytes(f.id);
     if (!bytes) bytes = (await idbGet<{ bytes: Uint8Array }>('fonts', f.id).catch(() => undefined))?.bytes ?? null;
     if (bytes) fonts.push({ id: f.id, fileName: f.fileName, data: toBase64(new Uint8Array(bytes)) });
-    else left.push(f.family || f.fileName);
+    else missing?.push(f.family || f.fileName);
   }
   const file: ProjectFile = { format: 'branding-studio', version: 1, savedAt: new Date().toISOString(), project, fonts };
   let json: string;
   try { json = JSON.stringify(file); } catch { throw new Error('the project is too large to write as one file'); }
-  downloadBlob(new Blob([json], { type: 'application/json' }), `${safeName(project.name)}.brand.json`);
+  return new Blob([json], { type: 'application/json' });
+}
+
+async function writeProjectFile(project: Project) {
+  const left: string[] = [];
+  downloadBlob(await projectFileBlob(project, left), `${safeName(project.name)}.brand.json`);
   if (left.length) useStore.getState().notify(`Saved, but without ${left.join(', ')}: ${left.length === 1 ? 'that font isn’t' : 'those fonts aren’t'} in this browser. Upload ${left.length === 1 ? 'it' : 'them'} again to include ${left.length === 1 ? 'it' : 'them'}.`, 'error');
 }
 
