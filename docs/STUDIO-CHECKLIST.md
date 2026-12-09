@@ -68,7 +68,7 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 | Shop sign: a fascia over a shop window or a hanging blade sign (round or rectangular) on a wrought-iron bracket, painted or lit, on brick or render | Yes | Design, 3D |
 | Billboard: 48-sheet, 96-sheet, bulletin and 30-sheet on a monopole or legs with floodlights, and a 6-sheet street lightbox | Yes | Design, 3D |
 | Menu: bifold or flat card at A4, A5, DL or Letter on white, cotton or kraft, with sections, prices and a brand feature | Yes | Design, 3D (the bifold opens) |
-| Vehicle wrap | Not yet | |
+| Vehicle wrap | Yes | Signage › Van wrap: both sides in the van's silhouette, rear doors and bonnet; three liveries; a 3D van |
 
 ## Digital and social
 
@@ -99,5 +99,4 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 
 ## Gaps, most valuable first
 
-1. **Vehicle wrap**: a van with the livery on its sides.
-2. **Umbrella, lanyard**: two more merchandise pieces.
+1. **Umbrella, lanyard**: two more merchandise pieces.

@@ -12,6 +12,7 @@ import { buildCard, buildLetterhead, buildEnvelope, buildCompliments, buildStick
 import { buildDevice } from './device';
 import { buildPoster, buildRollup, buildFlyer, buildMenu } from './signage';
 import { buildBillboard, buildShopSign } from './environment';
+import { buildVan } from './vehicle';
 
 export type { ModelInput, ProductModel, PoseParams } from './common';
 
@@ -48,6 +49,7 @@ export function buildModel(input: ModelInput): ProductModel {
     case 'billboard': return buildBillboard(input);
     case 'shop-sign': return buildShopSign(input);
     case 'menu': return buildMenu(input);
+    case 'van': return buildVan(input);
     default: return buildCan(input);
   }
 }

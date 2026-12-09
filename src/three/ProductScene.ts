@@ -374,6 +374,9 @@ export class ProductScene {
     cam.updateProjectionMatrix();
     this.lights.key.shadow.normalBias = 0.0006 * span;
     this.groundFade.value = reach;
+    // The shadow-catching floor (600 units square) reaches past where its shadows fade out, even
+    // under a van or a billboard.
+    this.ground.scale.setScalar(Math.max(1, (reach * 2.2) / 600));
     const h = Math.max(...this.slots.map((s) => s.size.y), 1) * SCENE_UNITS_PER_PT;
     this.contact.setArea(0, 0, span * 2.6, span * 2.6, Math.max(h, span * 0.3) * 0.9);
     // Flat things lying on the floor (cards, letterheads) only darken a hairline at their edges;
