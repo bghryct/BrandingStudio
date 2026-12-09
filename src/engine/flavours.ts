@@ -389,6 +389,6 @@ export function rangeable(template: string): boolean {
 /** What the members of a range are called for a template. */
 export function rangeNoun(template: string): { one: string; many: string } {
   if (template === 'perfume') return { one: 'scent', many: 'scents' };
-  if (['tee', 'hoodie', 'cap', 'tote', 'paper-bag', 'mug', 'water-bottle', 'notebook', 'poster', 'rollup', 'flyer', 'billboard', 'shop-sign', 'menu', 'van', 'greeting-card', 'sticker', 'swing-tag'].includes(template)) return { one: 'colourway', many: 'colourways' };
+  if (['tee', 'hoodie', 'cap', 'tote', 'paper-bag', 'mug', 'water-bottle', 'notebook', 'poster', 'rollup', 'flyer', 'billboard', 'shop-sign', 'menu', 'van', 'umbrella', 'lanyard', 'greeting-card', 'sticker', 'swing-tag'].includes(template)) return { one: 'colourway', many: 'colourways' };
   return { one: 'flavour', many: 'flavours' };
 }

@@ -19,6 +19,7 @@ import { envelopeGeometry, envelopeReturnBox, greetingGeometry, stickerGeometry,
 import { designPromo, PROMO_TEMPLATES } from './promoDesigner';
 import { designMenu, designSign } from './environmentDesigner';
 import { designVan } from './vehicleDesigner';
+import { designLanyard, designUmbrella } from './accessoryDesigner';
 
 export interface DesignInput { kit: BrandKit; copy: BrandCopy; look: BrandLook; variant: number }
 
@@ -631,6 +632,8 @@ export function designSurface(product: Product, surface: DielineSurface, input: 
   if (product.template === 'shop-sign') return designSign(product, surface, input);
   if (product.template === 'menu') return designMenu(product, surface, input);
   if (product.template === 'van') return designVan(product, surface, input);
+  if (product.template === 'umbrella') return designUmbrella(product, surface, input);
+  if (product.template === 'lanyard') return designLanyard(product, surface, input);
   if (STATIONERY_TEMPLATES.has(product.template)) return designStationery(product, surface, input);
   const pal = new Palette(input.kit);
   const groundRole = input.look.ground;

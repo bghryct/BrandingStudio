@@ -58,7 +58,7 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 |---|---|---|
 | T-shirt, hoodie, cap, tote, paper bag, mug, coffee cup | Yes | Design, 3D |
 | Hardcover notebook (printed, cloth or kraft case; ruled pages, elastic, ribbon), insulated water bottle (powder, gloss or steel; three caps) | Yes | Design, 3D (the notebook opens) |
-| Umbrella, lanyard | Not yet | |
+| Umbrella (eight panels, alternating or the same design), lanyard with ID badge | Yes | Merchandise › Umbrella, Lanyard; 3D |
 
 ## Signage and environment
 
@@ -99,4 +99,4 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 
 ## Gaps, most valuable first
 
-1. **Umbrella, lanyard**: two more merchandise pieces.
+Every deliverable the tool can make is now a Yes. What remains: audience personas and a competitor audit (research work, outside the tool), and opening the letter and invoice templates in Pages and Numbers (they are checked against Word's format and in Quick Look).
