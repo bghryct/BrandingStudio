@@ -8,21 +8,21 @@
  * on the side, travel) → slot.center → model.group (own roll / fold / open).
  */
 import {
-  ACESFilmicToneMapping, AgXToneMapping, BackSide, DoubleSide, FramebufferTexture, NoBlending, ShaderMaterial, Box3, Color, Euler, Group, Mesh, NeutralToneMapping, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Scene, ShadowMaterial,
+  ACESFilmicToneMapping, AgXToneMapping, BackSide, CircleGeometry, DoubleSide, FramebufferTexture, NoBlending, ShaderMaterial, Box3, Color, Euler, Group, Mesh, NeutralToneMapping, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Scene, ShadowMaterial,
   SRGBColorSpace, Vector2, Vector3, VSMShadowMap, WebGLRenderer, type Texture, type ToneMapping, type WebGLProgramParametersWithUniforms, type WebGLRenderTarget,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Backdrop, DEFAULT_BACKDROP, glowCove, isSurface, resolveBackdrop, type ResolvedBackdrop } from './backdrop';
-import { luminance } from '../lib/color';
+import { luminance, mix } from '../lib/color';
 import { ContactShadow } from './contactShadow';
 import { LightRig, goboCard, resolveLighting, type ResolvedLighting } from './lighting';
 import { createCanvas } from './texutil';
 import { mm } from '../model/units';
 import { sampleTimeline, restSample, type CameraKey, type Sample, type ProductTraits } from './animation';
 import type { AnimationMode, AnimationOptions, BackdropOptions, CameraOptions, LightingOptions, ToneMappingId } from './types';
-import { ENV_INFO, disposeEnvironments, environmentEquirect, loadEnvironment, type EnvPreset } from './env';
-import { InstancedMesh, Matrix4, MeshStandardMaterial, type BufferGeometry, type Material, type MeshPhysicalMaterial, type Object3D } from 'three';
+import { ENV_INFO, disposeEnvironments, environmentEquirect, floorIrradiance, loadEnvironment, type EnvPreset } from './env';
+import { InstancedMesh, Matrix4, MeshPhysicalMaterial, MeshStandardMaterial, type BufferGeometry, type Material, type Object3D } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { denoisePhoto, snapshotTexture, type DenoisedPhoto } from './photoDenoise';
@@ -1232,15 +1232,38 @@ export class ProductScene {
       this.scene.add(flag);
       restore.push(() => { flag.removeFromParent(); flag.geometry.dispose(); mat.dispose(); });
     }
-    // On plain backdrops the floor is a shadow catcher.
+    // On plain and gradient backdrops the live view's floor is the backdrop itself, with the
+    // product's shadow over it. This tracer's matte (shadow catcher) flag only cuts a hole, which
+    // came out black in the photo, so the floor is a real matte surface, its colour set so that
+    // under this photo's environment and lamps it shows the backdrop's colour where it meets it:
+    // seamless at the horizon, with the shadows and reflections falling on it.
     if (this.backdropState.showGround && !this.backdrop.group.children.length && !cove) {
-      // A gradient takes its bottom colour, where it meets the floor.
       const b = this.backdropState;
-      const bg = this.scene.background instanceof Color ? this.scene.background : new Color(b.preset === 'gradient' ? b.color2 : '#dddddd');
-      const mat = new MeshStandardMaterial({ color: bg, roughness: 1 });
-      (mat as unknown as { matte: boolean }).matte = true;
-      const floor = new Mesh(new PlaneGeometry(600, 600).rotateX(-Math.PI / 2), mat);
-      floor.position.y = -0.003;
+      // The tracer wraps a gradient round the set, so the horizon shows its middle.
+      const seen = (this.scene.background instanceof Color ? this.scene.background.clone() : new Color(b.preset === 'gradient' ? mix(b.color, b.color2, 0.5) : '#dddddd')).multiplyScalar(this.scene.backgroundIntensity);
+      const sky = eq ? floorIrradiance(eq) : null;
+      const bg = seen.clone(), glow = new Color(0, 0, 0);
+      if (sky) {
+        const e = sky.map((v) => v * this.scene.environmentIntensity);
+        // The directional lamps light the whole floor; the spot only its pool.
+        for (const l of [this.lights.key, this.lights.fill, this.lights.rim]) {
+          if (!l.visible || l.intensity <= 0) continue;
+          const up = Math.max(0, l.position.clone().sub(l.target.position).normalize().y) * l.intensity;
+          e[0] += l.color.r * up; e[1] += l.color.g * up; e[2] += l.color.b * up;
+        }
+        // Under a low-key look no matte colour reflects enough: the floor then reflects what it can,
+        // keeping the backdrop's hue, and gives off the rest (its shadows grow fainter, not off-colour).
+        const c = [seen.r, seen.g, seen.b];
+        const t = Math.min(1, ...c.map((v, i) => (v > 1e-4 ? e[i] / (Math.PI * v) : 1)));
+        bg.setRGB(...(c.map((v, i) => Math.min(1, (t * Math.PI * v) / Math.max(1e-4, e[i]))) as [number, number, number]));
+        glow.copy(seen).multiplyScalar(1 - t);
+      }
+      // No sheen: the specular term grows toward the horizon, where it came out as a grainy band.
+      const mat = new MeshPhysicalMaterial({ color: bg, roughness: 1, emissive: glow, specularIntensity: 0 });
+      // Within the camera's far plane (the denoiser's guides end there: the floor past it stayed
+      // grainy); beyond it the backdrop, the same colour, carries on to the horizon.
+      const floor = new Mesh(new CircleGeometry(this.span * 10, 96).rotateX(-Math.PI / 2), mat);
+      floor.position.set(this.center.x, -0.003, this.center.z);
       this.scene.add(floor);
       restore.push(() => { floor.removeFromParent(); floor.geometry.dispose(); mat.dispose(); });
     }
