@@ -69,7 +69,8 @@ const LOOKS: Record<LightingPreset, Look> = {
   // One hard theatre spot from high front-left: a pool of light, the set falling to black, a long crisp shadow.
   'spotlight': { intensity: 1, azimuth: 40, elevation: 42, warmth: 0.12, exposure: 1.05, shadowSoftness: 0.02, ambient: 0.12, fill: 0.01, rim: 0.2, rimColor: '#fff4e6', spot: 1.15, backdrop: 0.16, key: 0.05, rimEl: 16, spotAtKey: true, spotAngle: 0.3, spotPenumbra: 0.45, spotDist: 2.6 },
   // Backlit: hard sources behind on both sides draw a bright outline, the front stays dark.
-  'rim': { intensity: 1, azimuth: 120, elevation: 6, warmth: -0.05, exposure: 1.08, shadowSoftness: 0.1, ambient: 0.38, fill: 0.025, rim: 1.8, rimColor: '#f2f6ff', spot: 0, backdrop: 0.18, rimAz: 75, rimEl: 6 },
+  // A trace of front fill (a white card below the lens) keeps the label legible inside the silhouette.
+  'rim': { intensity: 1, azimuth: 120, elevation: 6, warmth: -0.05, exposure: 1.08, shadowSoftness: 0.1, ambient: 0.5, fill: 0.11, rim: 1.8, rimColor: '#f2f6ff', spot: 0, backdrop: 0.18, rimAz: 75, rimEl: 6 },
   // Coloured gels: magenta from behind-left, cyan from behind-right, a violet wash in front.
   'neon': { intensity: 1.2, azimuth: -150, elevation: 5, warmth: 0, exposure: 1.1, shadowSoftness: 0.2, ambient: 0.3, fill: 0.04, rim: 2.6, rimColor: '#14d9ff', spot: 0, backdrop: 0.2, keyColor: '#ff1f9d', fillColor: '#6a4dff', rimAz: 250, rimEl: 3 },
   // The sun on the horizon: a deep orange key raking in low, a violet sky fill, a pink edge, very long shadows.

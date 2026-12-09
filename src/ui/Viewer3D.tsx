@@ -491,7 +491,7 @@ const LOOKS: { id: string; label: string; swatch: string; set: Parameters<Return
   { id: 'sunset', label: 'Sunset', swatch: 'linear-gradient(180deg, #f6a65a, #c4503a)', set: { lighting: 'sunset', light: {}, glow: 0, backdrop: 'gradient', color: '#f1b07a', color2: '#b95a44', ground: true, env: 'auto', mono: false } },
   { id: 'noir', label: 'Noir', swatch: 'repeating-linear-gradient(170deg, #d8d8d8 0 4px, #101010 4px 9px)', set: { lighting: 'noir', light: {}, glow: 0, backdrop: 'solid', color: '#1a1a1c', color2: '#0b0b0c', ground: true, env: 'auto', dew: 0, ice: 0, mono: true } },
   { id: 'beauty', label: 'Beauty', swatch: 'radial-gradient(circle at 50% 42%, #f6f1ec 0 7%, #9a929c 14%, #3a3840 34%, #0e0d11 75%)', set: { lighting: 'beauty', light: {}, glow: 0, backdrop: 'gradient', color: '#2a292f', color2: '#0c0b0f', ground: true, env: 'auto', dew: 0, ice: 0, mono: false } },
-  { id: 'rim', label: 'Backlit', swatch: 'radial-gradient(circle at 50% 50%, #1a1a1e 45%, #e8e4dc 100%)', set: { lighting: 'rim', light: {}, glow: 0, backdrop: 'solid', color: '#121115', color2: '#070609', ground: true, env: 'auto', mono: false } },
+  { id: 'rim', label: 'Backlit', swatch: 'radial-gradient(circle at 50% 50%, #1a1a1e 45%, #e8e4dc 100%)', set: { lighting: 'rim', light: {}, glow: 1, backdrop: 'solid', color: '#121115', color2: '#070609', ground: true, env: 'auto', mono: false } },
   { id: 'cutout', label: 'Cut-out', swatch: 'repeating-conic-gradient(#3a3940 0% 25%, #2b2a2f 0% 50%) 50% / 8px 8px', set: { lighting: 'studio', light: {}, glow: 0, backdrop: 'transparent', ground: false, mono: false } },
 ];
 
