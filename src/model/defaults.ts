@@ -11,8 +11,10 @@ export function presetProduct(preset: BrandPreset, entry: BrandPreset['products'
   return p;
 }
 
-export function createStarterProject(presetId = BRAND_PRESETS[0].id): Project {
-  const preset = getBrandPreset(presetId);
+/** A starter brand's project; `products` swaps in another range (designed in the starter's kit). */
+export function createStarterProject(presetId = BRAND_PRESETS[0].id, products?: BrandPreset['products']): Project {
+  const base = getBrandPreset(presetId);
+  const preset = products ? { ...base, products } : base;
   return {
     version: 1,
     app: 'branding-studio',

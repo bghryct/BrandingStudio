@@ -15,6 +15,7 @@ import { primsToSvg } from '../render/svgString';
 import { cssFamily, ensureFamily, useFontStore } from '../engine/fonts';
 import { luminance } from '../lib/color';
 import { CATEGORIES, PERSONALITIES, brandDirections, type Direction, type Personality } from '../engine/directions';
+import { launchRange } from '../engine/launchRange';
 import { NAME_KINDS, nameIdeas } from '../engine/naming';
 import { Button } from './controls';
 
@@ -84,7 +85,10 @@ export function DirectionsFlow({ onDone }: { onDone: () => void }) {
     try {
       const s = useStore.getState();
       const cat = CATEGORIES.find((c) => c.id === category);
-      const project = cat ? createStarterProject(cat.starter) : createBlankProject();
+      // What it is picks the range when it names one ("hot sauce": a sauce bottle, a jar, a gift
+      // box), else the category's starter range.
+      const range = launchRange(what);
+      const project = cat ? createStarterProject(cat.starter, range ?? undefined) : range ? createStarterProject(CATEGORIES[0].starter, range) : createBlankProject();
       const kit: BrandKit = JSON.parse(JSON.stringify(d.kit));
       if (what.trim()) kit.copy = { descriptor: what.trim() };
       project.name = kit.name;
