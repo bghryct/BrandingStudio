@@ -8,7 +8,7 @@
  */
 import { useMemo, useState } from 'react';
 import clsx from 'clsx';
-import { Check, ChevronUp, Search, Shuffle, Sparkles, Star, X } from 'lucide-react';
+import { Check, ChevronUp, Search, ShieldCheck, Shuffle, Sparkles, Star, X } from 'lucide-react';
 import { useStore } from '../store/store';
 import type { BrandKit, NamingBrief } from '../model/types';
 import { renameKit } from '../model/brandOps';
@@ -17,6 +17,7 @@ import { cssFamily } from '../engine/fonts';
 import { CATEGORIES, PERSONALITIES, type Personality } from '../engine/directions';
 import { NAME_KINDS, guessCategory, nameIdeas, type NameIdea, type NameKind } from '../engine/naming';
 import { Button } from './controls';
+import { NameCheck } from './NameCheck';
 
 const chip = (on: boolean) => clsx(
   'rounded-full border px-3 py-1 text-[12px] transition',
@@ -73,6 +74,8 @@ export function NamingCard() {
   const [seed, setSeed] = useState(0);
   const [kind, setKind] = useState<NameKind | 'all'>('all');
   const [open, setOpen] = useState(false);
+  /** The name being checked (domains, trademarks, handles); null: the check is folded away. */
+  const [checking, setChecking] = useState<string | null>(null);
 
   const setBrief = (patch: Partial<NamingBrief>) => s().update((d) => { d.naming = { ...d.naming, ...patch }; }, { history: false });
   const traits = (brief.personalities ?? []) as Personality[];
@@ -126,6 +129,7 @@ export function NamingCard() {
           <h2 className="text-[15px] font-semibold tracking-tight text-ink-100">Naming</h2>
           <p className="mt-0.5 text-[11.5px] text-ink-400">Name ideas from a short brief, sorted the way a naming studio presents a long list. Star the keepers; try any of them on the logo with Use.</p>
         </div>
+        <Button onClick={() => setChecking(checking == null ? kit.name || shortlist[0] || '' : null)} title="Domains, trademark searches, social handles and how close it is to the competition"><ShieldCheck size={12} /> {checking == null ? 'Check a name' : 'Hide the check'}</Button>
         <Button onClick={() => setSeed((v) => v + 1)} title="New ideas from the same brief"><Shuffle size={12} /> More ideas</Button>
         <Button variant="ghost" onClick={() => setOpen(false)} title="Fold the naming card away"><ChevronUp size={12} /></Button>
       </div>
@@ -164,12 +168,15 @@ export function NamingCard() {
                 <button type="button" title={n === kit.name ? 'The current name' : `Make ${n} the brand's name`} onClick={() => n !== kit.name && use(n)}
                   className="text-[15px] text-ink-100" style={wordmarkStyle(kit)}>{n}</button>
                 <a href={searchUrl(n)} target="_blank" rel="noreferrer noopener" title="Search the web for this name" className="rounded p-1 text-ink-500 hover:text-ink-200"><Search size={11} /></a>
+                <button type="button" title="Check domains, trademarks and handles" onClick={() => setChecking(n)} className={clsx('rounded p-1 hover:text-ink-200', checking === n ? 'text-rubric' : 'text-ink-500')}><ShieldCheck size={11} /></button>
                 <button type="button" title="Take off the shortlist" onClick={() => toggleStar(n)} className="rounded p-1 text-ink-500 hover:text-ink-200"><X size={11} /></button>
               </div>
             ))}
           </div>
         </div>
       )}
+
+      {checking != null && <NameCheck names={[...new Set([kit.name, ...shortlist].filter((n) => n.trim()))]} category={category} initial={checking} />}
 
       <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-ink-700 pt-4">
         <button type="button" className={chip(kind === 'all')} onClick={() => setKind('all')}>All kinds</button>
@@ -193,7 +200,7 @@ export function NamingCard() {
         ))}
         {!groups.length && <p className="text-[12px] text-ink-400">No ideas from this brief yet: add a keyword or two.</p>}
       </div>
-      <p className="mt-4 text-[11px] text-ink-500">Ideas, not clearances: search trademarks and domains in the markets you sell in before you commit to a name.</p>
+      <p className="mt-4 text-[11px] text-ink-500">Ideas, not clearances: run Check a name on the ones you like (domains, trademark searches, handles), then have a trademark lawyer clear the one you choose.</p>
     </section>
   );
 }
