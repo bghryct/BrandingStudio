@@ -96,7 +96,8 @@ const SECTIONS: Record<BookSectionId, SectionDef> = {
     deps: (p, mock, s) => [p.products, s.mockups, mock],
     build: (b, no, mock) => applicationPages(b, no, mock),
   },
-  social: { numbered: true, has: (p) => socialProducts(p).length > 0, deps: (p) => [p.products], build: (b, no) => socialPages(b, no) },
+  // Before the brand has posts of its own, the section shows its social kit laid out.
+  social: { numbered: true, deps: (p) => [p.products, p.brand], build: (b, no) => socialPages(b, no) },
   motion: { numbered: true, deps: (p) => [p.reel, p.products, p.book?.tone], build: (b, no) => motionPages(b, no) },
   stationery: { numbered: true, has: (p) => stationeryProducts(p).length > 0, deps: (p) => [p.products], build: (b, no) => stationeryPages(b, no) },
   contact: { numbered: false, deps: imprint, build: (b) => contactPages(b) },

@@ -15,7 +15,11 @@ import { PATTERN_KINDS } from '../../engine/generators/patterns';
 import { onColor } from '../../engine/generators/logo';
 import { dielineOf, getTemplate, piecePath } from '../../products';
 import type { DielineSurface } from '../../products/types';
-import { ownCopy } from '../../model/brands';
+import { BRAND_PRESETS, brandCopy, ownCopy } from '../../model/brands';
+import { makeProduct } from '../../model/factory';
+import { designProduct } from '../../engine/designer';
+import { useFontStore } from '../../engine/fonts';
+import { SOCIAL_FORMATS } from '../../products/social';
 import {
   type Book, type Box, type Draft, type TextSpec, Page, M, CT, col, contentBottom, contrast, fitBox, header, styles, textWidth, uploadedLogo,
 } from './kit';
@@ -649,14 +653,45 @@ function table(pg: Page): Box {
   return { x: M + 30, y: CT + 24, w: b.W - 2 * M - 60, h: h - 36 };
 }
 
+/** The formats shown before the brand has any posts of its own, in the order the gallery rows them:
+ *  a thumbnail and a link preview, then a story, a portrait post and a square one. */
+const EXAMPLE_FORMATS = ['yt-thumb', 'og', 'story', 'ig-portrait', 'ig-post'];
+const examples = new WeakMap<object, { key: string; posts: Product[] }>();
+
+/** The brand's social kit as the Social view would lay it out (not added to the project). */
+function examplePosts(project: Project): Product[] {
+  const key = `${useFontStore.getState().version}|${project.brand.name}`;
+  const hit = examples.get(project.brand);
+  if (hit && hit.key === key) return hit.posts;
+  const look = (BRAND_PRESETS.find((x) => x.kit.name === project.brand.name) ?? BRAND_PRESETS[0]).look;
+  const copy = brandCopy(project.brand);
+  const posts: Product[] = [];
+  EXAMPLE_FORMATS.forEach((id, variant) => {
+    const f = SOCIAL_FORMATS.find((x) => x.id === id);
+    if (!f) return;
+    try {
+      const p = makeProduct('social', f.label, { format: f.id });
+      p.surfaces = designProduct(p, { kit: project.brand, copy, look, variant });
+      posts.push(p);
+    } catch { /* a format that fails to lay out is left out */ }
+  });
+  examples.set(project.brand, { key, posts });
+  return posts;
+}
+
 export function socialPages(b: Book, no: string): Draft[] {
-  const items = socialProducts(b.project).flatMap((p) => { const s = heroSurface(p); return s ? [{ p, s }] : []; });
+  const own = socialProducts(b.project);
+  // Until the brand has posts of its own, the pages show its social kit as it would be laid out.
+  const example = own.length === 0;
+  const items = (example ? examplePosts(b.project) : own).flatMap((p) => { const s = heroSurface(p); return s ? [{ p, s }] : []; });
   if (!items.length) return [];
   const out: Draft[] = [];
   for (let i = 0; i < items.length; i += 6) {
     const pg = new Page(b, b.light);
     const cont = i > 0;
-    header(pg, no, 'Social', cont ? 'Social & digital, continued' : 'Social & digital', cont ? undefined : 'On screen the brand leads with colour and big type. Keep words few, the logo clear of platform interface and every post in the palette.');
+    header(pg, no, 'Social', cont ? 'Social & digital, continued' : 'Social & digital', cont ? undefined : example
+      ? 'On screen the brand leads with colour and big type. Keep words few, the logo clear of platform interface and every post in the palette. Shown here: the social kit as it lays out for this brand.'
+      : 'On screen the brand leads with colour and big type. Keep words few, the logo clear of platform interface and every post in the palette.');
     const chunk = items.slice(i, i + 6);
     const capH = 34;
     const boxes = gallery(chunk.map(({ s }) => s.w / s.h), table(pg), 18, capH);
@@ -664,7 +699,7 @@ export function socialPages(b: Book, no: string): Draft[] {
       const bx = boxes[j];
       flatArt(pg, p, s, bx, { radius: Math.min(8, bx.w * 0.04) });
       // Captions keep to their post's width, so narrow formats (stories) never run into a neighbour.
-      caption(pg, bx.x, bx.y + bx.h + 9, bx.w, p.name, `${sizeLabel(s, true)} · ${s.label}`);
+      caption(pg, bx.x, bx.y + bx.h + 9, bx.w, p.name, p.name === s.label ? sizeLabel(s, true) : `${sizeLabel(s, true)} · ${s.label}`);
     });
     out.push(pg.draft(cont ? 'Social & digital (continued)' : 'Social & digital'));
   }
