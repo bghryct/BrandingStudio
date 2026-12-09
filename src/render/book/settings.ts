@@ -155,8 +155,13 @@ export function suggestedCopy(brand: BrandKit): BookCopy {
   const preset = presetFor(brand);
   const story = preset ? STORIES[preset.id] : undefined;
   const name = brand.name.trim() || 'The brand';
+  // What the brand said it is ("Small-batch hot sauce") makes the mission its own.
+  const what = (brand.copy?.descriptor ?? '').trim().replace(/[.!]+$/, '');
+  const thing = what ? (/^[A-Z]{2}/.test(what) ? what : what[0].toLowerCase() + what.slice(1)) : '';
   const base: StoryCopy = story ?? {
-    mission: `${name} exists to make everyday moments better, with products that are thoughtfully made, honestly described and a pleasure to use.`,
+    mission: thing
+      ? `${name} exists to make ${thing} worth seeking out: thoughtfully made, honestly described and worth coming back to.`
+      : `${name} exists to make everyday moments better, with products that are thoughtfully made, honestly described and worth coming back to.`,
     vision: 'To be the brand people recognise at a glance and trust without a second thought: on the shelf, on screen and in conversation.',
     values: [
       v('Craft', 'Care in every detail, from the product itself to the last fold of the packaging.'),

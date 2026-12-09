@@ -190,7 +190,7 @@ export function StrategyCard() {
       <div>
         <span className={caption}>Category</span>
         <div className="flex flex-wrap gap-1.5">
-          {CATEGORIES.map((c) => <button key={c.id} type="button" className={chip(strat.category === c.id)} onClick={() => pickCategory(c.id)}
+          {CATEGORIES.map((c) => <button key={c.id} type="button" className={chip(strat.category === c.id || (strat.category === 'food' && c.id === 'coffee'))} onClick={() => pickCategory(c.id)}
             title={`Suggestions for ${c.label.toLowerCase()} brands`}>{c.label}</button>)}
         </div>
       </div>

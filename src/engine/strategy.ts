@@ -65,6 +65,22 @@ const CATEGORY: Record<string, CategoryStrategy> = {
     ],
     who: 'people who care how their cup is made', promise: 'tells you where every bean is from and how to get the best from it',
   },
+  // "Coffee & food" for a brand that isn't coffee: sauces, preserves, snacks, bakes.
+  food: {
+    personas: [
+      P('Ana', '34', 'Cooks most nights and hosts friends at the weekend', 'One good jar on the table and dinner feels like an occasion.', 'Flavour that lifts an everyday meal; something worth putting out when friends come round.', 'Labels that promise bold and taste of sugar; the same five brands on every shelf.', 'Farmers’ markets, deli counters, food Instagram'),
+      P('Marcus', '45', 'Buys for an independent deli and farm shop', 'If I can tell its story at the counter, it sells itself.', 'Small makers with a story, steady supply and a margin that works.', 'Makers who can’t deliver twice; packs that don’t stand out on a crowded shelf.', 'Trade fairs, other makers’ recommendations'),
+      P('Leah', '27', 'Looking for a present that isn’t socks', 'I want a gift that says I thought about it.', 'Something giftable at a fair price, that looks as good as it tastes.', 'Gift sets that are mostly packaging.', 'Online shops, pop-ups, friends’ kitchens'),
+    ],
+    axisX: ['Everyday', 'Artisan'], axisY: ['Traditional', 'Adventurous'],
+    rivals: [
+      C('The supermarket staple', '#c62a2a', -0.75, -0.55, 'In every cupboard; reliable, cheap and the same as it always was.'),
+      C('The own-label', '#2f6db3', -0.82, -0.2, 'Price first, and a look borrowed from the leader.'),
+      C('The celebrity range', '#262626', -0.4, 0.6, 'A famous name on the label and a big launch, less in the jar.'),
+      C('The farm-shop maker', '#7d8a4a', 0.65, -0.45, 'Handwritten labels and real ingredients, hard to find twice.'),
+    ],
+    who: 'people who cook for pleasure and notice what’s on the table', promise: 'is made in small batches from ingredients you can name',
+  },
   fragrance: {
     personas: [
       P('Camille', '38', 'Architect who collects niche fragrances', 'I want a scent nobody else in the room is wearing.', 'Distinctive compositions, the perfumer’s story, samples before she buys.', 'Department-store counters full of the same five scents.', 'Niche boutiques, perfume forums, travel retail'),
@@ -137,6 +153,9 @@ const clamp1 = (v: number) => Math.max(-0.92, Math.min(0.92, v));
 /** The category the suggestions are for: chosen in Strategy, else in Naming, else read from the products. */
 export function strategyCategory(project: Project): string {
   const id = project.strategy?.category ?? project.naming?.category ?? guessCategory(project);
+  // "Coffee & food" with a brief that isn't coffee (a hot sauce, a bakery) gets food's starting point.
+  const what = project.naming?.what ?? project.brand.copy?.descriptor ?? '';
+  if (id === 'coffee' && !project.strategy?.category && what.trim() && !/\b(coffee|espresso|roast\w*|beans?|caf[eé]s?|brew\w*|latte)\b/i.test(what)) return 'food';
   return CATEGORY[id] ? id : 'drinks';
 }
 
