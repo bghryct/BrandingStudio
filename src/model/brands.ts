@@ -167,7 +167,7 @@ export const BRAND_PRESETS: BrandPreset[] = [
     },
     look: { ground: 'background', pattern: 'terrazzo', patternScale: 18, patternOpacity: 0.2, layout: 'stack', caps: false, foil: null },
     products: [
-      { template: 'jar', name: 'Balm jar', options: { lid: 'wood', contents: '#e9d6b8', stock: 'white' } },
+      { template: 'jar', name: 'Balm jar', options: { lid: 'wood', fillKind: 'cream', contents: '#e9d6b8', stock: 'white' } },
       { template: 'squeeze-tube', name: 'Cleanser tube', options: { size: '100', finish: 'soft', cap: 'flip', capColor: 'white' } },
       { template: 'bottle', name: 'Face serum', options: { shape: 'boston', glass: 'amber', liquidColor: '#e2b45c', closure: 'dropper', closureColor: '#c9a456', closureFinish: 'metallic', bulbColor: '#1d1d1f', frontW: mm(40), frontH: mm(34), frontY: mm(9), backW: mm(34), backH: mm(30), backY: mm(11), neckLabel: false } },
       { template: 'tuck-reverse', name: 'Serum carton', options: { length: mm(45), width: mm(45), depth: mm(120), board: 'sbs' } },

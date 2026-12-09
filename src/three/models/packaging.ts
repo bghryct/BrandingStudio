@@ -1,14 +1,14 @@
 /**
  * Pillow box, paper tube, stand-up pouch and jar.
  */
-import { CanvasTexture, CircleGeometry, Color, CylinderGeometry, DoubleSide, FrontSide, Group, MeshPhysicalMaterial, MeshStandardMaterial, NoColorSpace, Vector2, type BufferGeometry, type Texture } from 'three';
-import { createCanvas, context2d } from '../texutil';
+import { CanvasTexture, CircleGeometry, Color, CylinderGeometry, DoubleSide, FrontSide, Group, MeshPhysicalMaterial, MeshStandardMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Vector2, type BufferGeometry, type Texture } from 'three';
+import { createCanvas, context2d, tileFbm } from '../texutil';
 import { tiledNormal } from '../assets';
 import { pillowGeometry, boardOf } from '../../products/cartons';
 import { tubeGeometry, pouchGeometry, jarGeometry, POUCH_FILMS } from '../../products/packaging';
 import { mm } from '../../products/geom';
 import { num, str } from '../../products/types';
-import { fbm } from '../../lib/random';
+import { fbm, rng } from '../../lib/random';
 import { grid, revolve, printMaterial, surfaceUV, bleedBox, glassMaterial, metalMaterial, CAP_COLORS } from '../build';
 import { compose, applyComposite, installDetailBump, detailUniforms, type Composite } from '../finishing';
 import { Bag, type ModelInput, type ProductModel } from './common';
@@ -325,6 +325,102 @@ function pouchFinish(bag: Bag, s: { w: number; h: number; holes?: { x: number; y
 /* Jar                                                                          */
 /* -------------------------------------------------------------------------- */
 
+type JarFill = 'honey' | 'jam' | 'beans' | 'granules' | 'cream';
+
+/**
+ * What a jar holds, as a surface: a colour map and a bump (both seamless tiles of `tile` scene units),
+ * and the material's sheen. Honey and cream are plain colour; jam has fruit and seeds through it,
+ * beans are drawn bean by bean (roasted, each with its crease), granules are fine grain.
+ */
+function jarFillTexture(kind: JarFill, colour: string): { map: Texture | null; bump: Texture | null; bumpScale: number; tile: number; look: Partial<MeshPhysicalMaterial> } {
+  const plain = { map: null, bump: null, bumpScale: 0, tile: mm(40) };
+  if (kind === 'honey') return { ...plain, look: { roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.08 } };
+  if (kind === 'cream') return { ...plain, look: { roughness: 0.55, clearcoat: 0.25, clearcoatRoughness: 0.5, sheen: 0.4, sheenRoughness: 0.6, sheenColor: new Color('#ffffff') } };
+  const N = kind === 'granules' ? 256 : 512;
+  const tile = kind === 'beans' ? mm(48) : kind === 'granules' ? mm(14) : mm(50);
+  const cm = createCanvas(N, N), cb = createCanvas(N, N);
+  const m = context2d(cm, kind === 'granules'), b = context2d(cb, kind === 'granules');
+  const rand = rng(kind.length * 131 + 7);
+  // Draw at the tile's wrapped copies too, so shapes crossing an edge continue on the other side.
+  const wrapped = (x: number, y: number, reach: number, draw: (x: number, y: number) => void) => {
+    for (const dx of [-N, 0, N]) for (const dy of [-N, 0, N]) if (x + dx > -reach && x + dx < N + reach && y + dy > -reach && y + dy < N + reach) draw(x + dx, y + dy);
+  };
+  if (kind === 'beans') {
+    m.fillStyle = '#1c0f08'; m.fillRect(0, 0, N, N);
+    b.fillStyle = '#000000'; b.fillRect(0, 0, N, N);
+    const px = N / (tile / mm(1)); // pixels per mm
+    for (let i = 0; i < 130; i++) {
+      const x = rand() * N, y = rand() * N, rot = rand() * Math.PI;
+      const a = (4.6 + rand() * 1.2) * px, w = a * (0.68 + rand() * 0.1);
+      const L = 20 + rand() * 9, H = 46 + rand() * 12, hue = 22 + rand() * 6;
+      wrapped(x, y, a * 1.1, (cx, cy) => {
+        for (const [ctx, bump] of [[m, false], [b, true]] as const) {
+          ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot);
+          const gr = ctx.createRadialGradient(-a * 0.25, -w * 0.3, 0, 0, 0, a * 1.05);
+          if (bump) { gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.6, '#b0b0b0'); gr.addColorStop(1, '#303030'); }
+          else { gr.addColorStop(0, `hsl(${hue}, ${H}%, ${L + 12}%)`); gr.addColorStop(0.55, `hsl(${hue}, ${H}%, ${L}%)`); gr.addColorStop(1, `hsl(${hue - 4}, ${H - 6}%, ${L - 9}%)`); }
+          ctx.fillStyle = gr;
+          ctx.beginPath(); ctx.ellipse(0, 0, a, w, 0, 0, Math.PI * 2); ctx.fill();
+          // The crease: an S along the bean's length.
+          ctx.beginPath(); ctx.moveTo(-a * 0.82, w * 0.08);
+          ctx.bezierCurveTo(-a * 0.3, -w * 0.28, a * 0.3, w * 0.28, a * 0.82, -w * 0.08);
+          ctx.strokeStyle = bump ? '#202020' : `hsl(${hue - 6}, 50%, 7%)`; ctx.lineWidth = Math.max(2, w * 0.13); ctx.lineCap = 'round'; ctx.stroke();
+          if (!bump) { ctx.strokeStyle = `hsla(${hue}, 40%, ${L + 22}%, 0.35)`; ctx.lineWidth = Math.max(1, w * 0.05); ctx.translate(0, -w * 0.1); ctx.stroke(); }
+          ctx.restore();
+        }
+      });
+    }
+  } else if (kind === 'granules') {
+    const base = new Color(colour);
+    const img = m.createImageData(N, N), bimg = b.createImageData(N, N);
+    for (let yy = 0; yy < N; yy++) for (let xx = 0; xx < N; xx++) {
+      const k = 4 * (yy * N + xx);
+      const clump = tileFbm((xx / N) * 6, (yy / N) * 6, 6, 6, 3, 11);
+      const v = 0.62 + 0.55 * rand() * (0.55 + 0.45 * clump);
+      img.data[k] = Math.min(255, base.r * 255 * v); img.data[k + 1] = Math.min(255, base.g * 255 * v); img.data[k + 2] = Math.min(255, base.b * 255 * v); img.data[k + 3] = 255;
+      const h = Math.round(255 * Math.min(1, v * 0.85));
+      bimg.data[k] = h; bimg.data[k + 1] = h; bimg.data[k + 2] = h; bimg.data[k + 3] = 255;
+    }
+    // The colour stays in sRGB terms: Color() holds linear values, so lift them back before writing.
+    for (let k = 0; k < img.data.length; k += 4) for (let c = 0; c < 3; c++) img.data[k + c] = Math.round(255 * Math.pow(img.data[k + c] / 255, 1 / 2.2));
+    m.putImageData(img, 0, 0); b.putImageData(bimg, 0, 0);
+  } else {
+    // Jam: the colour, deeper where fruit pieces sit, flecked with seeds.
+    m.fillStyle = colour; m.fillRect(0, 0, N, N);
+    b.fillStyle = '#808080'; b.fillRect(0, 0, N, N);
+    for (let i = 0; i < 46; i++) {
+      const x = rand() * N, y = rand() * N, r = 10 + rand() * 26, rot = rand() * Math.PI, dark = rand() < 0.88;
+      wrapped(x, y, r * 1.6, (cx, cy) => {
+        for (const [ctx, bump] of [[m, false], [b, true]] as const) {
+          ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot); ctx.scale(1.5, 1);
+          // Soft-edged: fruit seen through set jam, not spots on its surface.
+          const tint = bump ? '255,255,255' : dark ? '45,0,12' : '255,225,205';
+          const peak = bump ? 0.3 : dark ? 0.32 : 0.1;
+          const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+          gr.addColorStop(0, `rgba(${tint},${peak})`); gr.addColorStop(0.6, `rgba(${tint},${peak * 0.7})`); gr.addColorStop(1, `rgba(${tint},0)`);
+          ctx.fillStyle = gr;
+          ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+      });
+    }
+    for (let i = 0; i < 420; i++) {
+      const x = rand() * N, y = rand() * N, rot = rand() * Math.PI;
+      wrapped(x, y, 4, (cx, cy) => {
+        m.save(); m.translate(cx, cy); m.rotate(rot); m.fillStyle = 'rgba(30,8,4,0.75)'; m.beginPath(); m.ellipse(0, 0, 2.2, 1.3, 0, 0, Math.PI * 2); m.fill(); m.restore();
+        b.save(); b.translate(cx, cy); b.fillStyle = '#ffffff'; b.beginPath(); b.arc(0, 0, 1.8, 0, Math.PI * 2); b.fill(); b.restore();
+      });
+    }
+  }
+  const map = new CanvasTexture(cm), bump = new CanvasTexture(cb);
+  map.colorSpace = SRGBColorSpace; bump.colorSpace = NoColorSpace;
+  for (const t of [map, bump]) { t.wrapS = t.wrapT = RepeatWrapping; t.anisotropy = 8; }
+  const look: Partial<MeshPhysicalMaterial> = kind === 'beans' ? { roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.35 }
+    : kind === 'granules' ? { roughness: 0.88, clearcoat: 0 }
+    : { roughness: 0.22, clearcoat: 0.9, clearcoatRoughness: 0.12 };
+  return { map, bump, bumpScale: kind === 'beans' ? 6 : kind === 'granules' ? 1.5 : 1, tile, look };
+}
+
 export function buildJar(input: ModelInput): ProductModel {
   const o = input.options;
   const g = jarGeometry(o);
@@ -341,9 +437,21 @@ export function buildJar(input: ModelInput): ProductModel {
   // Contents (opaque, refracted by the glass).
   const fillH = mm(4) + num(o, 'fill', 0.88) * (g.H - g.shoulder - mm(4));
   if (fillH > mm(6)) {
-    const cprof: [number, number][] = [[mm(4), 0], [mm(4), R - wall - mm(3)], [mm(7), R - wall], [fillH - mm(2), R - wall], [fillH, R - wall - mm(3)], [fillH + mm(0.5), 0]];
-    const contents = new MeshPhysicalMaterial({ color: new Color(str(o, 'contents', '#d9921c')), roughness: 0.35, clearcoat: 0.7, clearcoatRoughness: 0.2 });
-    bag.mesh(revolve(cprof, 64), contents, group);
+    const kind = str(o, 'fillKind', 'honey') as JarFill;
+    const Rc = R - wall;
+    // Liquids settle flat; beans and granules are poured, so they heap a little (kept below the shoulder).
+    const heap = Math.max(0, Math.min(kind === 'beans' ? mm(6) : kind === 'granules' ? mm(3.5) : kind === 'cream' ? mm(2.5) : 0, g.H - g.shoulder - fillH + mm(1)));
+    const cprof: [number, number][] = [[mm(4), 0], [mm(4), Rc - mm(3)], [mm(7), Rc], [fillH - mm(2), Rc]];
+    if (heap > 0) for (let i = 0; i <= 10; i++) { const t = i / 10, r = (Rc - mm(1)) * (1 - t); cprof.push([fillH + heap * (1 - Math.pow(1 - t, 2)) * (kind === 'cream' ? 1 - 0.5 * Math.pow(t, 6) : 1), r]); }
+    else cprof.push([fillH, Rc - mm(3)], [fillH + mm(0.5), 0]);
+    const tex = jarFillTexture(kind, str(o, 'contents', '#d9921c'));
+    // World-scale texture: a whole number of tiles round the jar (seamless), and down the side then in across the top.
+    const reps = Math.max(1, Math.round((2 * Math.PI * Rc) / tex.tile));
+    const geo = revolve(cprof, 96, (f, _j, y, r) => [f * reps, (y + (Rc - r)) / tex.tile]);
+    const contents = new MeshPhysicalMaterial({ color: tex.map ? new Color('#ffffff') : new Color(str(o, 'contents', '#d9921c')), ...tex.look });
+    if (tex.map) contents.map = bag.add(tex.map);
+    if (tex.bump) { contents.bumpMap = bag.add(tex.bump); contents.bumpScale = tex.bumpScale; }
+    bag.mesh(geo, contents, group);
   }
   // Lid with a knurled skirt and a printed top.
   const lidKind = str(o, 'lid', 'gold');
