@@ -57,6 +57,7 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 | Business card, letterhead, envelope, compliments slip, greeting card | Yes | Design |
 | Gift card, loyalty stamp card, membership card (bank-card size, PVC or board, magnetic stripe) | Yes | Stationery › Gift & loyalty card; 3D |
 | Brochure: a trifold with the cover, the story, the values, the range and the contact details | Yes | Stationery › Trifold brochure (A4, US Letter, A3; the words from the brand book); 3D (it unfolds) |
+| Presentation folder: covers, inside, a pocket with business card slits, the letterhead and card in it | Yes | Stationery › Presentation folder (A4, US Letter, optional spine; four stocks); 3D (open with its contents beside a closed one that opens) |
 | Email signature | Yes | Deliver › logo pack |
 | Letter template (.docx), invoice (.xlsx) | Yes | Brand book › Templates. Checked in Word's format and Quick Look; not yet opened in Pages and Numbers |
 

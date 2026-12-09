@@ -42,6 +42,8 @@ export interface ProductModel {
     /** Fixed to a wall (a reception sign): seen nearly front-on and never turned round. Meshes
      *  flagged `userData.surround` (the wall) fill the view but don't set its frame. */
     mounted?: boolean;
+    /** Lying, and laid out as a flat lay of its own (a folder open beside a closed one): seen from higher. */
+    spread?: boolean;
     hasFold?: boolean;
     hasOpen?: boolean;
     /** Revolved outer surface and materials that take condensation. */

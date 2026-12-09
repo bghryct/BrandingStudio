@@ -29,6 +29,8 @@ import { designBooth } from './boothDesigner';
 import { designBrochure } from './brochureDesigner';
 import { designReception } from './receptionDesigner';
 import { designPin } from './pinDesigner';
+import { suggestedCopy } from '../render/book/settings';
+import { designFolder } from './folderDesigner';
 
 export interface DesignInput {
   kit: BrandKit;
@@ -418,6 +420,24 @@ function letterhead(surface: DielineSurface, c: Ctx): Element[] {
   ];
 }
 
+/** The letter on a presentation folder's letterhead (a welcome note from the brand's own words), so the sheet in the pocket reads as one. */
+function folderLetter(surface: DielineSurface, c: Ctx): Element[] {
+  const { w: W, h: H } = surface;
+  const kit = c.input.kit, copy = c.input.copy, ct = copy.contact;
+  const story = c.input.story ?? suggestedCopy(kit);
+  const m = mm(20);
+  const body = 9.5;
+  const head = (copy.claim || kit.tagline || '').trim();
+  const letter = ['Hello,', copy.blurb.trim(), story.mission.trim(), 'Everything you need is in this folder. We look forward to working with you.', 'With warm regards,'].filter(Boolean).join('\n');
+  const who = [ct.name, ct.title].filter((s) => s?.trim()).join('\n');
+  return [
+    txt(`A note from ${kit.name}`, m, mm(44), W - 2 * m, 12, { fontFamily: kit.fonts.body, fontSize: 7.5, leading: 9, weight: 700, tracking: 180, textTransform: 'uppercase', color: c.pop }, { name: 'Kicker' }),
+    ...(head ? [txt(head, m, mm(51), W - 2 * m, 40, { fontFamily: kit.fonts.headline, fontSize: 18, leading: 21, weight: kit.logo.weight, color: c.ink }, { name: 'Headline' })] : []),
+    txt(letter, m, mm(70), W - 2 * m - mm(30), H - mm(70) - mm(62), { fontFamily: kit.fonts.body, fontSize: body, leading: body * 1.5, paragraphSpacing: body * 0.9, color: c.ink }, { name: 'Letter', autoFit: true }),
+    txt(who, m, H - mm(56), W - 2 * m, 30, { fontFamily: kit.fonts.body, fontSize: body, leading: body * 1.35, weight: 600, color: c.ink }, { name: 'Signature' }),
+  ];
+}
+
 /* -------------------------------------------------------------------------- */
 /* Stationery: envelopes, compliments slips, stickers, swing tags, greeting cards */
 /* -------------------------------------------------------------------------- */
@@ -756,12 +776,15 @@ export function designSurface(product: Product, surface: DielineSurface, input: 
   if (product.template === 'brochure') return designBrochure(product, surface, input);
   if (product.template === 'reception') return designReception(product, surface, input);
   if (product.template === 'pin') return designPin(product, surface, input);
+  // A presentation folder: its covers and pocket are its own; the letterhead and the card in it are
+  // the letterhead's and the business card's (below).
+  if (product.template === 'folder' && surface.id !== 'insert' && surface.id !== 'card') return designFolder(product, surface, input);
   if (STATIONERY_TEMPLATES.has(product.template)) return designStationery(product, surface, input);
   const pal = new Palette(input.kit);
   const groundRole = input.look.ground;
   const lookGround = pal.role(groundRole, pal.background);
   const substrate = /^#0{6}00$/i.test(surface.substrate) ? '#cfd8dc' : surface.substrate;
-  const tpl = product.template;
+  const tpl = product.template === 'folder' ? (surface.id === 'insert' ? 'letterhead' : 'card') : product.template;
   const opts = optionsOf(product);
   // Grounds: substrates that are part of the look (kraft, fabric, glass, black board) stay unprinted.
   let ground: string | null = lookGround;
@@ -784,7 +807,7 @@ export function designSurface(product: Product, surface: DielineSurface, input: 
     els.push(makePattern({ name: 'Ground pattern', kind: input.look.pattern, x: -b, y: -b, w: surface.w + 2 * b, h: surface.h + 2 * b, color: pcol, color2: pal.secondary === ground ? pal.accent : pal.secondary, scale: input.look.patternScale, density: 0.4, opacity: input.look.patternOpacity, seed: 11 + input.variant, locked: true }));
   }
   if (tpl === 'card') els.push(...businessCard(surface, c));
-  else if (tpl === 'letterhead') els.push(...letterhead(surface, c));
+  else if (tpl === 'letterhead') els.push(...letterhead(surface, c), ...(product.template === 'folder' ? folderLetter(surface, c) : []));
   else if (surface.cutKind === 'none' && tpl !== 'mug' && tpl !== 'perfume' && tpl !== 'water-bottle') els.push(...garment(surface, c));
   else if (tpl === 'perfume') {
     const p = surface.panels[0];

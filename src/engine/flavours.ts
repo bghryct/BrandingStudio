@@ -391,7 +391,7 @@ export function makeFlavour(src: Product, o: FlavourOptions): Product {
 
 /** Whether a template makes sense as a range (packs, drinkware, apparel; not stationery or posts). */
 export function rangeable(template: string): boolean {
-  return !['social', 'card', 'gift-card', 'letterhead', 'envelope', 'compliments'].includes(template);
+  return !['social', 'card', 'gift-card', 'letterhead', 'folder', 'envelope', 'compliments'].includes(template);
 }
 
 /** What the members of a range are called for a template. */

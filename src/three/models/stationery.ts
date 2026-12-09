@@ -14,6 +14,7 @@ import {
 } from 'three';
 import { giftCardGeometry } from '../../products/giftcard';
 import { brochureGeometry } from '../../products/brochure';
+import { folderGeometry, folderSlits } from '../../products/folder';
 import { cardGeometry, CARD_STOCKS, envelopeGeometry, envelopeNet, greetingGeometry, slipGeometry, stickerGeometry, swingTagGeometry, type EnvelopeGeometry } from '../../products/stationery';
 import { ellipsePoly, mm, rectPoly, roundedRectPoly } from '../../products/geom';
 import { bool, str, type P2 } from '../../products/types';
@@ -1060,3 +1061,168 @@ export function buildBrochure(input: ModelInput): ProductModel {
 }
 
 export { MeshPhysicalMaterial };
+
+/* -------------------------------------------------------------------------- */
+/* Presentation folder                                                         */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Two presentation folders: one lying open behind, the letterhead in its pocket and the business
+ * card held in the pocket's slits by its lower corners, and one lying closed in front of it, front
+ * cover up, which the open control opens like a book (to the same view as the one behind).
+ *
+ * One frame serves each folder: the sheet with its inside toward +z, the back cover's leaf from
+ * x = 0 to W (y up from the bottom edge), the spine from −S to 0 and the front cover's leaf from
+ * −S − W to −S. A point at x reads W + S + x on the inside spread and W − x on the outside.
+ */
+export function buildFolder(input: ModelInput): ProductModel {
+  const g = folderGeometry(input.options);
+  const srf = (id: string) => input.dieline.surfaces.find((s) => s.id === id)!;
+  const out = srf('outside'), ins = srf('inside'), pkt = srf('pocket'), sheet = srf('insert'), cardS = srf('card');
+  const ob = bleedBox(out), ib = bleedBox(ins), pb = bleedBox(pkt), sb = bleedBox(sheet), cb = bleedBox(cardS);
+  const { W, H, S, P } = g, T = g.thickness, e = mm(0.03);
+  const tS = mm(0.1), tC = mm(0.38);
+  const bag = new Bag();
+  const group = new Group();
+  const kraft = g.stock.value === 'kraft';
+  const tooth = g.stock.value === 'uncoated';
+  const paperNormal = (w: number, h: number, k = kraft ? 0.4 : 0.2) => {
+    const t = bag.texture(tiledNormal(kraft ? 'kraft' : 'paper', w / mm(18), h / mm(18)));
+    return { t, s: new Vector2(k, k) };
+  };
+  const printed = (w: number, h: number, sheen = 0, k?: number) => {
+    const m = printMaterial({ side: FrontSide, bumpScale: 0.4, sheen });
+    bag.add(m);
+    const n = paperNormal(w, h, k);
+    m.normalMap = n.t; m.normalScale = n.s;
+    return m;
+  };
+  const soft = g.stock.value === 'soft' ? 0.3 : 0;
+  const om = printed(ob.w, ob.h, soft), im = printed(ib.w, ib.h, soft), pm = printed(pb.w, pb.h, soft);
+  const sm = printed(sb.w, sb.h, 0, 0.25), cm = printed(cb.w, cb.h, 0, 0.25);
+  const owned: Texture[] = [];
+  if (tooth) for (const [m, b] of [[om, ob], [im, ib], [pm, pb]] as const) installDetailBump(m, detailUniforms('tooth', b.w / mm(7), b.h / mm(7), 0.4, input.anisotropy, owned), 'folder-tooth');
+  installDetailBump(sm, detailUniforms('tooth', sb.w / mm(8), sb.h / mm(8), 0.3, input.anisotropy, owned), 'sheet-tooth');
+  owned.forEach((x) => bag.texture(x));
+  const edgeMat = new MeshStandardMaterial({ color: new Color(g.stock.color).multiplyScalar(0.9), roughness: 0.9 });
+  const whiteEdge = new MeshStandardMaterial({ color: new Color('#f4f3ef'), roughness: 0.9 });
+  bag.add(edgeMat); bag.add(whiteEdge);
+  const pocketBack = plainPaper(bag, g.stock.color, W, P);
+  const sheetBack = plainPaper(bag, '#fbfbf9', g.sheet.w, g.sheet.h);
+
+  const outerUV: UV = (p) => surfaceUV(ob, W - p.x, p.y);
+  const innerUV: UV = (p) => surfaceUV(ib, W + S + p.x, p.y);
+  /** A cover leaf (or the spine) from x0 to x1, turning about a hinge at (xh, zc); faces T apart about z = 0 when open flat. */
+  const leaf = (x0: number, x1: number, xh: number, zc: number) => {
+    const pivot = new Object3D();
+    pivot.position.set(xh, 0, zc);
+    const outline = rectPoly(x0, 0, x1 - x0, H);
+    const at = (z: number) => (p: P2) => new Vector3(p.x - xh, H - p.y, z - zc);
+    bag.mesh(sheetFace(outline, [], at(-T / 2), new Vector3(0, 0, -1), outerUV), om, pivot);
+    bag.mesh(sheetFace(outline, [], at(T / 2), new Vector3(0, 0, 1), innerUV), im, pivot);
+    bag.mesh(sheetEdge([{ pts: outline, hole: false }], xh, H, -T / 2 - zc, T / 2 - zc, null), edgeMat, pivot, false);
+    return pivot;
+  };
+  /** A flat sheet lying at z0..z1 of the frame, its sheet point p at `place(p)` (y up). */
+  const flatSheet = (parent: Object3D, outline: P2[], holes: P2[][], place: (p: P2) => { x: number; y: number }, z0: number, z1: number, top: Material, topUV: UV, under: Material, edge: Material) => {
+    const at = (z: number) => (p: P2) => { const q = place(p); return new Vector3(q.x, q.y, z); };
+    bag.mesh(sheetFace(outline, holes, at(z1), new Vector3(0, 0, 1), topUV), top, parent);
+    bag.mesh(sheetFace(outline, holes, at(z0), new Vector3(0, 0, -1), () => [0.5, 0.5]), under, parent, false);
+    // sheetEdge maps p to (p.x − cx, cy − p.y): placements here are a shift and a flip of y.
+    const o = place({ x: 0, y: 0 });
+    const edgeGeo = sheetEdge([{ pts: outline, hole: false }, ...holes.map((h) => ({ pts: h, hole: true }))], 0, 0, z0, z1, null);
+    const m = bag.mesh(edgeGeo, edge, parent, false);
+    m.position.set(o.x, o.y, 0);
+  };
+  // The stack on the inside back, from the back cover up: the letterhead, the pocket, the card.
+  const zi0 = T / 2 + e, zi1 = zi0 + tS;
+  const zp0 = zi1 + e, zp1 = zp0 + T;
+  const zc0 = zp1 + e, zc1 = zc0 + tC;
+  /** The business card's outline with its lower corners cut where the pocket's slits take them. */
+  const cw = g.card.w, ch = g.card.h, cut = mm(10);
+  const cardOutline: P2[] = [{ x: 0, y: 0 }, { x: cw, y: 0 }, { x: cw, y: ch - cut }, { x: cw - cut, y: ch }, { x: cut, y: ch }, { x: 0, y: ch - cut }];
+
+  /** One folder: `set(a)` turns the front cover from open flat (0) to closed over the back (π). */
+  const makeFolder = () => {
+    const f = new Group();
+    f.add(leaf(0, W, 0, 0));
+    // The letterhead in the pocket, standing a little proud of it.
+    const sx = (W - g.sheet.w) / 2, sy = mm(5);
+    flatSheet(f, rectPoly(0, 0, g.sheet.w, g.sheet.h), [], (p) => ({ x: sx + p.x, y: sy + g.sheet.h - p.y }), zi0, zi1, sm, (p) => surfaceUV(sb, p.x, p.y), sheetBack, whiteEdge);
+    // The pocket, folded up from the bottom edge, with its fold rounded over the edge.
+    flatSheet(f, rectPoly(0, 0, W, P), folderSlits(g), (p) => ({ x: p.x, y: P - p.y }), zp0, zp1, pm, (p) => surfaceUV(pb, p.x, p.y), pocketBack, edgeMat);
+    const r = (zp1 + T / 2) / 2;
+    // The fold's outer face carries on from the back cover's foot (the pocket is printed on the same side).
+    const fold = bag.mesh(crease(W, r, 'x', new Vector3(0, 0, 0), (s) => outerUV({ x: W / 2 + s, y: H })), om, f, false);
+    fold.position.set(W / 2, 0, (zp1 - T / 2) / 2);
+    // The card, its cut corners tucked under the slits.
+    flatSheet(f, cardOutline, [], (p) => ({ x: g.slot.x + p.x, y: P - g.slot.y - p.y }), zc0, zc1, cm, (p) => surfaceUV(cb, p.x, p.y), sheetBack, whiteEdge);
+    let set: (a: number) => void;
+    if (S > 0) {
+      // The spine stands up on the back's edge and the front cover turns over from its top.
+      const spine = leaf(-S, 0, 0, 0);
+      const front = leaf(-S - W, -S, -S, 0);
+      spine.add(front);
+      f.add(spine);
+      set = (a) => { spine.rotation.y = a / 2; front.rotation.y = a / 2; };
+    } else {
+      // No spine: the cover closes over what is in the pocket, the fold rounding over it.
+      const lift = (zc1 + e + T / 2) / 2;
+      const front = leaf(-W, 0, 0, lift);
+      f.add(front);
+      const hinge = bag.mesh(crease(H, lift, 'y', new Vector3(0, 0, 0), (s) => surfaceUV(ob, W, H / 2 - s)), om, f, false);
+      hinge.position.set(0, H / 2, lift);
+      set = (a) => {
+        front.rotation.y = a;
+        const k = Math.max(0.001, Math.min(1, a / Math.PI));
+        hinge.scale.set(k, 1, k);
+      };
+    }
+    return { f, set };
+  };
+
+  const deg = Math.PI / 180;
+  const stage = new Group();
+  // Turned most of the way to the camera's resting view (azimuth −0.5).
+  stage.rotation.y = -0.4;
+  group.add(stage);
+  /** Lay a folder's frame on the table: +z up, its top edge away from the camera. */
+  const lay = (f: Group, cx: number) => {
+    const flat = new Group();
+    f.position.set(-cx, -H / 2, 0);
+    flat.add(f);
+    flat.rotation.x = -Math.PI / 2;
+    return flat;
+  };
+  // Open on the right, the pocket at the far right; closed on the left, a little forward and
+  // turned, clear of it (its cover opens away to the left).
+  const ao = 0.04, ac = 0.12;
+  const open = makeFolder();
+  open.set(1.5 * deg);
+  const back = lay(open.f, -S / 2);
+  back.rotation.z = ao;
+  back.position.set(0.36 * W, T / 2, -0.12 * H);
+  const closed = makeFolder();
+  const front = lay(closed.f, W / 2);
+  front.rotation.z = ac;
+  const reach = (o: number, a: number) => o * Math.cos(a) + (H / 2) * Math.sin(Math.abs(a));
+  front.position.set(0.36 * W - reach(W + S / 2, ao) - mm(14) - reach(W / 2, ac), T / 2, 0.26 * H);
+  stage.add(back, front);
+  const setOpen = (t: number) => closed.set(Math.PI - (Math.PI - 1.5 * deg) * smooth(t));
+  setOpen(0);
+  return {
+    group,
+    info: { lying: true, spread: true, hasOpen: true },
+    pose({ open: t }) { setOpen(t); },
+    applyTextures(tex) {
+      const rough = g.stock.rough;
+      const surfaces = [['outside', out, om, g.stock.color], ['inside', ins, im, g.stock.color], ['pocket', pkt, pm, g.stock.color], ['insert', sheet, sm, '#fbfbf9'], ['card', cardS, cm, '#fbfbf9']] as const;
+      for (const [key, s, m, base] of surfaces) {
+        const c = compose({ art: tex[key]?.art ?? null, masks: tex[key]?.masks ?? {}, base, roughness: key === 'insert' || key === 'card' ? 0.88 : rough, metalness: 0, clearcoat: 0, mode: 'opaque', widthPt: bleedBox(s).w, anisotropy: input.anisotropy });
+        bag.setComposite(key, c);
+        applyComposite(m, c);
+      }
+    },
+    dispose: () => bag.dispose(),
+  };
+}
