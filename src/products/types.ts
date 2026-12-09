@@ -130,7 +130,12 @@ export interface ProductTemplate {
   adjust?: (key: string, o: Record<string, OptionValue>) => Record<string, OptionValue>;
   /** Animations that make sense for this product, first = default. */
   animations: string[];
+  /** Options taken from the brand's colours when the product is designed from the brand (a bottle in its colour). */
+  branded?: (c: BrandColours) => Record<string, OptionValue>;
 }
+
+/** The brand's colours by role, as a template's `branded` options read them. */
+export interface BrandColours { primary: string; secondary: string; accent: string; neutral: string; background: string }
 
 export type Opts = Record<string, OptionValue>;
 

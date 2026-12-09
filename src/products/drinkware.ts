@@ -98,4 +98,6 @@ export const MUG_TEMPLATE: ProductTemplate = {
   ],
   dieline: mug,
   animations: ['turntable', 'hero', 'float', 'reveal'],
+  // The inside and the handle in the brand's colour, round a plain body.
+  branded: (c) => ({ inside: c.primary }),
 };

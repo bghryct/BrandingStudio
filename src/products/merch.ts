@@ -73,6 +73,8 @@ export const WATER_BOTTLE_TEMPLATE: ProductTemplate = {
   ],
   dieline: waterBottle,
   animations: ['turntable', 'hero', 'float', 'reveal'],
+  // Powder-coated in the brand's colour.
+  branded: (c) => ({ color: c.primary }),
 };
 
 /* -------------------------------------------------------------------------- */
@@ -180,4 +182,6 @@ export const NOTEBOOK_TEMPLATE: ProductTemplate = {
   ],
   dieline: notebook,
   animations: ['hero', 'open', 'turntable', 'float', 'reveal'],
+  // The ribbon marker in the brand's colour.
+  branded: (c) => ({ ribbonColor: c.primary }),
 };

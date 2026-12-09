@@ -2,13 +2,14 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { Search, Sparkles, X } from 'lucide-react';
 import { useStore } from '../store/store';
-import { CATEGORIES, TEMPLATES, cutPath, dielineOf, templateDefaults } from '../products';
+import { CATEGORIES, TEMPLATES, cutPath, dielineOf, getTemplate, templateDefaults } from '../products';
 import type { ProductTemplate } from '../products/types';
 import { polyToPath } from '../products/geom';
 import { Toggle, useEscape } from './controls';
 import { BRAND_PRESETS, brandCopy } from '../model/brands';
 import { resolveBook } from '../render/book/settings';
 import { designProduct } from '../engine/designer';
+import { brandColors } from '../engine/generators/logo';
 import { makeProduct } from '../model/factory';
 import { useDesignStyle } from './panels/ProductPanel';
 import { SurfaceThumb } from './thumbs';
@@ -73,7 +74,7 @@ function DesignedPreview({ t, project, style }: { t: ProductTemplate; project: P
     if (!visible) return null;
     try {
       const preset = BRAND_PRESETS.find((b) => b.id === style) ?? BRAND_PRESETS[0];
-      const p = makeProduct(t.id, t.name);
+      const p = makeProduct(t.id, t.name, t.branded?.(brandColors(project.brand)) ?? {});
       p.surfaces = designProduct(p, { kit: project.brand, copy: brandCopy(project.brand), look: preset.look, variant: 0, story: resolveBook(project) });
       return p;
     } catch {
@@ -100,7 +101,9 @@ export default function TemplateGallery() {
 
   /** Add a product (designed from the brand kit when the switch is on); returns its id. */
   const addOne = (templateId: string, options: Record<string, string> = {}) => {
-    const id = s().addProduct(templateId, options);
+    // Designed from the brand, a product's own materials take its colours too (a bottle, a mug's inside).
+    const branded = starter ? getTemplate(templateId).branded?.(brandColors(s().project.brand)) ?? {} : {};
+    const id = s().addProduct(templateId, { ...branded, ...options });
     // A social product is named after its format ("Story · Reel · TikTok 9:16"), not "Social & digital 3".
     const fmt = templateId === 'social' ? SOCIAL_FORMATS.find((f) => f.id === (options.format ?? 'ig-post')) : null;
     if (fmt) s().update((d) => { const x = d.products.find((y) => y.id === id); if (x) x.name = fmt.label; }, { history: false });
