@@ -108,13 +108,9 @@ function sizeLabel(product: Product): string {
 function linesAt(text: string, family: string, size: number, tracking: number, width: number): number {
   const font = resolveFont({ family, weight: 600 });
   const wide = (t: string) => measure(t, font, size) + (tracking / 1000) * size * t.length;
-  let lines = 0, line = '';
-  for (const word of text.toUpperCase().split(/\s+/).filter(Boolean)) {
-    if (wide(word) > width) return Infinity;
-    const next = line ? `${line} ${word}` : word;
-    if (line && wide(next) > width) { lines++; line = word; } else line = next;
-  }
-  return lines + (line ? 1 : 0);
+  const caps = text.toUpperCase();
+  if (caps.split(/\s+/).some((w) => wide(w) > width)) return Infinity;
+  return lineCount(caps, wide, width);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -440,21 +436,50 @@ function letterhead(surface: DielineSurface, c: Ctx): Element[] {
 }
 
 /** The letter on a presentation folder's letterhead (a welcome note from the brand's own words), so the sheet in the pocket reads as one. */
-function folderLetter(surface: DielineSurface, c: Ctx): Element[] {
+function folderLetter(surface: DielineSurface, c: Ctx, inFolder = true): Element[] {
   const { w: W, h: H } = surface;
   const kit = c.input.kit, copy = c.input.copy, ct = copy.contact;
   const story = c.input.story ?? suggestedCopy(kit);
   const m = mm(20);
-  const body = 9.5;
+  const body = 9.5, lead = body * 1.5, para = body * 0.9;
   const head = (copy.claim || kit.tagline || '').trim();
-  const letter = ['Hello,', copy.blurb.trim(), story.mission.trim(), 'Everything you need is in this folder. We look forward to working with you.', 'With warm regards,'].filter(Boolean).join('\n');
+  const close = inFolder ? 'Everything you need is in this folder. We look forward to working with you.' : 'We look forward to hearing from you.';
+  const paras = ['Hello,', copy.blurb.trim(), story.mission.trim(), close, 'With warm regards,'].filter(Boolean);
   const who = [ct.name, ct.title].filter((s) => s?.trim()).join('\n');
+  const top = mm(70), frameW = W - 2 * m - mm(30), room = H - top - mm(62);
+  // A letter on its own signs off under its last line (room for the pen), not at the foot of the sheet.
+  const font = resolveFont({ family: kit.fonts.body, weight: 400 });
+  const used = paras.reduce((h, t) => h + lineCount(t, (x) => measure(x, font, body), frameW) * lead, 0) + para * (paras.length - 1);
+  const fits = used <= room;
+  const letterH = inFolder || !fits ? room : used + lead * 0.5;
+  const signY = inFolder || !fits ? H - mm(56) : top + used + lead * 2.6;
   return [
     txt(`A note from ${kit.name}`, m, mm(44), W - 2 * m, 12, { fontFamily: kit.fonts.body, fontSize: 7.5, leading: 9, weight: 700, tracking: 180, textTransform: 'uppercase', color: c.pop }, { name: 'Kicker' }),
     ...(head ? [txt(head, m, mm(51), W - 2 * m, 40, { fontFamily: kit.fonts.headline, fontSize: 18, leading: 21, weight: kit.logo.weight, color: c.ink }, { name: 'Headline' })] : []),
-    txt(letter, m, mm(70), W - 2 * m - mm(30), H - mm(70) - mm(62), { fontFamily: kit.fonts.body, fontSize: body, leading: body * 1.5, paragraphSpacing: body * 0.9, color: c.ink }, { name: 'Letter', autoFit: true }),
-    txt(who, m, H - mm(56), W - 2 * m, 30, { fontFamily: kit.fonts.body, fontSize: body, leading: body * 1.35, weight: 600, color: c.ink }, { name: 'Signature' }),
+    txt(paras.join('\n'), m, top, frameW, letterH, { fontFamily: kit.fonts.body, fontSize: body, leading: lead, paragraphSpacing: para, color: c.ink }, { name: 'Letter', autoFit: true }),
+    txt(who, m, signY, W - 2 * m, 30, { fontFamily: kit.fonts.body, fontSize: body, leading: body * 1.35, weight: 600, color: c.ink }, { name: 'Signature' }),
   ];
+}
+
+/** Lines a paragraph takes across a width, broken greedily at spaces. */
+function lineCount(text: string, wide: (t: string) => number, width: number): number {
+  let lines = 0, line = '';
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && wide(next) > width) { lines++; line = word; } else line = next;
+  }
+  return Math.max(1, lines + (line ? 1 : 0));
+}
+
+/**
+ * A letterhead in use: the brand's welcome note set on it, for showing the sheet as it will be sent
+ * (the brand book's stationery page). Nothing is added to the product itself.
+ */
+export function sampleLetter(product: Product, surface: DielineSurface, input: DesignInput): Element[] {
+  const pal = new Palette(input.kit);
+  const bg = /^#0{6}00$/i.test(surface.substrate) ? '#ffffff' : surface.substrate;
+  const c: Ctx = { product, surface, input, pal, bg, ink: pal.ink(bg), pop: pal.pop(bg), name: '', size: '' };
+  return folderLetter(surface, c, false);
 }
 
 /* -------------------------------------------------------------------------- */

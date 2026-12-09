@@ -3,7 +3,7 @@
  * pairings), typography (typefaces, scale, pairing), graphic elements (the patterns and textures
  * the designs use) and the applications (products, social formats, stationery).
  */
-import type { ColorRole, GradientElement, PatternElement, Product, Project, Swatch } from '../../model/types';
+import type { ColorRole, Element, GradientElement, PatternElement, Product, Project, Swatch } from '../../model/types';
 import type { Prim } from '../primitives';
 import { circlePath, rectPath, translate } from '../primitives';
 import { compileElementLocal, compileSurface } from '../compile';
@@ -17,7 +17,7 @@ import { dielineOf, getTemplate, piecePath } from '../../products';
 import type { DielineSurface } from '../../products/types';
 import { BRAND_PRESETS, brandCopy, ownCopy } from '../../model/brands';
 import { makeProduct } from '../../model/factory';
-import { designProduct } from '../../engine/designer';
+import { designProduct, sampleLetter } from '../../engine/designer';
 import { useFontStore } from '../../engine/fonts';
 import { SOCIAL_FORMATS } from '../../products/social';
 import {
@@ -735,6 +735,24 @@ function exampleStationery(project: Project): Product[] {
   return items;
 }
 
+/** The parts a letterhead comes with; anything else on it is the user's own letter. */
+const LETTERHEAD_PARTS = new Set(['Logo', 'Rule', 'Footer']);
+
+/**
+ * A bare letterhead as it will be sent: with the brand's welcome note on it, in the body face. A
+ * letterhead that already carries a letter is shown as it is.
+ */
+function letterInUse(b: Book, p: Product, s: DielineSurface): Product {
+  if (p.template !== 'letterhead') return p;
+  const art = p.surfaces[s.id];
+  if (!art || art.elements.some((e) => !LETTERHEAD_PARTS.has(e.name))) return p;
+  const look = (BRAND_PRESETS.find((x) => x.kit.name === b.project.brand.name) ?? BRAND_PRESETS[0]).look;
+  const st = b.settings;
+  let letter: Element[] = [];
+  try { letter = sampleLetter(p, s, { kit: b.project.brand, copy: brandCopy(b.project.brand), look, variant: 0, story: { mission: st.mission, vision: st.vision, values: st.values } }); } catch { return p; }
+  return { ...p, surfaces: { ...p.surfaces, [s.id]: { ...art, elements: [...art.elements, ...letter] } } };
+}
+
 export function stationeryPages(b: Book, no: string): Draft[] {
   const own = stationeryProducts(b.project);
   // The correspondence set is completed with the pieces not made yet, as they would lay out.
@@ -760,7 +778,7 @@ export function stationeryPages(b: Book, no: string): Draft[] {
       const boxes = gallery(list.map(({ s }) => s.w / s.h), box, 18, capH);
       list.forEach(({ p, s }, j) => {
         const bx = boxes[j];
-        flatArt(pg, p, s, bx);
+        flatArt(pg, letterInUse(b, p, s), s, bx);
         const title = s.label.toLowerCase() === p.name.toLowerCase() || dielineOf(p).surfaces.length < 2 ? p.name : `${p.name} · ${s.label}`;
         caption(pg, bx.x, bx.y + bx.h + 9, bx.w, title, `${sizeLabel(s, false)}${typeof p.options.stock === 'string' ? ` · ${p.options.stock} stock` : ''}`);
       });
