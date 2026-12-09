@@ -98,9 +98,9 @@ export const BRAND_PRESETS: BrandPreset[] = [
     },
     look: { ground: 'background', pattern: 'waves', patternScale: 14, patternOpacity: 0.12, layout: 'frame', caps: false, foil: null },
     products: [
-      { template: 'pouch', name: 'Coffee pouch 250 g', options: { film: 'kraft', width: mm(130), height: mm(220), gusset: mm(45) } },
+      { template: 'pouch', name: 'Coffee pouch 250 g', options: { film: 'kraft', width: mm(130), height: mm(220), gusset: mm(45), valve: true } },
       { template: 'cup', name: 'Take-away cup', options: { size: '12oz', paper: 'kraft', lid: 'black' } },
-      { template: 'mug', name: 'Café mug', options: { glaze: '#f3ede3', inside: '#1f2a2e' } },
+      { template: 'mug', name: 'Café mug', options: { glaze: '#f3ede3', inside: '#1f2a2e', drink: 'latte' } },
       { template: 'tube', name: 'Gift tube', options: { material: 'kraft' } },
       { template: 'tote', name: 'Bean tote', options: { fabric: 'natural' } },
       { template: 'card', name: 'Business card', options: { stock: 'kraft' } },
