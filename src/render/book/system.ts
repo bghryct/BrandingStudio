@@ -527,10 +527,23 @@ export const applicationProducts = (project: Project) => project.products.filter
 export const socialProducts = (project: Project) => project.products.filter(isSocial);
 export const stationeryProducts = (project: Project) => project.products.filter(isStationery);
 
-/** The surface that best represents a product: the largest (a can's wrap, a carton's net). */
+/**
+ * The surface that best represents a product: its front (a bottle's front label, even where the
+ * back label is larger), else the largest (a can's wrap, a carton's net). Backs, necks, lids and
+ * bases only stand in when there is nothing else.
+ */
 export function heroSurface(p: Product): DielineSurface | null {
-  let best: DielineSurface | null = null;
-  for (const s of dielineOf(p).surfaces) if (!best || s.w * s.h > best.w * best.h * 1.15) best = s;
+  const weight = (s: DielineSurface) => {
+    const name = `${s.id} ${s.label}`.toLowerCase();
+    if (/\bfront\b/.test(name)) return 1.6;
+    if (/\b(back|neck|lid|base|bottom|inner|inside|liner)\b/.test(name)) return 0.35;
+    return 1;
+  };
+  let best: DielineSurface | null = null, bestScore = 0;
+  for (const s of dielineOf(p).surfaces) {
+    const score = s.w * s.h * weight(s);
+    if (!best || score > bestScore * 1.15) { best = s; bestScore = score; }
+  }
   return best;
 }
 
