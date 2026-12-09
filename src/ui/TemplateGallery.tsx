@@ -14,7 +14,7 @@ import { makeProduct } from '../model/factory';
 import { useDesignStyle } from './panels/ProductPanel';
 import { SurfaceThumb } from './thumbs';
 import { SOCIAL_FORMATS, SOCIAL_KIT } from '../products/social';
-import { addFormats, defaultLook } from './social/actions';
+import { addSocialKit, defaultLook, kitAddedNote } from './social/actions';
 import type { Product, Project } from '../model/types';
 
 /** The bare dieline (when new products start blank). */
@@ -125,17 +125,21 @@ export default function TemplateGallery() {
     s().requestFit();
   };
   // The Social view's own kit: one undo step, the brand's matching look, fonts loaded first.
-  const addSocialKit = async () => {
+  const addKit = async () => {
     s().setGalleryOpen(false);
     s().setView('social');
-    await addFormats(SOCIAL_KIT, defaultLook(s().project));
-    s().notify(`Social media kit added: ${SOCIAL_KIT.length} formats, designed from your brand kit.`);
+    try {
+      await addSocialKit(defaultLook(s().project), {
+        onAdded: (ids, shots) => s().notify(kitAddedNote(ids.length, shots)),
+        onError: (e) => s().notify(`The 3D shot could not be rendered: ${(e as Error)?.message ?? e}`, 'error'),
+      });
+    } catch (e) { s().notify(`The kit could not be added: ${(e as Error)?.message ?? e}`, 'error'); }
   };
 
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" onPointerDown={(e) => { if (e.target === e.currentTarget) s().setGalleryOpen(false); }}>
       <div className="flex max-h-[min(880px,94vh)] w-[min(1180px,96vw)] flex-col overflow-hidden rounded-2xl border border-ink-600 bg-ink-850 shadow-2xl">
-        <div className="flex flex-wrap items-center gap-3 border-b border-ink-700 px-5 py-4">
+        <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-ink-700 px-5 py-4">
           <div className="mr-auto">
             <h2 className="text-[17px] font-semibold tracking-tight text-ink-100">Add to your brand</h2>
             <p className="text-[11.5px] text-ink-400">Packaging with real dielines, apparel, stationery, signage and every social format — designed from your brand kit.</p>
@@ -147,14 +151,14 @@ export default function TemplateGallery() {
           <Toggle label="Design it from the brand kit" checked={starter} onChange={setStarter} />
           <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-300 hover:bg-ink-700" onClick={() => s().setGalleryOpen(false)} title="Close (Esc)"><X size={16} /></button>
         </div>
-        <div className="flex gap-1 overflow-x-auto border-b border-ink-700 px-5 py-2.5">
+        <div className="flex shrink-0 gap-1 overflow-x-auto border-b border-ink-700 px-5 py-2.5">
           {['All', ...CATEGORIES].map((c) => (
             <button key={c} type="button" onClick={() => setCat(c)} className={clsx('h-7 shrink-0 rounded-full px-3 text-[11.5px] transition-colors', cat === c ? 'bg-rubric text-white' : 'bg-ink-800 text-ink-300 hover:bg-ink-750 hover:text-ink-100')}>{c}</button>
           ))}
         </div>
         <div className="scroll-thin grid min-h-0 flex-1 auto-rows-min grid-cols-2 gap-3 overflow-y-auto p-5 sm:grid-cols-3 lg:grid-cols-4">
           {(cat === 'All' || cat === 'Social') && !q && (
-            <button type="button" onClick={addSocialKit} className="group flex flex-col overflow-hidden rounded-xl border border-rubric/50 bg-gradient-to-br from-rubric/25 to-ink-800 text-left transition hover:border-rubric">
+            <button type="button" onClick={() => void addKit()} className="group flex flex-col overflow-hidden rounded-xl border border-rubric/50 bg-gradient-to-br from-rubric/25 to-ink-800 text-left transition hover:border-rubric">
               <div className="flex h-36 items-center justify-center gap-1.5 p-4">
                 {[[30, 54], [44, 44], [30, 38], [62, 24]].map(([w, h], i) => <span key={i} className="rounded-[4px] border border-white/25 bg-white/10" style={{ width: w, height: h }} />)}
               </div>

@@ -30,6 +30,7 @@ import { designBrochure } from './brochureDesigner';
 import { designReception } from './receptionDesigner';
 import { designPin } from './pinDesigner';
 import { suggestedCopy } from '../render/book/settings';
+import { measure, resolveFont } from './fonts';
 import { designFolder } from './folderDesigner';
 
 export interface DesignInput {
@@ -93,13 +94,27 @@ function sizeLabel(product: Product): string {
     case 'can': { const g = canGeometry(o); return `${g.size.ml} ml · ${g.size.oz}`; }
     case 'bottle': return `${bottleDef(o).ml} ml`;
     case 'cup': return cupGeometry(o).size.label;
-    case 'perfume': return '50 ml e · 1.7 fl oz';
-    case 'squeeze-tube': { const s = squeezeGeometry(o).size; return `${s.ml} ml e · ${s.oz}`; }
+    // No ℮: most faces lack it, and a stand-in "e" set in capitals read as a stray E.
+    case 'perfume': return '50 ml · 1.7 fl oz';
+    case 'squeeze-tube': { const s = squeezeGeometry(o).size; return `${s.ml} ml · ${s.oz}`; }
     case 'jar': return '60 ml · 2 fl oz';
     case 'pouch': return 'Net wt 250 g · 8.8 oz';
     case 'noodles': { const s = noodleGeometry(o).size; return `Net wt ${s.g} g · ${s.oz}`; }
     default: return '';
   }
+}
+
+/** Lines a text takes in capitals at a size and tracking (‰ of the size) across a width (greedy). */
+function linesAt(text: string, family: string, size: number, tracking: number, width: number): number {
+  const font = resolveFont({ family, weight: 600 });
+  const wide = (t: string) => measure(t, font, size) + (tracking / 1000) * size * t.length;
+  let lines = 0, line = '';
+  for (const word of text.toUpperCase().split(/\s+/).filter(Boolean)) {
+    if (wide(word) > width) return Infinity;
+    const next = line ? `${line} ${word}` : word;
+    if (line && wide(next) > width) { lines++; line = word; } else line = next;
+  }
+  return lines + (line ? 1 : 0);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -165,14 +180,18 @@ function hero(p: DielinePanel, c: Ctx, readable = 1): Element[] {
   }
   // Logo.
   out.push(makeLogo({ name: 'Logo', variant: stacked ? 'stacked' : 'lockup', x: left ? mx : cx - logoW / 2, y: m, w: logoW, h: logoBoxH, color: c.ink, anchor: p.id, finish: look.foil ?? 'none' }));
-  // Product name and descriptor in the stage.
+  // Product name and descriptor in the stage. On a small label (a perfume's, a tube's) the
+  // descriptor goes when it can't be set in two lines of 5 pt: shrunk further it crowded into the
+  // size line and out of the disc, and the name has the stage to itself.
+  const desc = c.input.copy.descriptor;
+  const withDesc = !!desc.trim() && linesAt(desc, kit.fonts.body, 5, 140, nameW) <= 2;
   const nameSize = clamp(Math.min(nameH * 0.62, nameW * 0.22), 7, 110);
-  const nameY = stageC - nameH * 0.62;
+  const nameY = withDesc ? stageC - nameH * 0.62 : stageC - nameH / 2;
   out.push(txt(c.name, nameX, nameY, nameW, nameH, {
     fontFamily: kit.fonts.headline, weight: Math.max(500, kit.logo.weight), align, color: nameInk,
     tracking: look.caps ? 30 : -10, textTransform: look.caps ? 'uppercase' : 'none', fontSize: nameSize, leading: nameSize * 0.98,
-  }, { name: 'Product name', anchor: p.id, autoFit: true, verticalAlign: 'bottom' }));
-  out.push(txt(c.input.copy.descriptor, nameX, nameY + nameH + descSize * 0.5, nameW, descSize * 2.7, { ...descStyle, color: descInk }, { name: 'Descriptor', anchor: p.id, autoFit: true }));
+  }, { name: 'Product name', anchor: p.id, autoFit: true, verticalAlign: withDesc ? 'bottom' : 'middle' }));
+  if (withDesc) out.push(txt(desc, nameX, nameY + nameH + descSize * 0.5, nameW, descSize * 2.7, { ...descStyle, color: descInk }, { name: 'Descriptor', anchor: p.id, autoFit: true }));
   if (c.size) out.push(txt(c.size, mx, p.h - m - sizeH, w, sizeH, { ...descStyle, fontSize: descSize * 0.85, weight: 500, tracking: 80, color: look.layout === 'split' ? c.pal.ink(c.pal.secondary) : c.ink }, { name: 'Size', anchor: p.id }));
   return out;
 }

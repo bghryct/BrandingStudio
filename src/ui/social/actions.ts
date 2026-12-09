@@ -2,6 +2,7 @@
  * What the Social view does to the project: add designed formats (one, or a whole kit), restyle,
  * switch a post's format, export images, and place a 3D shot of another product into a post.
  */
+import { create } from 'zustand';
 import type { Asset, Product, Project } from '../../model/types';
 import { useStore } from '../../store/store';
 import { makeProduct } from '../../model/factory';
@@ -16,6 +17,14 @@ import { exportSocialImage } from '../../export/social';
 import { downloadBlob } from '../projectIO';
 import { cropToContent } from '../../lib/crop';
 import { useDesignStyle } from '../panels/ProductPanel';
+
+/** Posts with work under way (a 3D shot rendering), by id: their cards say so, whichever view started it. */
+export const usePostBusy = create<{ busy: Record<string, string> }>(() => ({ busy: {} }));
+export const markPost = (id: string, text: string | null) => usePostBusy.setState((st) => {
+  const busy = { ...st.busy };
+  if (text) busy[id] = text; else delete busy[id];
+  return { busy };
+});
 
 /** Product option holding the layout variant of a promo design (no inspector control). */
 export const VARIANT_KEY = 'promoVariant';
@@ -242,11 +251,12 @@ export async function addSocialKit(look: string, o: {
   const ids = await addFormats(SOCIAL_KIT, look);
   const cast = stageCasting(s().project, ids);
   o.onAdded?.(ids, cast.length);
+  const mark = o.mark ?? markPost;
+  for (const c of cast) mark(c.postId, 'Rendering the 3D shot…');
   for (const c of cast) {
-    o.mark?.(c.postId, 'Rendering the 3D shot…');
     try { await addProductShot(c.postId, c.sourceId, { history: false }); }
     catch (e) { o.onError?.(e); }
-    finally { o.mark?.(c.postId, null); }
+    finally { mark(c.postId, null); }
   }
   return ids;
 }

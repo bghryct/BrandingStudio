@@ -127,7 +127,7 @@ export const BRAND_PRESETS: BrandPreset[] = [
       variants: ['Nuit Dorée', 'Jardin Blanc', 'Ambre Noir', 'Soie'],
       descriptor: 'Eau de parfum · 50 ml',
       blurb: 'An evening composition of bergamot, iris and warm amber, finished with a trace of smoked vanilla.',
-      ingredients: 'Alcohol denat., parfum (fragrance), aqua, limonene, linalool, citral, coumarin. 50 ml e 1.7 fl oz.',
+      ingredients: 'Alcohol denat., parfum (fragrance), aqua, limonene, linalool, citral, coumarin. 50 ml, 1.7 fl oz.',
       web: 'maisonlumiere.example', claim: 'Composed in Grasse',
       contact: { name: 'Céleste Marchand', title: 'Directrice de Création', phone: '+33 1 55 01 22 33', email: 'celeste@maisonlumiere.example', address: '8 rue Cambon, 75001 Paris' },
     },

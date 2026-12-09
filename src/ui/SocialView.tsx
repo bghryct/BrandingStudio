@@ -13,7 +13,7 @@ import { EmptyState } from './social/EmptyState';
 import { FormatPicker, GROUPS } from './social/FormatPicker';
 import { Popover, MenuItem, MenuLabel } from './social/Popover';
 import {
-  addFormats, addProductShot, addSocialKit, defaultLook, downloadAll, downloadPost, formatOf, isSocial, kitAddedNote, openInDesign, redesign, restyleAll, variantOf,
+  addFormats, addProductShot, addSocialKit, defaultLook, downloadAll, downloadPost, formatOf, isSocial, kitAddedNote, markPost, openInDesign, redesign, restyleAll, usePostBusy, variantOf,
 } from './social/actions';
 
 const LOOKS = BRAND_PRESETS.map((b) => ({ value: b.id, label: `Look: ${b.label}` }));
@@ -35,7 +35,7 @@ export default function SocialView() {
   const [planning, setPlanning] = useStoredFlag('brs.social.plan', false);
   const [look, setLookState] = useState(() => defaultLook(project));
   const setLook = (v: string) => { setLookState(v); useDesignStyle.setState({ style: v }); };
-  const [busy, setBusy] = useState<Record<string, string>>({});
+  const busy = usePostBusy((st) => st.busy);
   const [working, setWorking] = useState<string | null>(null);
   const [animating, setAnimating] = useState<string | null>(null);
   const motion = useMotionPrefs();
@@ -47,14 +47,13 @@ export default function SocialView() {
     el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [active]);
 
-  const mark = (id: string, text: string | null) => setBusy((b) => { const n = { ...b }; if (text) n[id] = text; else delete n[id]; return n; });
+  const mark = markPost;
   const fail = (what: string, e: unknown) => s().notify(`${what}: ${(e as Error)?.message ?? e}`, 'error');
 
   const addKit = async () => {
     try {
       await addSocialKit(look, {
         onAdded: (ids, shots) => s().notify(kitAddedNote(ids.length, shots)),
-        mark,
         onError: (e) => fail('The 3D shot could not be rendered', e),
       });
     } catch (e) { fail('The kit could not be added', e); }
