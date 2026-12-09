@@ -87,7 +87,7 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 
 | Deliverable | Status | Where |
 |---|---|---|
-| Every platform's post, story, cover and banner format, with safe zones | Yes | Social |
+| Every platform's post, story, cover and banner format, with safe zones | Yes | Social: a kit of ten designed from the brand kit, the brand's own products on them in 3D (the pack each post names); also from the gallery and Deliver › Social |
 | Motion versions of posts | Yes | Social › Animate |
 | Display ads | Yes | Social (four IAB sizes) |
 | Video call backgrounds | Yes | Social |
