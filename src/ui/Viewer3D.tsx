@@ -88,7 +88,7 @@ function onSet(products: Product[], activeId: string, lineup: boolean, kind: 'al
 const LYING = ['card', 'gift-card', 'letterhead', 'pillow', 'envelope', 'compliments', 'sticker', 'swing-tag', 'notebook'];
 const ROLLING = ['can', 'bottle', 'jar', 'tube', 'cup', 'water-bottle'];
 const FOLDING = ['tuck-reverse', 'tuck-straight', 'mailer', 'sleeve', 'pillow', 'paper-bag'];
-const OPENING = ['sleeve', 'tube', 'card', 'gift-card', 'noodles', 'envelope', 'greeting-card', 'notebook', 'menu'];
+const OPENING = ['sleeve', 'tube', 'card', 'gift-card', 'noodles', 'envelope', 'greeting-card', 'brochure', 'notebook', 'menu'];
 const POURING = ['can', 'bottle'];
 const DRINKS = ['can', 'bottle', 'cup'];
 

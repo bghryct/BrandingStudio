@@ -7,6 +7,7 @@ import type { ProductTemplate } from '../products/types';
 import { polyToPath } from '../products/geom';
 import { Toggle, useEscape } from './controls';
 import { BRAND_PRESETS, brandCopy } from '../model/brands';
+import { resolveBook } from '../render/book/settings';
 import { designProduct } from '../engine/designer';
 import { makeProduct } from '../model/factory';
 import { useDesignStyle } from './panels/ProductPanel';
@@ -73,12 +74,12 @@ function DesignedPreview({ t, project, style }: { t: ProductTemplate; project: P
     try {
       const preset = BRAND_PRESETS.find((b) => b.id === style) ?? BRAND_PRESETS[0];
       const p = makeProduct(t.id, t.name);
-      p.surfaces = designProduct(p, { kit: project.brand, copy: brandCopy(project.brand), look: preset.look, variant: 0 });
+      p.surfaces = designProduct(p, { kit: project.brand, copy: brandCopy(project.brand), look: preset.look, variant: 0, story: resolveBook(project) });
       return p;
     } catch {
       return null;
     }
-  }, [visible, t, project.brand, style]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [visible, t, project.brand, project.book, style]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div ref={ref} className="flex h-full w-full items-center justify-center">
       {product ? <SurfaceThumb project={project} product={product} surfaceId={heroSurface(product)} width={220} height={128} withCut className="h-full w-full drop-shadow-[0_6px_14px_rgba(0,0,0,0.45)]" /> : <DielinePreview t={t} />}
@@ -107,7 +108,7 @@ export default function TemplateGallery() {
       const preset = BRAND_PRESETS.find((b) => b.id === useDesignStyle.getState().style) ?? BRAND_PRESETS[0];
       const p = s().project.products.find((x) => x.id === id);
       if (p) {
-        const art = designProduct(p, { kit: s().project.brand, copy: brandCopy(s().project.brand), look: preset.look, variant: s().project.products.length });
+        const art = designProduct(p, { kit: s().project.brand, copy: brandCopy(s().project.brand), look: preset.look, variant: s().project.products.length, story: resolveBook(s().project) });
         s().update((d) => { const x = d.products.find((y) => y.id === id); if (x) x.surfaces = art; }, { history: false });
       }
     }

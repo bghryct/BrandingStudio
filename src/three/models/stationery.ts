@@ -4,7 +4,8 @@
  * with a magnetic stripe on the back); a letterhead sheet with a gentle curl; a pair of envelopes
  * folded from their net (front up, and one turned over whose seal flap opens), with the window
  * film and the letter showing through it; compliments slips; stickers on their backing sheet; swing
- * tags with an eyelet and a string loop; and a greeting card standing open.
+ * tags with an eyelet and a string loop; a greeting card standing open; and trifold brochures, one
+ * unfolding and one standing open.
  */
 import {
   BackSide, BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry, FrontSide, Group,
@@ -12,6 +13,7 @@ import {
   type Material,
 } from 'three';
 import { giftCardGeometry } from '../../products/giftcard';
+import { brochureGeometry } from '../../products/brochure';
 import { cardGeometry, CARD_STOCKS, envelopeGeometry, envelopeNet, greetingGeometry, slipGeometry, stickerGeometry, swingTagGeometry, type EnvelopeGeometry } from '../../products/stationery';
 import { ellipsePoly, mm, rectPoly, roundedRectPoly } from '../../products/geom';
 import { bool, str, type P2 } from '../../products/types';
@@ -959,6 +961,96 @@ export function buildGreetingCard(input: ModelInput, geometry?: Pick<ReturnType<
       const rough = kraft ? 0.92 : 0.84;
       for (const [key, srf, m] of [['outside', out, om], ['inside', ins, im]] as const) {
         const c = compose({ art: tex[key]?.art ?? null, masks: tex[key]?.masks ?? {}, base: g.stock.color, roughness: rough, metalness: 0, clearcoat: 0, mode: 'opaque', widthPt: bleedBox(srf).w, anisotropy: input.anisotropy });
+        bag.setComposite(key, c);
+        applyComposite(m, c);
+      }
+    },
+    dispose: () => bag.dispose(),
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Trifold brochure                                                            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Two trifold brochures: one lying closed with its cover up, which the open control unfolds (the
+ * cover first, showing the flap beside the inside left page, then the flap, showing all three
+ * pages), and one standing behind it open in a shallow U, the inside to the camera.
+ *
+ * One frame serves every leaf: the sheet laid flat with the inside toward +z, the middle panel
+ * centred on x = 0, the cover's leaf to the left and the flap's to the right; y is up from the
+ * bottom edge. A point at x reads xo = F + P/2 − x on the outside and xi = x + 3P/2 on the inside.
+ */
+export function buildBrochure(input: ModelInput): ProductModel {
+  const g = brochureGeometry(input.options);
+  const out = input.dieline.surfaces.find((s) => s.id === 'outside')!;
+  const ins = input.dieline.surfaces.find((s) => s.id === 'inside')!;
+  const ob = bleedBox(out), ib = bleedBox(ins);
+  const { P, F, H } = g, T = g.thickness, e = mm(0.03);
+  const bag = new Bag();
+  const group = new Group();
+  const om = printMaterial({ side: FrontSide, bumpScale: 0.4 });
+  const im = printMaterial({ side: FrontSide, bumpScale: 0.4 });
+  const silk = g.stock.paper === 'silk';
+  const normal = bag.texture(tiledNormal('paper', ob.w / mm(18), ob.h / mm(18)));
+  for (const m of [om, im]) { bag.add(m); m.normalMap = normal; m.normalScale = new Vector2(silk ? 0.1 : 0.22, silk ? 0.1 : 0.22); }
+  const edgeMat = new MeshStandardMaterial({ color: new Color(g.stock.color).multiplyScalar(0.9), roughness: 0.9 });
+  bag.add(edgeMat);
+  const outerUV: UV = (p) => surfaceUV(ob, F + P / 2 - p.x, p.y);
+  const innerUV: UV = (p) => surfaceUV(ib, p.x + (3 * P) / 2, p.y);
+  /** A leaf from x0 to x1 of the flat frame, turning about a hinge at (xh, zc); faces T apart about z = 0 when flat. */
+  const leaf = (x0: number, x1: number, xh: number, zc: number) => {
+    const pivot = new Object3D();
+    pivot.position.set(xh, 0, zc);
+    const outline = rectPoly(x0, 0, x1 - x0, H);
+    const at = (z: number) => (p: P2) => new Vector3(p.x - xh, H - p.y, z - zc);
+    bag.mesh(sheetFace(outline, [], at(-T / 2), new Vector3(0, 0, -1), outerUV), om, pivot);
+    bag.mesh(sheetFace(outline, [], at(T / 2), new Vector3(0, 0, 1), innerUV), im, pivot);
+    bag.mesh(sheetEdge([{ pts: outline, hole: false }], xh, H, -T / 2 - zc, T / 2 - zc, null), edgeMat, pivot, false);
+    return pivot;
+  };
+  /** One brochure: `set(cover, flap)` folds each side leaf in by an angle (0 flat, π closed). */
+  const makeBrochure = () => {
+    const b = new Group();
+    const middle = leaf(-P / 2, P / 2, 0, 0);
+    // The flap folds in first, so it lies next to the middle; the cover closes over it.
+    const flap = leaf(P / 2, P / 2 + F, P / 2, T / 2 + e);
+    const cover = leaf((-3 * P) / 2, -P / 2, -P / 2, T + 2 * e);
+    b.add(middle, flap, cover);
+    return { b, set: (c: number, f: number) => { cover.rotation.y = c; flap.rotation.y = -f; } };
+  };
+  const deg = Math.PI / 180;
+  const stage = new Group();
+  stage.rotation.y = -0.5;
+  group.add(stage);
+  // Standing open behind.
+  const stand = makeBrochure();
+  stand.set(28 * deg, 40 * deg);
+  stand.b.position.set(0.3 * P, 0, -0.42 * H);
+  stand.b.rotation.y = 0.12;
+  // Lying closed in front, cover up: the frame's +z turned to face up, its top edge away from the camera.
+  const lie = makeBrochure();
+  const flat = new Group();
+  lie.b.position.y = -H / 2;
+  flat.add(lie.b);
+  flat.rotation.x = -Math.PI / 2;
+  flat.rotation.z = 0.18;
+  flat.position.set(-0.75 * P, T / 2 + e, 0.5 * H);
+  stage.add(stand.b, flat);
+  const setOpen = (open: number) => {
+    const c = smooth(open / 0.55), f = smooth((open - 0.45) / 0.55);
+    lie.set(Math.PI - (Math.PI - 3 * deg) * c, Math.PI - (Math.PI - 2 * deg) * f);
+  };
+  setOpen(0);
+  return {
+    group,
+    info: { hasOpen: true },
+    pose({ open }) { setOpen(open); },
+    applyTextures(tex) {
+      const rough = silk ? 0.62 : 0.86;
+      for (const [key, srf, m] of [['outside', out, om], ['inside', ins, im]] as const) {
+        const c = compose({ art: tex[key]?.art ?? null, masks: tex[key]?.masks ?? {}, base: g.stock.color, roughness: rough, metalness: 0, clearcoat: silk ? 0.05 : 0, mode: 'opaque', widthPt: bleedBox(srf).w, anisotropy: input.anisotropy });
         bag.setComposite(key, c);
         applyComposite(m, c);
       }

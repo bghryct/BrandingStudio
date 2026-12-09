@@ -4,7 +4,7 @@
  * narrow sides, logos on lids, neck bands, garment prints, business cards and letterheads. All
  * items are anchored to their panels so they follow the dieline when its dimensions change.
  */
-import type { BrandKit, Element, Product, SurfaceArt, TextStyle } from '../model/types';
+import type { BrandKit, BrandValue, Element, Product, SurfaceArt, TextStyle } from '../model/types';
 import type { BrandCopy, BrandLook } from '../model/brands';
 import type { DielinePanel, DielineSurface, Opts } from '../products/types';
 import { dielineOf, optionsOf } from '../products';
@@ -26,8 +26,16 @@ import { designVan } from './vehicleDesigner';
 import { designLanyard, designUmbrella } from './accessoryDesigner';
 import { designGiftCard } from './giftCardDesigner';
 import { designBooth } from './boothDesigner';
+import { designBrochure } from './brochureDesigner';
 
-export interface DesignInput { kit: BrandKit; copy: BrandCopy; look: BrandLook; variant: number }
+export interface DesignInput {
+  kit: BrandKit;
+  copy: BrandCopy;
+  look: BrandLook;
+  variant: number;
+  /** The brand book's story as written (brochures quote it); unset, it is suggested from the brand. */
+  story?: { mission: string; vision: string; values: BrandValue[] };
+}
 
 const contrast = (a: string, b: string) => {
   const la = luminance(a), lb = luminance(b);
@@ -736,6 +744,7 @@ export function designSurface(product: Product, surface: DielineSurface, input: 
   if (product.template === 'lanyard') return designLanyard(product, surface, input);
   if (product.template === 'gift-card') return designGiftCard(product, surface, input);
   if (product.template === 'booth') return designBooth(product, surface, input);
+  if (product.template === 'brochure') return designBrochure(product, surface, input);
   if (STATIONERY_TEMPLATES.has(product.template)) return designStationery(product, surface, input);
   const pal = new Palette(input.kit);
   const groundRole = input.look.ground;

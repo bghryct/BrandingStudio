@@ -9,7 +9,7 @@ import { buildSqueezeTube } from './squeeze';
 import { buildTote, buildGarment, buildCap } from './textile';
 import { buildCup, buildMug } from './drinkware';
 import { buildNotebook, buildWaterBottle } from './merch';
-import { buildCard, buildGiftCard, buildLetterhead, buildEnvelope, buildCompliments, buildSticker, buildSwingTag, buildGreetingCard } from './stationery';
+import { buildCard, buildGiftCard, buildLetterhead, buildEnvelope, buildCompliments, buildSticker, buildSwingTag, buildGreetingCard, buildBrochure } from './stationery';
 import { buildDevice } from './device';
 import { buildPoster, buildRollup, buildFlyer, buildMenu } from './signage';
 import { buildBillboard, buildShopSign } from './environment';
@@ -56,6 +56,7 @@ export function buildModel(input: ModelInput): ProductModel {
     case 'menu': return buildMenu(input);
     case 'van': return buildVan(input);
     case 'booth': return buildBooth(input);
+    case 'brochure': return buildBrochure(input);
     case 'umbrella': return buildUmbrella(input);
     case 'lanyard': return buildLanyard(input);
     default: return buildCan(input);

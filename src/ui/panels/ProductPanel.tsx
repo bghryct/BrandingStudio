@@ -7,6 +7,7 @@ import type { OptionSpec } from '../../products/types';
 import type { OptionValue, Product, Unit } from '../../model/types';
 import { Section, NumberField, Slider, Select, Toggle, ColorField, TextInput, Button, Hint, Row, Segmented } from '../controls';
 import { BRAND_PRESETS, brandCopy } from '../../model/brands';
+import { resolveBook } from '../../render/book/settings';
 import { designProduct } from '../../engine/designer';
 import { create } from 'zustand';
 import { rangeable, rangeNoun } from '../../engine/flavours';
@@ -94,7 +95,7 @@ function ProductControls({ product, unit }: { product: Product; unit: Unit }) {
           const preset = BRAND_PRESETS.find((b) => b.id === style.style) ?? BRAND_PRESETS[0];
           const p = s().project.products.find((x) => x.id === product.id);
           if (!p) return;
-          const art = designProduct(p, { kit: s().project.brand, copy: brandCopy(s().project.brand), look: preset.look, variant: style.variant });
+          const art = designProduct(p, { kit: s().project.brand, copy: brandCopy(s().project.brand), look: preset.look, variant: style.variant, story: resolveBook(s().project) });
           s().update((d) => { const q = d.products.find((x) => x.id === product.id); if (q) q.surfaces = art; });
           s().select([]);
           s().notify('Starter design applied — ⌘Z to undo.');
