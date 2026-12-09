@@ -7,6 +7,7 @@
  */
 import type { Dieline, DielineSurface, Opts, P2, ProductTemplate } from './types';
 import { bool, num, str } from './types';
+import { luminance } from '../lib/color';
 import { dim, ellipsePoly, fmtMm, makeWrap, mm, panel, rectPoly, roundedRectPoly, wrapOutline, wrapOverlap, zone } from './geom';
 
 export type BottleShape = 'bordeaux' | 'burgundy' | 'champagne' | 'longneck' | 'soda' | 'spirits' | 'decanter' | 'gin' | 'oil' | 'apothecary' | 'boston' | 'lotion';
@@ -343,6 +344,9 @@ export const BOTTLE_TEMPLATE: ProductTemplate = {
     return { frontW: mm(d.front.w), frontH: mm(d.front.h), frontY: mm(d.front.y), backW: mm(d.back.w), backH: mm(d.back.h), backY: mm(d.back.y), liquidColor: liquid[d.id], glass: glass[d.id], closure: 'auto', ...(small ? { neckLabel: false } : {}) };
   },
   animations: ['turntable', 'hero', 'float', 'reveal'],
+  // The capsule, crown or cap in the brand's colour, as wineries match the capsule to the label;
+  // a pale primary would read as bare foil, so the brand's dark neutral takes over there.
+  branded: (c) => ({ closureColor: luminance(c.primary) > 0.6 ? c.neutral : c.primary }),
 };
 
 const CLOSURES: BottleClosure[] = ['capsule', 'crown', 'cork', 'screw', 'bartop', 'mushroom', 'swing', 'dropper', 'pump'];

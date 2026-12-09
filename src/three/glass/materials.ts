@@ -117,6 +117,16 @@ export function finishMaterial(color: string, finish: string): MeshPhysicalMater
   return new MeshPhysicalMaterial({ color: new Color(color), metalness: 0.1, roughness: 0.62 });
 }
 
+/**
+ * Capsule foil: aluminium under a coloured lacquer. The lacquer's gloss keeps a crisp highlight
+ * on even a black capsule, which as bare dark metal went dead black on a dark set.
+ */
+export function foilMaterial(color: string, finish: string): MeshPhysicalMaterial {
+  if (finish === 'gloss') return finishMaterial(color, 'gloss');
+  if (finish === 'matte') return new MeshPhysicalMaterial({ color: new Color(color), metalness: 0.35, roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.4 });
+  return new MeshPhysicalMaterial({ color: new Color(color), metalness: 0.85, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.07, envMapIntensity: 1.25 });
+}
+
 /** Sealing wax: dense colour, soft sheen, a glossy skin. */
 export function waxMaterial(color: string): MeshPhysicalMaterial {
   return new MeshPhysicalMaterial({

@@ -14,7 +14,7 @@ import { rng } from '../../lib/random';
 import { revolve, profileBetween } from '../build';
 import type { Bag } from '../models/common';
 import { fillet, merge, resample, wire, wrapGrid } from './geometry';
-import { corkMaterial, crystalMaterial, finishMaterial, hardwareMaterial, porcelainMaterial, rubberMaterial, stoneMaterial, waxMaterial, woodMaterial } from './materials';
+import { corkMaterial, crystalMaterial, finishMaterial, foilMaterial, hardwareMaterial, porcelainMaterial, rubberMaterial, stoneMaterial, waxMaterial, woodMaterial } from './materials';
 
 export type ClosureKind = 'capsule' | 'crown' | 'screw' | 'cork' | 'bartop' | 'mushroom' | 'swing' | 'dropper' | 'pump';
 
@@ -78,7 +78,18 @@ export function buildClosure(bag: Bag, c: ClosureInput): ClosureModel {
       const rTop = radiusAt(c.prof, top) + mm(0.45);
       for (let i = 1; i <= 6; i++) { const a = (i / 6) * (Math.PI / 2); pts.push([top + Math.sin(a) * mm(1.7), rTop - mm(1.7) * (1 - Math.cos(a))]); }
       pts.push([H + mm(0.25), rTop * 0.72], [H + mm(0.12), rTop * 0.45], [H + mm(0.2), 0]);
-      add(revolve(pts, 128), finishMaterial(c.color, c.finish));
+      // Fine vertical creases where the foil was spun and pressed onto the neck: strongest over
+      // the lip, fading down the sleeve, none on the top disc. They break up the highlights.
+      const N = pts.length - 1;
+      const geo = wrapGrid(240, N, (a, v) => {
+        const [y, r] = pts[Math.round(v * N)];
+        if (y > top + mm(0.2) || v < 2 / N) return [y, r];
+        const k = 0.35 + 0.65 * sm(top - mm(16), top - mm(2), y);
+        const crease = 1 - Math.abs(Math.sin(a * 23 + 0.8 * Math.sin(a * 5 + 1.7))) ** 0.6;
+        const fine = 0.5 + 0.5 * Math.sin(a * 61 + 2.3 * Math.sin(a * 3));
+        return [y, r - mm(0.12) * k * (0.75 * crease + 0.25 * fine)];
+      });
+      add(geo, foilMaterial(c.color, c.finish));
       return { group, low: y0, insert: c.wine ? mm(46) : mm(20) };
     }
     case 'crown': {
