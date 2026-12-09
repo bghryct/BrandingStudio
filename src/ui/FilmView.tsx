@@ -87,25 +87,29 @@ function pickFiles(accept: string, multiple = true): Promise<File[]> {
  * becomes the soundtrack. Returns the ids of the clips added.
  */
 async function addFiles(files: File[], after: number | null): Promise<string[]> {
-  const images = files.filter((f) => f.type.startsWith('image/'));
-  const media = files.filter((f) => isVideoFile(f) || isAudioFile(f));
   const errors: string[] = [];
   const clips: ReelClip[] = [];
+  const metas: MediaMeta[] = [];
   let music: MediaMeta | null = null;
-  if (images.length) {
-    const r = await importFiles(images, { assetOnly: true });
-    errors.push(...r.errors);
-    for (const id of r.assetIds) clips.push(newClip('image', { assetId: id }));
-  }
-  if (media.length) {
-    const r = await importMedia(media);
-    errors.push(...r.errors);
-    if (r.metas.length) s().update((d) => { d.media = [...(d.media ?? []), ...r.metas]; });
-    for (const m of r.metas) {
-      if (m.kind === 'video') clips.push(newClip('video', { mediaId: m.id, seconds: Math.max(1, Math.min(8, Math.round((m.duration || 5) * 10) / 10)), fit: shapeOf(m) }));
-      else music = m;
+  // One at a time, so the clips land in the order the files were picked or dropped.
+  for (const f of files) {
+    if (f.type.startsWith('image/')) {
+      const r = await importFiles([f], { assetOnly: true });
+      errors.push(...r.errors);
+      for (const id of r.assetIds) clips.push(newClip('image', { assetId: id }));
+    } else if (isVideoFile(f) || isAudioFile(f)) {
+      const r = await importMedia([f]);
+      errors.push(...r.errors);
+      for (const m of r.metas) {
+        metas.push(m);
+        if (m.kind === 'video') clips.push(newClip('video', { mediaId: m.id, seconds: Math.max(1, Math.min(8, Math.round((m.duration || 5) * 10) / 10)), fit: shapeOf(m) }));
+        else music = m;
+      }
+    } else {
+      errors.push(`“${f.name}” isn’t a photo, video or sound file.`);
     }
   }
+  if (metas.length) s().update((d) => { d.media = [...(d.media ?? []), ...metas]; });
   if (clips.length || music) {
     editReel((r) => {
       const at = after == null ? r.clips.length : Math.min(r.clips.length, after + 1);
