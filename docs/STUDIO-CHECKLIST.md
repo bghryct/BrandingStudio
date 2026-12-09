@@ -55,6 +55,7 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 | Deliverable | Status | Where |
 |---|---|---|
 | Business card, letterhead, envelope, compliments slip, greeting card | Yes | Design |
+| Gift card, loyalty stamp card, membership card (bank-card size, PVC or board, magnetic stripe) | Yes | Stationery › Gift & loyalty card; 3D |
 | Email signature | Yes | Deliver › logo pack |
 | Letter template (.docx), invoice (.xlsx) | Yes | Brand book › Templates. Checked in Word's format and Quick Look; not yet opened in Pages and Numbers |
 

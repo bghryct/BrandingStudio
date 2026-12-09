@@ -1,15 +1,17 @@
 /**
  * Stationery: a pair of business cards (front up, and a second one turned to show its back) with
- * real thickness and painted edges; a letterhead sheet with a gentle curl; a pair of envelopes
+ * real thickness and painted edges (gift and loyalty cards the same way, in smooth plastic or board,
+ * with a magnetic stripe on the back); a letterhead sheet with a gentle curl; a pair of envelopes
  * folded from their net (front up, and one turned over whose seal flap opens), with the window
  * film and the letter showing through it; compliments slips; stickers on their backing sheet; swing
  * tags with an eyelet and a string loop; and a greeting card standing open.
  */
 import {
   BackSide, BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry, FrontSide, Group,
-  MeshPhysicalMaterial, MeshStandardMaterial, Object3D, RepeatWrapping, SRGBColorSpace, Shape, ShapeUtils, TorusGeometry, TubeGeometry, Vector3,
+  MeshPhysicalMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, RepeatWrapping, SRGBColorSpace, Shape, ShapeUtils, TorusGeometry, TubeGeometry, Vector3,
   type Material,
 } from 'three';
+import { giftCardGeometry } from '../../products/giftcard';
 import { cardGeometry, CARD_STOCKS, envelopeGeometry, envelopeNet, greetingGeometry, slipGeometry, stickerGeometry, swingTagGeometry, type EnvelopeGeometry } from '../../products/stationery';
 import { ellipsePoly, mm, rectPoly, roundedRectPoly } from '../../products/geom';
 import { bool, str, type P2 } from '../../products/types';
@@ -26,23 +28,47 @@ const FINISH: Record<string, { rough: number; cc: number; sheen: number }> = {
 export function buildCard(input: ModelInput): ProductModel {
   const o = input.options;
   const g = cardGeometry(o);
+  const stock = CARD_STOCKS.find((s) => s.value === str(o, 'stock')) ?? CARD_STOCKS[0];
+  const edgePaint = str(o, 'edge', '#00000000');
+  return cardPair(input, {
+    w: g.w, h: g.h, thickness: g.thickness, stock: stock.color, finish: str(o, 'finish', 'uncoated'),
+    edge: /^#[0-9a-f]{6}00$/i.test(edgePaint) ? stock.color : edgePaint.slice(0, 7),
+    tooth: str(o, 'stock') === 'cotton' || str(o, 'stock') === 'cream', paper: true,
+  });
+}
+
+/** Gift, loyalty and membership cards: the business card's pair, in plastic or board. */
+export function buildGiftCard(input: ModelInput): ProductModel {
+  const g = giftCardGeometry(input.options);
+  // PVC has a white (or black) core showing at the edge; board shows its own colour.
+  return cardPair(input, {
+    w: g.w, h: g.h, thickness: g.thickness, stock: g.material.color, finish: str(input.options, 'finish', 'gloss'),
+    edge: g.material.color, tooth: false, paper: !g.material.plastic,
+    stripe: g.stripe ? { top: g.stripeTop, h: g.stripeH } : undefined,
+  });
+}
+
+/** Two cards, the front one face up resting on a second turned over to show its back. */
+function cardPair(input: ModelInput, g: { w: number; h: number; thickness: number; stock: string; finish: string; edge: string; tooth: boolean; paper: boolean; stripe?: { top: number; h: number } }): ProductModel {
   const bag = new Bag();
   const group = new Group();
   const front = input.dieline.surfaces.find((s) => s.id === 'front')!;
   const back = input.dieline.surfaces.find((s) => s.id === 'back')!;
-  const stock = CARD_STOCKS.find((s) => s.value === str(o, 'stock')) ?? CARD_STOCKS[0];
-  const fin = FINISH[str(o, 'finish', 'uncoated')] ?? FINISH.uncoated;
-  const edgePaint = str(o, 'edge', '#00000000');
-  const edgeColor = /^#[0-9a-f]{6}00$/i.test(edgePaint) ? stock.color : edgePaint.slice(0, 7);
+  const stock = { color: g.stock };
+  const fin = FINISH[g.finish] ?? FINISH.uncoated;
+  const edgeColor = g.edge;
   const cut = front.cut[0];
   const T = g.thickness;
   const fm = printMaterial({ side: FrontSide, sheen: fin.sheen, bumpScale: 0.7 });
   const bm = printMaterial({ side: FrontSide, sheen: fin.sheen, bumpScale: 0.7 });
-  const edge = new MeshStandardMaterial({ color: new Color(edgeColor), roughness: 0.85 });
+  const edge = new MeshStandardMaterial({ color: new Color(edgeColor), roughness: g.paper ? 0.85 : 0.4 });
   const hidden = new MeshStandardMaterial({ visible: false });
   bag.add(fm); bag.add(bm); bag.add(edge); bag.add(hidden);
+  // A magnetic stripe: dark iron oxide with a soft sheen, laid on the back across the card's length.
+  const stripeMat = g.stripe ? new MeshPhysicalMaterial({ color: new Color('#1d1b19'), roughness: 0.38, metalness: 0.25, clearcoat: 0.4, clearcoatRoughness: 0.3 }) : null;
+  if (stripeMat) bag.add(stripeMat);
   const owned: Texture[] = [];
-  if (str(o, 'stock') === 'cotton' || str(o, 'stock') === 'cream') {
+  if (g.tooth) {
     installDetailBump(fm, detailUniforms('tooth', g.w / mm(6), g.h / mm(6), 0.5, input.anisotropy, owned), 'card-tooth');
     installDetailBump(bm, detailUniforms('tooth', g.w / mm(6), g.h / mm(6), 0.5, input.anisotropy, owned), 'card-tooth');
   }
@@ -60,6 +86,13 @@ export function buildCard(input: ModelInput): ProductModel {
     bag.mesh(top, fm, card);
     bag.mesh(bot, bm, card);
     bag.mesh(side, [hidden, edge], card);
+    if (g.stripe && stripeMat) {
+      // The back faces -z; the stripe sits a hair proud of it (art y runs down, 3D y up).
+      const sg = new PlaneGeometry(g.w, g.stripe.h);
+      sg.rotateY(Math.PI);
+      sg.translate(0, g.h / 2 - g.stripe.top - g.stripe.h / 2, -T / 2 - mm(0.03));
+      bag.mesh(sg, stripeMat, card);
+    }
     card.rotation.x = -Math.PI / 2;
     return card;
   };
@@ -75,7 +108,8 @@ export function buildCard(input: ModelInput): ProductModel {
   a.rotation.y = 0.18;
   b.position.set(g.w * 0.42, T / 2, -g.h * 0.32);
   b.rotation.y = -0.22;
-  for (const m of [fm, bm]) { m.normalMap = bag.texture(tiledNormal('paper', g.w / mm(18), g.h / mm(18))); m.normalScale = new Vector2(0.25, 0.25); }
+  // Paper has a tooth; plastic is smooth.
+  if (g.paper) for (const m of [fm, bm]) { m.normalMap = bag.texture(tiledNormal('paper', g.w / mm(18), g.h / mm(18))); m.normalScale = new Vector2(0.25, 0.25); }
   group.add(a, b);
   return {
     group,
