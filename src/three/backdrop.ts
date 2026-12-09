@@ -219,8 +219,10 @@ export function glowCove(state: ResolvedBackdrop, span: number, dim: number, cen
   const map = new CanvasTexture(c);
   map.colorSpace = NoColorSpace;
   const base = new Color(state.color).multiplyScalar(Math.max(0, Math.min(1, dim)));
-  // As bright at its centre as the live view's pool: the glow's share of the warm light, in linear terms.
-  const m = new MeshStandardMaterial({ color: base, roughness: 0.95, metalness: 0, emissive: new Color('#c8b38c'), emissiveMap: map, emissiveIntensity: 1.3 * Math.pow(0.5 * state.glow, 2.2) });
+  // As bright at its centre as the live view's pool: the glow's share of the warm light, in linear
+  // terms. Paler than the live tint, which the dark backdrop greys as it mixes: a pure tint glowing
+  // on its own came out amber after tone mapping, where the live pool reads as warm grey.
+  const m = new MeshStandardMaterial({ color: base, roughness: 0.95, metalness: 0, emissive: new Color(mix('#c8b38c', '#ffffff', 0.4)), emissiveMap: map, emissiveIntensity: 1.3 * Math.pow(0.5 * state.glow, 2.2) });
   return new Mesh(g, m);
 }
 
