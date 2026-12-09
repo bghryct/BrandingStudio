@@ -396,14 +396,23 @@ export class ProductScene {
     const o = this.refresh;
     const hero = this.slots.length === 1 ? this.slots[0] : null;
     const wantsGlass = !!hero?.model.info.pour && (o.glass || this.mode === 'pour' || this.mode === 'fizz');
-    const key = JSON.stringify([o, wantsGlass, hero ? this.slots.indexOf(hero) : -1, hero?.model.group.uuid]);
+    const key = JSON.stringify([o, wantsGlass, hero ? this.slots.indexOf(hero) : -1, hero?.model.group.uuid, this.slots.map((s) => [s.model.group.uuid, Math.round(s.x), Math.round(s.z)])]);
     if (key === this.refreshKey) return;
     this.refreshKey = key;
     this.dew?.undo(); this.dew = null;
     if (this.iceSet) { this.root.remove(this.iceSet.group); this.iceSet.dispose(); this.iceSet = null; }
     if (this.pourRig) { this.root.remove(this.pourRig.group); this.pourRig.dispose(); this.pourRig = null; }
     this.extras = [];
-    if (!hero) return;
+    if (!hero) {
+      // A line-up of standing packs gets its ice along the front of the row, clear of every product
+      // (condensation stays a single product's).
+      if (o.ice > 0 && !this.flatLay && this.slots.every((s) => !s.traits.lying)) {
+        const row = this.slots.map((s) => ({ x: s.x, z: s.z, r: Math.max(s.size.x, s.size.z) / 2 }));
+        this.iceSet = buildIce({ cubes: Math.round(o.ice) + this.slots.length - 1, bed: false, productRadius: 0, mm: mm(1), row });
+        if (this.iceSet) { this.root.add(this.iceSet.group); this.extras.push(this.iceSet.group); }
+      }
+      return;
+    }
     const info = hero.model.info;
     if (info.dew && (o.dew.amount > 0 || o.dew.frost > 0)) { this.dew = applyDew(hero.model.group, info.dew, o.dew); this.aimDewGlints(); }
     const radius = Math.max(hero.size.x, hero.size.z) / 2;

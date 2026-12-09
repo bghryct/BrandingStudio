@@ -186,7 +186,11 @@ function cube(i: number, mat: MeshPhysicalMaterial, core: MeshStandardMaterial, 
  * Cubes scattered around a product of radius `r` (pt), resting on the floor, plus (optionally) a
  * crushed-ice bed with the product in its middle. `mm` = pt per mm.
  */
-export function buildIce(opts: { cubes: number; bed: boolean; productRadius: number; mm: number; seed?: number }): IceSet | null {
+/**
+ * `row`: the footprints of a line-up's products (x, z, radius): the cubes go along the front of the
+ * row and between the products, clear of each, instead of round one product.
+ */
+export function buildIce(opts: { cubes: number; bed: boolean; productRadius: number; mm: number; seed?: number; row?: { x: number; z: number; r: number }[] }): IceSet | null {
   const group = new Group();
   // Cubes are ~25 mm, crushed shards a few mm: each looks through about half its size.
   // Crushed shards: lighter on the mirrored inside faces, or they read as silver foil.
@@ -217,7 +221,16 @@ export function buildIce(opts: { cubes: number; bed: boolean; productRadius: num
     if (!c) break;
     const rad = 16 * k;
     let x = 0, z = 0;
+    const row = opts.row;
     for (let tries = 0; tries < 30; tries++) {
+      if (row?.length) {
+        const lo = Math.min(...row.map((p) => p.x - p.r)) - rad, hi = Math.max(...row.map((p) => p.x + p.r)) + rad;
+        x = lo + r() * (hi - lo);
+        const near = row.reduce((b, p) => (Math.abs(p.x - x) < Math.abs(b.x - x) ? p : b), row[0]);
+        z = near.z + near.r * (0.2 + 0.7 * r()) + rad * (0.6 + r() * 1.4);
+        if (!row.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + rad * 1.05) && !placed.some((p) => Math.hypot(p.x - x, p.z - z) < p.rad + rad * 1.05)) break;
+        continue;
+      }
       const a = (r() - 0.5) * Math.PI * 1.7 + (i % 2 ? 0.4 : -0.4); // mostly in front and to the sides
       const d = opts.productRadius + rad * (1.3 + r() * 2.4) + (opts.bed ? 60 * k * Math.max(1, opts.productRadius / (45 * k)) * 0.75 : 0);
       x = Math.sin(a) * d; z = Math.cos(a) * d;
