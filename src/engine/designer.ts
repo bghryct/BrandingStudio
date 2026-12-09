@@ -98,7 +98,7 @@ export function txt(text: string, x: number, y: number, w: number, h: number, st
  * label and a noodle cup's front are measured against their own circumference.
  */
 function wrapReadable(tpl: string, p: DielinePanel, o: ReturnType<typeof optionsOf>): number {
-  if (tpl === 'can' || tpl === 'cup') return 0.62;
+  if (tpl === 'can' || tpl === 'cup' || tpl === 'tube') return 0.62;
   if (tpl === 'jar') return clamp((0.31 * jarGeometry(o).C) / p.w, 0.5, 1);
   if (tpl === 'noodles') {
     // A tapered cup: the third of the way round at the print's middle height.
@@ -404,13 +404,13 @@ function mark(p: DielinePanel, c: Ctx): Element[] {
   return [makeLogo({ name: 'Mark', variant: 'mark', x: p.w / 2 - s / 2, y: p.h / 2 - s / 2, w: s, h: s, color: c.ink, color2: c.pop, anchor: p.id, finish: c.input.look.foil ?? 'none' })];
 }
 
-/** Merchandise fronts (a notebook cover, a water bottle): the stacked logo, calm, with the tagline under it. */
+/** Merchandise fronts (a notebook cover, a water bottle, a mug, a carrier bag): the stacked logo, calm, with the tagline under it. */
 function coverLogo(p: DielinePanel, c: Ctx): Element[] {
   const kit = c.input.kit;
   // A bottle's front panel is half its round; only the middle third of that faces the eye.
   const round = c.product.template === 'water-bottle';
   const lw = p.w * (round ? 0.4 : 0.62), lh = Math.min(p.h * 0.34, lw * 0.86);
-  const fs = clamp(p.w * 0.032, 5, 11);
+  const fs = clamp(p.w * 0.032, 5, 28); // in step with the logo, up to a carrier bag's
   return [
     makeLogo({ name: 'Logo', variant: 'stacked', x: p.w / 2 - lw / 2, y: p.h * 0.42 - lh / 2, w: lw, h: lh, color: c.ink, color2: c.pop, anchor: p.id, finish: c.input.look.foil ?? 'none' }),
     txt(kit.tagline, p.w * (round ? 0.24 : 0.1), p.h * 0.42 + lh / 2 + fs * 1.6, p.w * (round ? 0.52 : 0.8), fs * 2.6, { fontFamily: kit.fonts.body, fontSize: fs, leading: fs * 1.25, weight: 600, tracking: 180, align: 'center', color: c.ink, textTransform: 'uppercase' }, { name: 'Tagline', anchor: p.id, autoFit: true }),
@@ -845,7 +845,10 @@ function roleOf(templateId: string, surface: DielineSurface, p: DielinePanel): R
     if (p.id === 'base' || p.id === 'back' || p.id === 'lid-tuck') return 'skip';
     return p.role === 'side' ? 'side' : 'skip';
   }
-  if (templateId === 'mug') return p.id === 'right' ? 'hero' : 'tagline';
+  // Merchandise carries the brand, not one product's name: a mug's face and a carrier bag's two
+  // sides take the stacked logo and the tagline (its gussets keep the side wordmark).
+  if (templateId === 'mug') return p.id === 'right' ? 'cover' : 'tagline';
+  if (templateId === 'paper-bag' && p.role === 'face') return 'cover';
   // A pint glass: the brand big on the front, the rest of the cone clear glass.
   if (templateId === 'pint') return p.id === 'front' ? 'cover' : 'skip';
   if (templateId === 'water-bottle') return p.id === 'front' ? 'cover' : 'tagline';
