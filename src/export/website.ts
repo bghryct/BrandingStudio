@@ -20,6 +20,30 @@ import { canvasPng, logoArt, logoArtCanvas, logoArtSvg, logoVariantsOf } from '.
 import { safeName } from '../ui/projectIO';
 import type { OffscreenStudio } from '../three/offscreen';
 import { newsletterHtml, type NewsletterInput } from './newsletter';
+import { nameOnPack } from '../engine/flavours';
+import type { BrandCopy } from '../model/types';
+
+/**
+ * How a product is named to customers: the name on its pack and what it is ("West Coast IPA",
+ * "India pale ale · 6.4% abv"), or, with no product name on it (a tee, a tote), its own name and
+ * kind. Two packs of one product (a jar and its gift tube) say which is which.
+ */
+export function shownAs(products: Product[], copy: BrandCopy): Map<string, { title: string; sub: string }> {
+  const out = new Map<string, { title: string; sub: string }>();
+  for (const p of products) {
+    const kind = getTemplate(p.template).name;
+    const onPack = nameOnPack(p, copy.variants);
+    const i = onPack ? copy.variants.indexOf(onPack) : -1;
+    out.set(p.id, onPack ? { title: onPack, sub: (i >= 0 ? copy.variantDescriptors?.[i] : '') || copy.descriptor || kind } : { title: p.name, sub: kind });
+  }
+  const seen = new Map<string, number>();
+  for (const v of out.values()) seen.set(v.title, (seen.get(v.title) ?? 0) + 1);
+  for (const p of products) {
+    const v = out.get(p.id)!;
+    if ((seen.get(v.title) ?? 0) > 1 && v.sub !== getTemplate(p.template).name) v.sub = `${v.sub} · ${getTemplate(p.template).name}`;
+  }
+  return out;
+}
 
 export interface SiteFile { path: string; data: Blob | string }
 
@@ -298,10 +322,12 @@ function html(m: SiteModel, url: (p: string) => string, styles: string): string 
   const ct = copy.contact;
   const variants = copy.variants.length ? copy.variants : [name];
   const band = [...variants, ...variants, ...variants, ...variants].map((v) => `<span>${esc(v)}</span>`).join('');
+  const named = shownAs(m.products, copy);
   const cards = m.products.map((p) => {
     const shot = m.shots.get(p.id);
-    const img = shot ? `<img src="${url(shot)}" alt="${esc(p.name)}" loading="lazy">` : `<div class="ph"><img src="${url('assets/logo-mark-white.svg')}" alt=""></div>`;
-    return `      <article class="card"><div class="shot">${img}</div><h3>${esc(p.name)}</h3><p>${esc(getTemplate(p.template).name)}</p></article>`;
+    const { title, sub } = named.get(p.id)!;
+    const img = shot ? `<img src="${url(shot)}" alt="${esc(title)}" loading="lazy">` : `<div class="ph"><img src="${url('assets/logo-mark-white.svg')}" alt=""></div>`;
+    return `      <article class="card"><div class="shot">${img}</div><h3>${esc(title)}</h3><p>${esc(sub)}</p></article>`;
   }).join('\n');
   const values = book.values.slice(0, 4).map((v) => `        <div class="value"><h3>${esc(v.title)}</h3><p>${esc(v.text)}</p></div>`).join('\n');
   const contactRows = [
@@ -441,7 +467,8 @@ async function build(project: Project, o: WebsiteOptions): Promise<Built> {
   let lh = 40, lw = Math.round(lh * lr);
   if (lw > 220) { lw = 220; lh = Math.max(16, Math.round(lw / lr)); }
   assets.push({ path: 'email/logo.png', data: await canvasPng(logoArtCanvas(lart, { long: Math.max(lw, lh) * 2 })) });
-  const mail = { logo: { src: 'email/logo.png', w: lw, h: lh }, products: products.map((p) => ({ name: p.name, kind: getTemplate(p.template).name, path: shots.get(p.id) ?? null, ...sizes.get(p.id) })) };
+  const named = shownAs(products, brandCopy(project.brand));
+  const mail = { logo: { src: 'email/logo.png', w: lw, h: lh }, products: products.map((p) => ({ name: named.get(p.id)!.title, kind: named.get(p.id)!.sub, path: shots.get(p.id) ?? null, ...sizes.get(p.id) })) };
   for (const f of fonts) assets.push({ path: f.path, data: new Blob([f.bytes as BlobPart], { type: `font/${f.format === 'opentype' ? 'otf' : 'ttf'}` }) });
   assets.push(...licences);
   const notes = uploaded.length ? [`Your own typefaces (${uploaded.join(', ')}) are included as files: check that their licences allow use on a website.`] : [];

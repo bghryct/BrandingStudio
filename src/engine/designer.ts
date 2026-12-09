@@ -92,6 +92,17 @@ export function txt(text: string, x: number, y: number, w: number, h: number, st
 }
 
 /**
+ * How much of a wrap's front panel reads from the front. A can's or a cup's front is half the way
+ * round (180°): type set across all of it runs round the sides ("WEST COAST IP"). The name and
+ * the logo keep to the middle third of the circumference (about 110°), as can designers do.
+ */
+function wrapReadable(tpl: string, p: DielinePanel, o: ReturnType<typeof optionsOf>): number {
+  if (tpl === 'can' || tpl === 'cup') return 0.62;
+  if (tpl === 'jar') return clamp((0.31 * jarGeometry(o).C) / p.w, 0.5, 1);
+  return 1;
+}
+
+/**
  * A descriptor without a size written into it ("Eau de parfum · 50 ml" → "Eau de parfum"), where
  * the label has its own size line: the brand's copy named one size for every product.
  */
@@ -220,7 +231,10 @@ function hero(p: DielinePanel, c: Ctx, readable = 1, top = 0, bottom = 0): Eleme
     fontFamily: kit.fonts.headline, weight: Math.max(500, kit.logo.weight), align, color: nameInk,
     tracking: look.caps ? 30 : -10, textTransform: look.caps ? 'uppercase' : 'none', fontSize: nameSize, leading: nameSize * 0.98,
   }, { name: 'Product name', anchor: p.id, autoFit: true, verticalAlign: withDesc ? 'bottom' : 'middle' }));
-  if (withDesc) out.push(txt(desc, nameX, nameY + nameH + descSize * 0.5, nameW, descSize * 2.7, { ...descStyle, color: descInk }, { name: 'Descriptor', anchor: p.id, autoFit: true }));
+  // Two lines break where the copy does ("India pale ale · 6.4% abv" → "India pale ale" over
+  // "6.4% abv"), not wherever the width runs out ("… · 6.4%" over a lone "abv").
+  const descText = withDesc && /\s·\s/.test(desc) && linesAt(desc, kit.fonts.body, descSize, 140, nameW) > 1 ? desc.replace(/\s·\s/, '\n') : desc;
+  if (withDesc) out.push(txt(descText, nameX, nameY + nameH + descSize * 0.5, nameW, descSize * 2.7, { ...descStyle, color: descInk }, { name: 'Descriptor', anchor: p.id, autoFit: true }));
   if (c.size) out.push(txt(c.size, mx, p.h - m - bottom - sizeH, w, sizeH, { ...descStyle, fontSize: descSize * 0.85, weight: 500, tracking: 80, color: look.layout === 'split' ? c.pal.ink(c.pal.secondary) : c.ink }, { name: 'Size', anchor: p.id }));
   return out;
 }
@@ -922,7 +936,7 @@ export function designSurface(product: Product, surface: DielineSurface, input: 
       const bottom = foot > 0 && foot < p.h * 0.4 ? foot : 0;
       switch (roleOf(tpl, surface, p)) {
         // A standing squeeze tube's front is half the way round it, across the panel.
-        case 'hero': els.push(...hero(p, c, tpl === 'squeeze-tube' && !turn ? 0.62 : 1, top, bottom)); break;
+        case 'hero': els.push(...hero(p, c, tpl === 'squeeze-tube' && !turn ? 0.62 : wrapReadable(tpl, p, opts), top, bottom)); break;
         case 'back': els.push(...back(p, c)); break;
         case 'side': els.push(...(tpl === 'can' && p.id === 'back-l' && hasNutrition(c) ? canNutrition(p, c) : side(p, c))); break;
         case 'lid': els.push(...lid(p, c)); break;

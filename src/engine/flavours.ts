@@ -380,7 +380,11 @@ export function makeFlavour(src: Product, o: FlavourOptions): Product {
         el.text = el.text.split(o.fromName).join(o.name).split(o.fromName.toUpperCase()).join(o.name.toUpperCase());
       }
       if (el.type === 'text' && o.fromDescriptor && o.descriptor && o.fromDescriptor !== o.descriptor) {
-        el.text = el.text.split(o.fromDescriptor).join(o.descriptor).split(o.fromDescriptor.toUpperCase()).join(o.descriptor.toUpperCase());
+        // Also as set on two lines, broken at its middot.
+        const two = (t: string) => t.replace(/\s·\s/, '\n');
+        for (const [from, to] of [[o.fromDescriptor, o.descriptor], [two(o.fromDescriptor), two(o.descriptor)]]) {
+          el.text = el.text.split(from).join(to).split(from.toUpperCase()).join(to.toUpperCase());
+        }
       }
       if (el.type === 'barcode') el.code = nextCode(el.code, o.index);
     }
