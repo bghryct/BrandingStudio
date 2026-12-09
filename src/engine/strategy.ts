@@ -76,10 +76,10 @@ const CATEGORY: Record<string, CategoryStrategy> = {
     rivals: [
       C('The supermarket staple', '#c62a2a', -0.75, -0.55, 'In every cupboard; reliable, cheap and the same as it always was.'),
       C('The own-label', '#2f6db3', -0.82, -0.2, 'Price first, and a look borrowed from the leader.'),
-      C('The celebrity range', '#262626', -0.4, 0.6, 'A famous name on the label and a big launch, less in the jar.'),
+      C('The celebrity range', '#262626', -0.7, 0.3, 'A famous name on the label and a big launch, less in the jar.'),
       C('The farm-shop maker', '#7d8a4a', 0.65, -0.45, 'Handwritten labels and real ingredients, hard to find twice.'),
     ],
-    who: 'people who cook for pleasure and notice what’s on the table', promise: 'is made in small batches from ingredients you can name',
+    who: 'people who cook for pleasure and notice what’s on the table', promise: 'is made from ingredients you can name, and tastes like it',
   },
   fragrance: {
     personas: [
