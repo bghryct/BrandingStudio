@@ -284,7 +284,7 @@ export function StrategyCard() {
           </div>
         </div>
       </div>
-      <p className="mt-4 text-[11px] text-ink-500">Suggestions are archetypes for the category. Talk to real customers and walk the real shelf before you sign them off.</p>
+      <p className="mt-4 text-[11px] text-ink-500">Suggestions are archetypes for the category. Talk to real customers and walk the real shelf before you sign them off: Research, below, has the interview guide, survey and shelf-visit sheet.</p>
     </section>
   );
 }

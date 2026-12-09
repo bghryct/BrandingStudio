@@ -12,7 +12,8 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 | Brand copy: product names, claim, story, small print, contact | Yes | Identity › Copy & voice |
 | Naming | Yes | Identity › Naming: ideas from a brief (what it is, keywords, category, personality) as real words, compounds, blends, borrowed words with their meaning, coined and descriptive names, each with why it might work; a shortlist, and Use to try one on the logo. The start screen suggests names too. Ideas only: trademark and domain searches stay with the client |
 | Mood board | Yes | Board › Mood board: reference images, colour story, textures, type, tone words, claim, icons; Deliver › Brand book |
-| Audience personas, competitor audit | Yes | Identity › Strategy: up to four personas (who they are, what they would say, needs, frustrations, where they meet the brand), a positioning map with up to six competitors and the brand dragged to where they stand on axes you name, the positioning statement, and how the brand's colour reads among the competitors' colours. Starts from archetypes for the category; the brand book's Strategy pages follow it. The research itself (interviews, shelf visits) stays with the studio |
+| Audience personas, competitor audit | Yes | Identity › Strategy: up to four personas (who they are, what they would say, needs, frustrations, where they meet the brand), a positioning map with up to six competitors and the brand dragged to where they stand on axes you name, the positioning statement, and how the brand's colour reads among the competitors' colours. Starts from archetypes for the category; the brand book's Strategy pages follow it. |
+| Customer research: interviews, survey, shelf and competitor visits | Yes | Identity › Research: an interview guide, a survey and a shelf-visit sheet written from the strategy, to copy or download as a Word research kit in the brand's typefaces; findings logged as notes, sorted into themes with what each means, quotes given to personas; the brand book's Strategy section opens with What we heard. The fieldwork itself (talking to people, walking the shelf) is the studio's |
 
 ## Identity
 
@@ -103,4 +104,4 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 
 ## Gaps, most valuable first
 
-Every deliverable on this list is now a Yes. What remains: the research behind the strategy (customer interviews, shelf and competitor visits), which the tool records but cannot do, and opening the letter and invoice templates in Pages and Numbers (they are checked against Word's format and in Quick Look).
+Every deliverable on this list is now a Yes. What remains: going out to do the fieldwork (the app writes the interview guide, survey and shelf sheet and sorts what comes back, but people have to be talked to), and opening the letter and invoice templates in Pages and Numbers (they are checked against Word's format and in Quick Look).

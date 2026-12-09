@@ -148,3 +148,152 @@ export function docxFiles(b: LetterBrand): LetterFile[] {
     + '</Types>');
   return [files[files.length - 1], ...files.slice(0, -1)];
 }
+
+/* -------------------------------------------------------------------------- */
+/* Brand documents                                                             */
+/* -------------------------------------------------------------------------- */
+
+/** A block of a brand document (the research kit and others like it). */
+export type DocBlock =
+  | { t: 'title'; text: string; sub?: string }
+  | { t: 'h1'; text: string; aside?: string; newPage?: boolean }
+  | { t: 'h2'; text: string }
+  | { t: 'p'; text: string }
+  /** Instructions for whoever uses the document (set in italics, muted). */
+  | { t: 'note'; text: string }
+  /** A numbered question, its probes, answer options and lines to write the answer on. */
+  | { t: 'q'; n: number; text: string; probes?: string[]; options?: string[]; multi?: boolean; scale?: [string, string]; lines?: number }
+  | { t: 'bullets'; items: string[] }
+  | { t: 'check'; items: string[] }
+  /** Labelled blanks to fill in ("Where", "Date"). */
+  | { t: 'fields'; items: string[] }
+  | { t: 'lines'; n: number }
+  /** Column widths in parts of the measure; rows of empty strings are blanks to fill in. */
+  | { t: 'table'; head: string[]; rows: string[][]; widths: number[]; rowH?: number };
+
+export interface DocBrand {
+  name: string;
+  colors: { ink: string; heading: string; rule: string; muted: string; tint: string };
+  fonts: { headline: string; body: string };
+  /** What kind of face each font is (by name), so Word can stand in a similar one when it's missing. */
+  fontKinds?: Record<string, 'serif' | 'sans' | 'mono' | 'display' | 'script' | string>;
+  page: 'a4' | 'letter';
+  logo: LetterImage;
+}
+
+/**
+ * A document in the brand's typefaces and colours (Word Open XML): the logo in the header of every
+ * page, the title and page number in the footer, styles for titles, headings, notes, questions,
+ * answer options and writing lines, and tables with a tinted header row.
+ */
+export function brandDocFiles(b: DocBrand, title: string, blocks: DocBlock[]): LetterFile[] {
+  const files: LetterFile[] = [];
+  const add = (name: string, data: string | Uint8Array) => files.push({ name, data });
+  const page = b.page === 'letter' ? { w: 215.9, h: 279.4 } : { w: 210, h: 297 };
+  const mL = 22, mR = 20;
+  const measure = page.w - mL - mR;
+  const c = b.colors;
+  const BOX = 'Segoe UI Symbol';
+
+  const style = (id: string, name: string, body: string, o: { basedOn?: string; next?: string; ui?: number; def?: boolean } = {}) =>
+    `<w:style w:type="paragraph"${o.def ? ' w:default="1"' : ''} w:styleId="${id}"><w:name w:val="${name}"/>${o.basedOn ? `<w:basedOn w:val="${o.basedOn}"/>` : ''}${o.next ? `<w:next w:val="${o.next}"/>` : ''}${o.ui != null ? `<w:uiPriority w:val="${o.ui}"/>` : ''}<w:qFormat/>${body}</w:style>`;
+  const indent = (left: number, hanging = 0) => `<w:ind w:left="${tw(left)}"${hanging ? ` w:hanging="${tw(hanging)}"` : ''}/>`;
+  add('word/styles.xml', `${XML}<w:styles ${W_NS}>`
+    + `<w:docDefaults><w:rPrDefault><w:rPr>${fonts(b.fonts.body)}<w:color w:val="${hex(c.ink)}"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:lang w:val="en-GB"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="${tw(2.4)}" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>`
+    + style('Normal', 'Normal', `<w:pPr><w:spacing w:after="${tw(2.4)}" w:line="276" w:lineRule="auto"/></w:pPr>`, { def: true })
+    + style('Title', 'Title', `<w:pPr><w:spacing w:before="${tw(6)}" w:after="${tw(2)}"/></w:pPr><w:rPr>${fonts(b.fonts.headline)}<w:color w:val="${hex(c.heading)}"/><w:sz w:val="56"/><w:szCs w:val="56"/></w:rPr>`, { basedOn: 'Normal', next: 'Subtitle', ui: 10 })
+    + style('Subtitle', 'Subtitle', `<w:pPr><w:spacing w:after="${tw(8)}"/></w:pPr><w:rPr><w:color w:val="${hex(c.muted)}"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr>`, { basedOn: 'Normal', next: 'Normal', ui: 11 })
+    + style('Heading1', 'heading 1', `<w:pPr><w:keepNext/><w:pBdr><w:top w:val="single" w:sz="6" w:space="8" w:color="${hex(c.rule)}"/></w:pBdr><w:tabs><w:tab w:val="right" w:pos="${tw(measure)}"/></w:tabs><w:spacing w:before="${tw(8)}" w:after="${tw(3)}"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr>${fonts(b.fonts.headline)}<w:color w:val="${hex(c.heading)}"/><w:sz w:val="32"/><w:szCs w:val="32"/></w:rPr>`, { basedOn: 'Normal', next: 'Normal', ui: 9 })
+    + style('Heading2', 'heading 2', `<w:pPr><w:keepNext/><w:spacing w:before="${tw(5)}" w:after="${tw(1.5)}"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr>${fonts(b.fonts.headline)}<w:b/><w:bCs/><w:sz w:val="23"/><w:szCs w:val="23"/></w:rPr>`, { basedOn: 'Normal', next: 'Normal', ui: 9 })
+    + style('Note', 'Note', `<w:pPr><w:pBdr><w:left w:val="single" w:sz="18" w:space="8" w:color="${hex(c.rule)}"/></w:pBdr><w:spacing w:before="${tw(1)}" w:after="${tw(3)}"/>${indent(3)}</w:pPr><w:rPr><w:i/><w:iCs/><w:color w:val="${hex(c.muted)}"/></w:rPr>`, { basedOn: 'Normal', next: 'Normal', ui: 12 })
+    + style('Question', 'Question', `<w:pPr><w:keepNext/><w:tabs><w:tab w:val="left" w:pos="${tw(8)}"/></w:tabs><w:spacing w:before="${tw(3)}" w:after="${tw(1.2)}"/>${indent(8, 8)}</w:pPr><w:rPr><w:b/><w:bCs/></w:rPr>`, { basedOn: 'Normal', next: 'Probe', ui: 13 })
+    + style('Probe', 'Probe', `<w:pPr><w:keepNext/><w:tabs><w:tab w:val="left" w:pos="${tw(13)}"/></w:tabs><w:spacing w:after="${tw(0.8)}"/>${indent(13, 5)}</w:pPr><w:rPr><w:color w:val="${hex(c.muted)}"/></w:rPr>`, { basedOn: 'Normal', ui: 14 })
+    + style('Option', 'Answer option', `<w:pPr><w:keepNext/><w:tabs><w:tab w:val="left" w:pos="${tw(14)}"/></w:tabs><w:spacing w:after="${tw(0.8)}"/>${indent(14, 6)}</w:pPr>`, { basedOn: 'Normal', ui: 15 })
+    + style('Bullet', 'Bullet', `<w:pPr><w:tabs><w:tab w:val="left" w:pos="${tw(6)}"/></w:tabs><w:spacing w:after="${tw(1.4)}"/>${indent(6, 5)}</w:pPr>`, { basedOn: 'Normal', ui: 16 })
+    + style('Line', 'Writing line', `<w:pPr><w:pBdr><w:bottom w:val="single" w:sz="4" w:space="0" w:color="${hex(c.rule)}"/><w:between w:val="single" w:sz="4" w:space="0" w:color="${hex(c.rule)}"/></w:pBdr><w:spacing w:before="0" w:after="0" w:line="${tw(8.5)}" w:lineRule="exact"/>${indent(8)}</w:pPr>`, { basedOn: 'Normal', ui: 17 })
+    + style('TableText', 'Table text', `<w:pPr><w:spacing w:before="${tw(0.8)}" w:after="${tw(0.8)}" w:line="240" w:lineRule="auto"/></w:pPr><w:rPr><w:sz w:val="17"/><w:szCs w:val="17"/></w:rPr>`, { basedOn: 'Normal', ui: 18 })
+    + style('Header', 'header', '<w:pPr><w:spacing w:after="0"/></w:pPr>', { basedOn: 'Normal', ui: 99 })
+    + style('Footer', 'footer', `<w:pPr><w:tabs><w:tab w:val="right" w:pos="${tw(measure)}"/></w:tabs><w:spacing w:after="0"/></w:pPr><w:rPr><w:color w:val="${hex(c.muted)}"/><w:sz w:val="15"/><w:szCs w:val="15"/></w:rPr>`, { basedOn: 'Normal', ui: 99 })
+    + '<w:style w:type="character" w:default="1" w:styleId="DefaultParagraphFont"><w:name w:val="Default Paragraph Font"/><w:uiPriority w:val="1"/><w:semiHidden/><w:unhideWhenUsed/></w:style>'
+    + '<w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:uiPriority w:val="99"/><w:semiHidden/><w:unhideWhenUsed/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>'
+    + '</w:styles>');
+
+  const logo = (() => { const h = 8, w = Math.min(44, (h * b.logo.w) / b.logo.h); return { w, h: (w * b.logo.h) / b.logo.w }; })();
+  add('word/header1.xml', `${XML}<w:hdr ${W_NS}>${p({ style: 'Header', runs: picture(1, 'rIdLogo', `${b.name} logo`, logo.w, logo.h) })}</w:hdr>`);
+  add('word/_rels/header1.xml.rels', rels([{ id: 'rIdLogo', type: 'image', target: 'media/logo.png' }]));
+  add('word/media/logo.png', b.logo.png);
+
+  // Tab stops are repeated on each paragraph: Quick Look reads them there, not from the style.
+  const TABS: Record<string, string> = {
+    Question: `<w:tab w:val="left" w:pos="${tw(8)}"/>`, Probe: `<w:tab w:val="left" w:pos="${tw(13)}"/>`, Option: `<w:tab w:val="left" w:pos="${tw(14)}"/>`,
+    Bullet: `<w:tab w:val="left" w:pos="${tw(6)}"/>`, Heading1: `<w:tab w:val="right" w:pos="${tw(measure)}"/>`, Footer: `<w:tab w:val="right" w:pos="${tw(measure)}"/>`,
+  };
+  const para = (style: string, runs: string, extra = '') => `<w:p><w:pPr><w:pStyle w:val="${style}"/>${extra.startsWith('<w:pageBreakBefore') ? extra : ''}${TABS[style] ? `<w:tabs>${TABS[style]}</w:tabs>` : ''}${extra.startsWith('<w:pageBreakBefore') ? '' : extra}</w:pPr>${runs}</w:p>`;
+  add('word/footer1.xml', `${XML}<w:ftr ${W_NS}>${para('Footer', `${run({ text: `${b.name}   ·   ${title}` })}<w:r><w:tab/></w:r>${field('PAGE', '1')}${run({ text: ' / ' })}${field('NUMPAGES', '1')}`)}</w:ftr>`);
+  const box = (multi: boolean) => run({ text: multi ? '☐' : '○', font: BOX, color: c.muted });
+  const lines = (n: number) => Array.from({ length: n }, () => para('Line', '')).join('');
+  const table = (x: Extract<DocBlock, { t: 'table' }>) => {
+    const total = x.widths.reduce((a, v) => a + v, 0);
+    const cols = x.widths.map((v) => Math.round((tw(measure) * v) / total));
+    const border = (k: string) => `<w:${k} w:val="single" w:sz="4" w:space="0" w:color="${hex(c.rule)}"/>`;
+    const cell = (text: string, i: number, head: boolean) => `<w:tc><w:tcPr><w:tcW w:w="${cols[i]}" w:type="dxa"/>${head ? `<w:shd w:val="clear" w:color="auto" w:fill="${hex(c.tint)}"/>` : ''}<w:vAlign w:val="${head ? 'bottom' : 'top'}"/></w:tcPr>${para('TableText', text ? run({ text, bold: head || i === 0, color: head ? c.heading : undefined }) : '')}</w:tc>`;
+    return `<w:tbl><w:tblPr><w:tblW w:w="${cols.reduce((a, v) => a + v, 0)}" w:type="dxa"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(border).join('')}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblLook w:val="0020" w:firstRow="1" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="1" w:noVBand="1"/></w:tblPr>`
+      + `<w:tblGrid>${cols.map((v) => `<w:gridCol w:w="${v}"/>`).join('')}</w:tblGrid>`
+      + `<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>${x.head.map((h, i) => cell(h, i, true)).join('')}</w:tr>`
+      + x.rows.map((r) => `<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="${tw(x.rowH ?? 9)}" w:hRule="atLeast"/></w:trPr>${x.head.map((_, i) => cell(r[i] ?? '', i, false)).join('')}</w:tr>`).join('')
+      + '</w:tbl><w:p><w:pPr><w:spacing w:after="0"/></w:pPr></w:p>';
+  };
+
+  const body = blocks.map((x) => {
+    switch (x.t) {
+      case 'title': return para('Title', run({ text: x.text })) + (x.sub ? para('Subtitle', run({ text: x.sub })) : '');
+      case 'h1': return para('Heading1', run({ text: x.text }) + (x.aside ? `<w:r><w:tab/></w:r>${run({ text: x.aside, color: c.muted, size: 11, font: b.fonts.body })}` : ''), x.newPage ? '<w:pageBreakBefore/>' : '');
+      case 'h2': return para('Heading2', run({ text: x.text }));
+      case 'p': return para('Normal', run({ text: x.text }));
+      case 'note': return para('Note', run({ text: x.text }));
+      case 'bullets': return x.items.map((t) => para('Bullet', `${run({ text: '•', color: c.heading })}<w:r><w:tab/></w:r>${run({ text: t })}`)).join('');
+      case 'check': return x.items.map((t) => para('Bullet', `${box(true)}<w:r><w:tab/></w:r>${run({ text: t })}`)).join('');
+      case 'fields': return x.items.map((t) => para('Line', run({ text: `${t}:`, color: c.muted, size: 9 }), indent(0))).join('');
+      case 'lines': return lines(x.n);
+      case 'table': return table(x);
+      case 'q': {
+        let out = para('Question', `${run({ text: `${x.n}.`, color: c.heading })}<w:r><w:tab/></w:r>${run({ text: x.text })}`);
+        for (const pr of x.probes ?? []) out += para('Probe', `${run({ text: '–' })}<w:r><w:tab/></w:r>${run({ text: pr })}`);
+        if (x.scale) out += para('Option', [1, 2, 3, 4, 5].map((v) => `${box(false)}${run({ text: ` ${v}      ` })}`).join('') + run({ text: `  1 = ${x.scale[0]}, 5 = ${x.scale[1]}`, color: c.muted, size: 8.5 }));
+        for (const o of x.options ?? []) out += para('Option', `${box(!!x.multi)}<w:r><w:tab/></w:r>${run({ text: o })}`);
+        if (x.lines) out += lines(x.lines);
+        return out;
+      }
+    }
+  }).join('');
+  const sect = `<w:sectPr><w:headerReference w:type="default" r:id="rIdH1"/><w:footerReference w:type="default" r:id="rIdF1"/>`
+    + `<w:pgSz w:w="${tw(page.w)}" w:h="${tw(page.h)}"/><w:pgMar w:top="${tw(30)}" w:right="${tw(mR)}" w:bottom="${tw(24)}" w:left="${tw(mL)}" w:header="${tw(12)}" w:footer="${tw(11)}" w:gutter="0"/><w:cols w:space="708"/></w:sectPr>`;
+  add('word/document.xml', `${XML}<w:document ${W_NS}><w:body>${body}${sect}</w:body></w:document>`);
+  const kind = (f: string) => b.fontKinds?.[f] === 'serif' ? 'roman' : b.fontKinds?.[f] === 'mono' ? 'modern' : b.fontKinds?.[f] === 'script' ? 'script' : 'swiss';
+  add('word/fontTable.xml', `${XML}<w:fonts xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${[...new Set([b.fonts.body, b.fonts.headline])].map((f) => `<w:font w:name="${esc(f)}"><w:family w:val="${kind(f)}"/><w:pitch w:val="${kind(f) === 'modern' ? 'fixed' : 'variable'}"/></w:font>`).join('')}<w:font w:name="${BOX}"><w:family w:val="swiss"/><w:pitch w:val="variable"/></w:font></w:fonts>`);
+  add('word/settings.xml', `${XML}<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:zoom w:percent="100"/><w:defaultTabStop w:val="709"/><w:characterSpacingControl w:val="doNotCompress"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`);
+  add('word/_rels/document.xml.rels', rels([
+    { id: 'rIdStyles', type: 'styles', target: 'styles.xml' },
+    { id: 'rIdSettings', type: 'settings', target: 'settings.xml' },
+    { id: 'rIdFonts', type: 'fontTable', target: 'fontTable.xml' },
+    { id: 'rIdH1', type: 'header', target: 'header1.xml' },
+    { id: 'rIdF1', type: 'footer', target: 'footer1.xml' },
+  ]));
+  const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+  add('docProps/core.xml', `${XML}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${esc(`${b.name} ${title}`)}</dc:title><dc:creator>${esc(b.name)}</dc:creator><cp:lastModifiedBy>Branding Studio</cp:lastModifiedBy><dcterms:created xsi:type="dcterms:W3CDTF">${now}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${now}</dcterms:modified></cp:coreProperties>`);
+  add('docProps/app.xml', `${XML}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>Branding Studio</Application></Properties>`);
+  add('_rels/.rels', rels([
+    { id: 'rId1', type: 'officeDocument', target: 'word/document.xml' },
+    { id: 'rId2', type: 'http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties', target: 'docProps/core.xml' },
+    { id: 'rId3', type: 'extended-properties', target: 'docProps/app.xml' },
+  ]));
+  const WT = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
+  add('[Content_Types].xml', `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">`
+    + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>'
+    + `<Override PartName="/word/document.xml" ContentType="${WT}.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${WT}.styles+xml"/><Override PartName="/word/settings.xml" ContentType="${WT}.settings+xml"/><Override PartName="/word/fontTable.xml" ContentType="${WT}.fontTable+xml"/>`
+    + `<Override PartName="/word/header1.xml" ContentType="${WT}.header+xml"/><Override PartName="/word/footer1.xml" ContentType="${WT}.footer+xml"/>`
+    + '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>'
+    + '</Types>');
+  // [Content_Types].xml first, as Word writes it.
+  return [files[files.length - 1], ...files.slice(0, -1)];
+}

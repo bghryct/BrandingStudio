@@ -142,6 +142,10 @@ export function normalizeProject(input: unknown, repairs: Repairs = { count: 0 }
     }
   }
 
+  if (p.research != null) {
+    if (!isObj(p.research)) { delete p.research; fix(); }
+    else repairResearch(p.research as unknown as Obj, fix);
+  }
   if (p.strategy != null) {
     if (!isObj(p.strategy)) { delete p.strategy; fix(); }
     else repairStrategy(p.strategy as unknown as Obj, fix);
@@ -233,6 +237,29 @@ const HEX = /^#[0-9a-f]{6}$/i;
 const unit = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0);
 
 /** Personas and competitors keep their text fields as strings; positions stay on the map. */
+const RESEARCH_KINDS = new Set(['interview', 'survey', 'shelf', 'desk']);
+function repairResearch(r: Obj, fix: () => void) {
+  const raw = Array.isArray(r.notes) ? (r.notes as unknown[]) : [];
+  if (!Array.isArray(r.notes)) fix();
+  const seen = new Set<string>();
+  const notes = raw.filter(isObj).map((o) => {
+    const n = o as Obj;
+    let id = typeof n.id === 'string' && n.id ? n.id : '';
+    if (!id || seen.has(id)) { id = `rn_${seen.size}_${Math.random().toString(36).slice(2, 8)}`; fix(); }
+    seen.add(id);
+    const str = (k: string) => (typeof n[k] === 'string' ? (n[k] as string) : '');
+    const kind = RESEARCH_KINDS.has(n.kind as string) ? n.kind : 'interview';
+    if (kind !== n.kind || typeof n.text !== 'string' || typeof n.source !== 'string' || typeof n.theme !== 'string' || typeof n.quote !== 'boolean') fix();
+    return { id, kind, source: str('source'), text: str('text'), quote: n.quote === true, theme: str('theme') };
+  });
+  if (notes.length !== raw.length) fix();
+  r.notes = notes;
+  if (r.insights != null) {
+    if (!isObj(r.insights)) { delete r.insights; fix(); }
+    else for (const [k, v] of Object.entries(r.insights as Obj)) if (typeof v !== 'string') { delete (r.insights as Obj)[k]; fix(); }
+  }
+}
+
 function repairStrategy(st: Obj, fix: () => void) {
   if (st.personas != null) {
     if (!Array.isArray(st.personas)) { delete st.personas; fix(); }

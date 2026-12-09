@@ -572,6 +572,8 @@ export interface Project {
   naming?: NamingBrief;
   /** Personas and positioning (Identity › Strategy; absent until first edited: suggestions show). */
   strategy?: BrandStrategy;
+  /** Interview, survey and shelf-visit findings (Identity › Research; absent until the first note). */
+  research?: BrandResearch;
   /** The brand film (Film view; absent until a clip is added). */
   reel?: Reel;
   /** Uploaded videos and music (the bytes are kept in the browser and embedded in project files). */
@@ -682,6 +684,28 @@ export interface BrandStrategy {
   y?: number;
   /** The positioning statement (empty: written from the rest). */
   statement?: string;
+}
+
+export type ResearchKind = 'interview' | 'survey' | 'shelf' | 'desk';
+
+/** Something heard or seen in the research: a quote, an observation or a number. */
+export interface ResearchNote {
+  id: string;
+  kind: ResearchKind;
+  /** Who said it or where it was seen ("Ana, 34, runs a café", "Mercadona, Valencia"). */
+  source: string;
+  text: string;
+  /** Said word for word (set in quotation marks). */
+  quote: boolean;
+  /** The theme it is sorted under; empty: not sorted yet. */
+  theme: string;
+}
+
+/** What the research found (Identity › Research). */
+export interface BrandResearch {
+  notes: ResearchNote[];
+  /** What each theme means for the brand, keyed by theme name. */
+  insights?: Record<string, string>;
 }
 
 /** The brief name ideas are drawn from, and the names the user starred. */

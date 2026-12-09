@@ -80,7 +80,7 @@ const SECTIONS: Record<BookSectionId, SectionDef> = {
   cover: { numbered: false, deps: imprint, build: (b) => coverPages(b) },
   contents: { numbered: false, build: () => [] }, // built last, once the page numbers are known
   story: { numbered: true, deps: story, build: (b, no) => storyPages(b, no) },
-  strategy: { numbered: true, deps: (p) => [p.strategy, p.brand, p.products, p.book?.tone, p.naming?.what], build: (b, no) => strategyPages(b, no) },
+  strategy: { numbered: true, deps: (p) => [p.strategy, p.research, p.brand, p.products, p.book?.tone, p.naming?.what], build: (b, no) => strategyPages(b, no) },
   logo: { numbered: true, build: (b, no) => logoPages(b, no) },
   variations: { numbered: true, build: (b, no) => variationPages(b, no) },
   clearspace: { numbered: true, build: (b, no) => clearSpacePages(b, no) },

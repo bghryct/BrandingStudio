@@ -8,6 +8,7 @@ import { circlePath } from '../primitives';
 import { mix } from '../../lib/color';
 import { onColor } from '../../engine/generators/logo';
 import { colourReading, positioningStatement, strategyOf, type ResolvedStrategy } from '../../engine/strategy';
+import { researchReach, themesOf, unquote, type Theme } from '../../engine/research';
 import { type Book, type Draft, type TextSpec, Page, CT, col, contentBottom, contrast, header, styles, textWidth } from './kit';
 
 const SECTION = 'Strategy';
@@ -15,9 +16,105 @@ const SECTION = 'Strategy';
 export function strategyPages(b: Book, no: string): Draft[] {
   const s = strategyOf(b.project);
   const out: Draft[] = [];
+  const themes = themesOf(b.project.research);
+  if (themes.length) out.push(heardPage(b, no, themes));
   if (s.personas.some((p) => p.name.trim() || p.role.trim())) out.push(personaPage(b, no, s));
   out.push(positionPage(b, no, s));
   return out;
+}
+
+/* -------------------------------------------------------------------------- */
+/* What we heard                                                               */
+/* -------------------------------------------------------------------------- */
+
+const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+const count = (n: number, one: string, many: string) => `${n < NUM.length ? NUM[n] : n} ${n === 1 ? one : many}`;
+
+/** The research: how much there was, then the biggest themes, each with what it means and a quote. */
+function heardPage(b: Book, no: string, themes: Theme[]): Draft {
+  const pg = new Page(b, b.light);
+  const sc = pg.sc, st = styles(b, sc);
+  const name = b.brand.name || 'The brand';
+  const reach = researchReach(b.project.research);
+  const parts = [
+    reach.interview && count(reach.interview, 'person interviewed', 'people interviewed'),
+    reach.shelf && count(reach.shelf, 'shop visited', 'shops visited'),
+    reach.survey && count(reach.survey, 'survey finding', 'survey findings'),
+    reach.desk && count(reach.desk, 'note from desk research', 'notes from desk research'),
+  ].filter(Boolean) as string[];
+  const said = parts.length ? `${parts.join(', ').replace(/, ([^,]*)$/, ' and $1')}. ` : '';
+  const end = (t: string) => (/[.!?]$/.test(t) ? t : `${t}.`);
+  header(pg, no, SECTION, 'What we heard', end(`${said}What came up again and again, and what it means for ${name}`).replace(/^./, (c) => c.toUpperCase()));
+  const bottom = contentBottom(b);
+  const top = CT + 4;
+  const hi = sc.hi === sc.ink ? sc.muted : sc.hi;
+
+  // The reach, as figures down the left.
+  const lc = col(b, 0, 3);
+  const figures = ([['interview', 'Person interviewed', 'People interviewed'], ['shelf', 'Shop visited', 'Shops visited'], ['survey', 'Survey finding', 'Survey findings'], ['desk', 'Desk research', 'Desk research']] as const).filter(([k]) => reach[k] > 0);
+  let fy = top;
+  for (const [k, one, many] of figures) {
+    const label = reach[k] === 1 ? one : many;
+    pg.text(String(reach[k]), lc.x, fy, lc.w, { font: b.font.head, size: 34, leading: 36, weight: b.font.headWeight, color: sc.ink, tracking: -10 }, { fit: true });
+    pg.text(label, lc.x, fy + 42, lc.w, { ...st.eyebrow, color: hi }, { fit: true });
+    pg.line(lc.x, fy + 62, lc.x + lc.w * 0.8, fy + 62, sc.faint, 0.5);
+    fy += 78;
+  }
+  const sorted = themes.reduce((a, t) => a + t.notes.length, 0);
+  const tally = `${count(sorted, 'note', 'notes')} in ${count(themes.length, 'theme', 'themes')}${themes.length > 4 ? '; the four biggest are here' : ''}.`;
+  pg.text(tally.replace(/^./, (c) => c.toUpperCase()), lc.x, fy + 2, lc.w * 0.9, st.small, { h: 40 });
+
+  // The biggest themes, in tiles.
+  const shown = themes.slice(0, 4);
+  const n = shown.length;
+  const right = col(b, 3, 9);
+  const GAP = 14;
+  const cols = n === 4 ? 2 : n;
+  const rows = n === 4 ? 2 : 1;
+  const tw = (right.w - GAP * (cols - 1)) / cols;
+  const th = (bottom - top - GAP * (rows - 1)) / rows;
+  const pad = 16;
+  shown.forEach((t, i) => {
+    const x = right.x + (i % cols) * (tw + GAP), y = top + Math.floor(i / cols) * (th + GAP);
+    const iw = tw - 2 * pad;
+    pg.rect(x, y, tw, th, sc.tile, { r: 6 });
+    pg.text(t.name, x + pad, y + pad, iw - 40, { ...st.eyebrow, color: hi }, { fit: true });
+    pg.text(String(t.notes.length), x + tw - pad - 40, y + pad, 40, { ...st.eyebrow, align: 'right' }, { fit: true });
+    // The quote that says it best: the first one, else the first note.
+    const best = t.notes.find((k) => k.quote && k.text.trim()) ?? t.notes[0];
+    const quote = best.quote ? `“${unquote(best.text)}”` : best.text.trim();
+    const qSize = rows === 2 || cols > 2 ? 12 : 15;
+    const qS: TextSpec = { font: b.font.head, size: qSize, leading: qSize * 1.28, weight: Math.max(400, b.font.headWeight - 100), color: sc.ink, tracking: -6 };
+    const srcS: TextSpec = { ...st.small, size: 7 };
+    const src = best.source.trim();
+    let yy = y + pad + 22;
+    if (t.insight) {
+      const insS: TextSpec = { ...st.body, size: rows === 2 ? 8.6 : 9.4, leading: rows === 2 ? 12.4 : 13.6, color: sc.ink, weight: 600 };
+      const h = Math.min(pg.measure(t.insight, iw, insS), (th - 2 * pad) * 0.4);
+      pg.text(t.insight, x + pad, yy, iw, insS, { h });
+      yy += h + 14;
+      pg.line(x + pad, yy - 7, x + pad + 24, yy - 7, hi, 1);
+    }
+    const foot = y + th - pad;
+    const qh = Math.min(pg.measure(quote, iw, qS), foot - (src ? 14 : 0) - yy);
+    pg.text(quote, x + pad, yy, iw, qS, { h: Math.max(18, qh) });
+    yy += qh + 6;
+    if (src) { pg.text(src, x + pad, yy, iw, srcS, { fit: true }); yy += 12; }
+    // The rest of what was heard under the theme, while there is room.
+    const noteS: TextSpec = { ...st.body, size: 7.8, leading: 11 };
+    for (const k of t.notes.filter((k) => k !== best)) {
+      const text = k.quote ? `“${unquote(k.text)}”` : k.text.trim();
+      const h = pg.measure(text, iw, noteS);
+      const need = 12 + h + (k.source.trim() ? 11 : 0);
+      if (yy + need > foot) break;
+      pg.line(x + pad, yy + 4, x + pad + iw, yy + 4, sc.faint, 0.5);
+      yy += 12;
+      pg.text(text, x + pad, yy, iw, noteS, { h });
+      yy += h + 2;
+      if (k.source.trim()) { pg.text(k.source.trim(), x + pad, yy, iw, srcS, { fit: true }); yy += 9; }
+    }
+  });
+  return pg.draft('What we heard');
 }
 
 /* -------------------------------------------------------------------------- */
