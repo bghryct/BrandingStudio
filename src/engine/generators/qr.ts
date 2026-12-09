@@ -286,6 +286,8 @@ export function qrFor(data: string, ecc: QrEcc): QrCode | null {
 export const qrEcc = (el: Pick<QrElement, 'ecc' | 'logo'>): QrEcc => (el.logo ? 'H' : el.ecc);
 
 export const QUIET = 4;
+/** From this version (77 modules a side), dots side by side are bridged. */
+export const JOIN_DOTS = 15;
 
 /** A web address as a link (the brand copy writes it without the scheme). */
 export const qrWeb = (web: string) => {
@@ -357,9 +359,12 @@ export function generateQr(el: QrElement, _ctx: GenContext, center?: (size: numb
   const inAlign = (x: number, y: number) => aligns.some(([ax, ay]) => Math.abs(x - ax) <= 2 && Math.abs(y - ay) <= 2);
   const dark = (x: number, y: number) => x >= 0 && y >= 0 && x < n && y < n && q.modules[y * n + x] === 1 && !eye(x, y) && !inHole(x, y) && !inAlign(x, y);
 
-  // Dense codes get fuller dots: the gaps between small ones lose the grid.
-  const dotR = m * (q.version >= 15 ? 0.49 : 0.43);
-  let d = '';
+  // Dense codes get fuller dots, and dots side by side are bridged: a run reads as one bar, still
+  // round at its ends, so a reader keeps the grid (isolated dots on a dense code lose it, and the
+  // code stops scanning). The bridges are a path of their own, so overlaps never cancel.
+  const dotR = m * (q.version >= JOIN_DOTS ? 0.49 : 0.43);
+  const joined = el.style === 'dots' && q.version >= JOIN_DOTS;
+  let d = '', bridges = '';
   for (let y = 0; y < n; y++) {
     if (el.style === 'square') {
       for (let x = 0; x < n; x++) {
@@ -373,7 +378,13 @@ export function generateQr(el: QrElement, _ctx: GenContext, center?: (size: numb
     }
     for (let x = 0; x < n; x++) {
       if (!dark(x, y)) continue;
-      if (el.style === 'dots') { d += circle(X(x) + m / 2, Y(y) + m / 2, dotR); continue; }
+      if (el.style === 'dots') {
+        const cx = X(x) + m / 2, cy = Y(y) + m / 2;
+        d += circle(cx, cy, dotR);
+        if (joined && dark(x + 1, y)) bridges += rectPath(f(cx), f(cy - dotR), f(m), f(2 * dotR));
+        if (joined && dark(x, y + 1)) bridges += rectPath(f(cx - dotR), f(cy), f(2 * dotR), f(m));
+        continue;
+      }
       // Rounded: a corner rounds off where neither neighbour beside it is dark.
       const r = m * 0.5;
       const up = dark(x, y - 1), down = dark(x, y + 1), left = dark(x - 1, y), right = dark(x + 1, y);
@@ -381,6 +392,7 @@ export function generateQr(el: QrElement, _ctx: GenContext, center?: (size: numb
     }
   }
   if (d) out.push({ t: 'path', d, fill: el.color });
+  if (bridges) out.push({ t: 'path', d: bridges, fill: el.color });
   if (aligns.length) {
     let ring = '', dots = '';
     for (const [ax, ay] of aligns) {

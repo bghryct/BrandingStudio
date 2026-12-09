@@ -517,7 +517,6 @@ function TypeSpecific({ el, project }: { el: Element; project: Project }) {
           </Row>
           <ColorField label="Ground" value={e.background} allowNone onChange={(v) => set({ background: v } as Partial<Element>)} />
           {(inverted || ratio < 4) && <p className="text-[11px] text-rubric">{inverted ? 'Light on dark: many phone cameras can’t read a code the wrong way round. Use a dark code on a light ground.' : 'Too little contrast to scan reliably: darken the code or lighten the ground.'}</p>}
-          {code && e.style === 'dots' && code.version >= 25 && <p className="text-[11px] text-rubric">Dots are hard to read on a code this dense: use Rounded or Square, or link to something shorter.</p>}
           {code && moduleMm < 0.4 && <p className="text-[11px] text-rubric">Too small to scan reliably in print: make it at least {Math.ceil((0.4 * code.size + 2 * QUIET * 0.4) / 0.5) * 0.5} mm wide, or shorten what it links to.</p>}
           <Hint>{code ? `The code prints ${codeMm.toFixed(1)} mm wide, ${moduleMm.toFixed(2)} mm a module. ` : ''}Scan it with a phone before printing. A short address makes a smaller, sturdier code; keep the quiet zone around it clear.</Hint>
         </Section>
