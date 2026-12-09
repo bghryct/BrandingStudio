@@ -998,7 +998,11 @@ export function designSurface(product: Product, surface: DielineSurface, input: 
  */
 function packDescriptor(product: Product, desc: string): string {
   if (product.template === 'noodles' && !/noodle|ramen|udon|soba|pho|soup|broth|laksa|curry|miso/i.test(desc)) return 'Instant noodles';
-  return desc;
+  // A brief names the line by its container ("Instant ramen cups"), which every pack then printed,
+  // the pouch included: each pack says what's in it, and its shape says the rest. Two words stay
+  // ("Protein bars" is the product, not its wrapper).
+  const bare = desc.replace(/\s+(?:cups|pots|cans|bottles|jars|tins|pouches|sachets|packs|bars|boxes)$/i, '');
+  return bare !== desc && bare.trim().split(/\s+/).length >= 2 ? bare : desc;
 }
 
 /** Design every surface of a product (replaces its artwork). */
