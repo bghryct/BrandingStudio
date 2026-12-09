@@ -13,7 +13,7 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { Backdrop, DEFAULT_BACKDROP, isSurface, resolveBackdrop, type ResolvedBackdrop } from './backdrop';
+import { Backdrop, DEFAULT_BACKDROP, glowCove, isSurface, resolveBackdrop, type ResolvedBackdrop } from './backdrop';
 import { ContactShadow } from './contactShadow';
 import { LightRig, resolveLighting, type ResolvedLighting } from './lighting';
 import { createCanvas } from './texutil';
@@ -1068,11 +1068,32 @@ export class ProductScene {
     restore.push(() => { this.scene.environment = env; });
     // The tracer wraps a texture background round the set as a panorama: a solid backdrop's glow
     // (a screen-space pool behind the product) would come out as a band above a horizon. The photo
-    // keeps the backdrop's plain colour.
+    // keeps the backdrop's plain colour and, with a glow, sets the product in a cove whose wall
+    // gives off the pool where the live view paints it.
+    let cove: ReturnType<typeof glowCove> | null = null;
     if (this.backdropState.preset === 'solid' && !(this.scene.background instanceof Color) && this.scene.background) {
       const bgLive = this.scene.background;
       this.scene.background = new Color(this.backdropState.color).multiplyScalar(Math.max(0, Math.min(1, this.lighting.backdrop)));
       restore.push(() => { this.scene.background = bgLive; });
+      if (this.backdropState.glow > 0 && this.backdropState.showGround) {
+        const cam = this.camera.position, c = this.center;
+        const turn = Math.atan2(cam.x - c.x, cam.z - c.z);
+        // The live pool's centre is a little above the middle of the frame and reaches about half
+        // the frame's width: find where that ray meets the wall, and the frame's width there.
+        const wallZ = -this.span * 2.2;
+        const toLocal = (v: Vector3) => v.clone().sub(c).applyAxisAngle(new Vector3(0, 1, 0), -turn);
+        const eye = toLocal(cam), aim = toLocal(new Vector3(0, 0.08, 0.5).unproject(this.camera));
+        const d = aim.sub(eye);
+        const t = d.z < -1e-6 ? (wallZ - eye.z) / d.z : 0;
+        const centreY = Math.max(this.span * 0.3, c.y + eye.y + d.y * t);
+        const width = 2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect * Math.max(1, eye.z - wallZ);
+        cove = glowCove(this.backdropState, this.span, this.lighting.backdrop, centreY, width * 0.52);
+        cove.position.set(c.x, -0.004, c.z);
+        cove.rotation.y = turn;
+        this.scene.add(cove);
+        const made = cove;
+        restore.push(() => { made.removeFromParent(); made.geometry.dispose(); made.material.emissiveMap?.dispose(); made.material.dispose(); });
+      }
     }
     const hidden: Object3D[] = [this.ground, this.contact.group];
     // Raster stand-ins that only cast shadows (garment hem caps) would be solid to the tracer.
@@ -1106,7 +1127,7 @@ export class ProductScene {
     const keep = lampLed ? Math.max(0.25, Math.min(1, 1.25 - this.lighting.ambient)) : 0.25;
     for (const l of [this.lights.key, this.lights.fill, this.lights.rim, this.lights.spot]) { const i = l.intensity; l.intensity = i * keep; restore.push(() => { l.intensity = i; }); }
     // On plain backdrops the floor is a shadow catcher.
-    if (this.backdropState.showGround && !this.backdrop.group.children.length) {
+    if (this.backdropState.showGround && !this.backdrop.group.children.length && !cove) {
       // A gradient takes its bottom colour, where it meets the floor.
       const b = this.backdropState;
       const bg = this.scene.background instanceof Color ? this.scene.background : new Color(b.preset === 'gradient' ? b.color2 : '#dddddd');
