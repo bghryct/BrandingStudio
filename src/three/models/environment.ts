@@ -33,36 +33,94 @@ const WALL_TILE = 900;
 
 let brickCache: { color: HTMLCanvasElement; bump: HTMLCanvasElement } | null = null;
 
-/** Stretcher-bond brick, 215 × 65 mm with 10 mm joints, tiling every 900 mm both ways. */
+/**
+ * Stretcher-bond brick, 215 × 65 mm with 10 mm joints, tiling every 900 mm both ways. Each brick
+ * has its own firing (mostly soft reds, some darker clinkers, a few buff), mottled, with slightly
+ * irregular arrises; the joints are recessed sandy mortar (the bump map), the bricks' faces pitted.
+ */
 function brickCanvases() {
   if (brickCache) return brickCache;
   const S = 1024, k = S / WALL_TILE;
   const color = createCanvas(S, S), bump = createCanvas(S, S);
   const c = context2d(color), b = context2d(bump);
-  c.fillStyle = '#c9bfae'; c.fillRect(0, 0, S, S);
-  b.fillStyle = '#202020'; b.fillRect(0, 0, S, S);
+  // Mortar: sand and lime, speckled.
+  c.fillStyle = '#b4aa9b'; c.fillRect(0, 0, S, S);
+  b.fillStyle = '#262626'; b.fillRect(0, 0, S, S);
   const r = rng(41);
+  for (let n = 0; n < 9000; n++) {
+    const x = r() * S, y = r() * S;
+    c.fillStyle = r() < 0.5 ? 'rgba(80,70,58,0.35)' : 'rgba(235,228,214,0.35)';
+    c.fillRect(x, y, 1.2, 1.2);
+  }
+  const shape = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, jag: number[]) => {
+    // A brick outline with softly chipped corners and edges that are not quite straight.
+    const rr = 2.2 * k;
+    ctx.beginPath();
+    ctx.moveTo(x + rr + jag[0], y + jag[1]);
+    ctx.lineTo(x + w * 0.5, y + jag[2]);
+    ctx.lineTo(x + w - rr - jag[3], y + jag[4]);
+    ctx.quadraticCurveTo(x + w, y, x + w - jag[5], y + rr);
+    ctx.lineTo(x + w - jag[6], y + h - rr);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h - jag[7]);
+    ctx.lineTo(x + w * 0.45, y + h - jag[8]);
+    ctx.lineTo(x + rr, y + h - jag[9]);
+    ctx.quadraticCurveTo(x, y + h, x + jag[10], y + h - rr);
+    ctx.lineTo(x + jag[11], y + rr);
+    ctx.quadraticCurveTo(x, y, x + rr + jag[0], y + jag[1]);
+    ctx.closePath();
+  };
   for (let row = 0; row < 12; row++) {
     const y0 = row * 75 * k;
     for (let i = -1; i < 5; i++) {
       const x0 = (i * 225 + (row % 2) * 112.5) * k;
       const x = x0 + 5 * k, y = y0 + 5 * k, w = 215 * k, h = 65 * k;
-      const hue = 8 + r() * 12, sat = 38 + r() * 18, lig = 30 + r() * 14;
-      const g = c.createLinearGradient(x, y, x + w, y + h);
-      g.addColorStop(0, `hsl(${hue}, ${sat}%, ${lig + 3}%)`);
-      g.addColorStop(1, `hsl(${hue + 4}, ${sat - 6}%, ${lig - 4}%)`);
-      c.fillStyle = g;
-      b.fillStyle = `rgb(${200 + r() * 40}, ${200 + r() * 40}, ${200 + r() * 40})`;
-      for (const dx of [0, S, -S]) { c.fillRect(x + dx, y, w, h); b.fillRect(x + dx + k, y + k, w - 2 * k, h - 2 * k); }
+      const pick = r();
+      // Soft red stock, the odd dark clinker and the odd buff: never a flat orange.
+      const [hue, sat, lig] = pick < 0.07 ? [10 + r() * 6, 20 + r() * 8, 26 + r() * 5]
+        : pick < 0.1 ? [22 + r() * 6, 26 + r() * 8, 42 + r() * 6]
+        : [11 + r() * 9, 30 + r() * 12, 33 + r() * 9];
+      const jag = Array.from({ length: 12 }, () => r() * 1.4 * k);
+      for (const dx of [0, S, -S]) {
+        c.save();
+        shape(c, x + dx, y, w, h, jag);
+        c.fillStyle = `hsl(${hue}, ${sat}%, ${lig}%)`;
+        c.fill();
+        c.clip();
+        // Mottling: a few soft blotches lighter and darker, and a firing flash along one end.
+        for (let m = 0; m < 5; m++) {
+          const mx = x + dx + r() * w, my = y + r() * h, mr = (14 + r() * 40) * k;
+          const gr = c.createRadialGradient(mx, my, 0, mx, my, mr);
+          const tone = r() < 0.5 ? `hsla(${hue - 4}, ${sat + 4}%, ${lig - 7}%, 0.4)` : `hsla(${hue + 5}, ${sat - 4}%, ${lig + 7}%, 0.3)`;
+          gr.addColorStop(0, tone); gr.addColorStop(1, 'rgba(0,0,0,0)');
+          c.fillStyle = gr; c.fillRect(x + dx, y, w, h);
+        }
+        if (r() < 0.35) {
+          const end = r() < 0.5 ? x + dx : x + dx + w;
+          const fl = c.createLinearGradient(end, 0, end + (end === x + dx ? 1 : -1) * w * 0.4, 0);
+          fl.addColorStop(0, `hsla(${hue - 6}, ${sat}%, ${Math.max(10, lig - 16)}%, 0.6)`); fl.addColorStop(1, 'rgba(0,0,0,0)');
+          c.fillStyle = fl; c.fillRect(x + dx, y, w, h);
+        }
+        c.restore();
+        // Relief: the joint falls away from a softly rounded arris to a flat face.
+        b.save();
+        shape(b, x + dx, y, w, h, jag);
+        b.fillStyle = '#9a9a9a'; b.fill();
+        b.clip();
+        for (const [inset, v] of [[1.2, 175], [2.6, 205], [4.2, 220]] as const) {
+          b.fillStyle = `rgb(${v},${v},${v})`;
+          b.fillRect(x + dx + inset * k, y + inset * k, w - 2 * inset * k, h - 2 * inset * k);
+        }
+        b.restore();
+      }
     }
   }
-  // Fired texture: speckle and a few darker headers' worth of soot.
-  for (let n = 0; n < 26000; n++) {
-    const x = r() * S, y = r() * S, s = 0.6 + r() * 1.6;
-    c.fillStyle = r() < 0.5 ? 'rgba(30,14,8,0.18)' : 'rgba(255,230,200,0.12)';
-    c.fillRect(x, y, s, s);
-    b.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.2)';
-    b.fillRect(x, y, s, s);
+  // Fired texture: fine speckle on the colour, pits and grit on the relief.
+  for (let n = 0; n < 30000; n++) {
+    const x = r() * S, y = r() * S, sz = 0.6 + r() * 1.5;
+    c.fillStyle = r() < 0.55 ? 'rgba(28,12,6,0.16)' : 'rgba(255,232,205,0.1)';
+    c.fillRect(x, y, sz, sz);
+    b.fillStyle = r() < 0.6 ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.14)';
+    b.fillRect(x, y, sz, sz);
   }
   brickCache = { color, bump };
   return brickCache;
@@ -105,22 +163,47 @@ function wallMaterial(bag: Bag, kind: string, anisotropy: number): MeshStandardM
   map.anisotropy = anisotropy;
   const bm = bag.texture(new CanvasTexture(bump));
   bm.wrapS = bm.wrapT = RepeatWrapping;
-  const m = new MeshStandardMaterial({ map, bumpMap: bm, bumpScale: 2.2, roughness: 0.9 });
+  const m = new MeshStandardMaterial({ map, bumpMap: bm, bumpScale: 2.6, roughness: 0.93, envMapIntensity: 0.6 });
   bag.add(m);
   return m;
 }
 
 /**
- * A section of wall standing on the ground: `face` looks along `normal` (+z or −x), spanning
- * `width` × `height` pt, its face at `at`; the body behind it is plain.
+ * Wall UVs from the geometry's own coordinates (pt, y up from the ground), so the courses run on
+ * round the ends and into reveals: each face takes the two axes it lies along.
  */
-function wall(bag: Bag, mat: MeshStandardMaterial, width: number, height: number, depth: number, side: MeshStandardMaterial): Group {
+function wallUV(source: BufferGeometry, xOffset = 0): BufferGeometry {
+  const t = mm(WALL_TILE);
+  // Flat faces: each corner keeps its own normal.
+  const geo = source.index ? source.toNonIndexed() : source;
+  geo.computeVertexNormals();
+  const pos = geo.getAttribute('position'), nor = geo.getAttribute('normal');
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const ax = Math.abs(nor.getX(i)), ay = Math.abs(nor.getY(i)), az = Math.abs(nor.getZ(i));
+    const x = pos.getX(i) + xOffset, y = pos.getY(i), z = pos.getZ(i);
+    // Ends continue from the face's corner: courses and bond carry on round it.
+    const [u, v] = ay >= ax && ay >= az ? [x, z] : ax >= az ? [x - z * Math.sign(nor.getX(i)), y] : [x, y];
+    uv[2 * i] = u / t; uv[2 * i + 1] = v / t;
+  }
+  geo.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  return geo;
+}
+
+/**
+ * A section of wall standing on the ground, its face (`width` × `height` pt) looking along +z at
+ * z = 0, `depth` deep behind it, the brick or render running on round its ends, a coping on top.
+ */
+function wall(bag: Bag, mat: MeshStandardMaterial, width: number, height: number, depth: number, coping: Material): Group {
   const g = new Group();
   const t = mm(WALL_TILE);
   const face = grid(width, height, 1, 1, (u, v) => ({ x: (u - 0.5) * width, y: (1 - v) * height, z: 0, uv: [(u * width) / t, ((1 - v) * height) / t] }));
   bag.mesh(face, mat, g);
-  const body = bag.mesh(new BoxGeometry(width, height, depth), side, g);
-  body.position.set(0, height / 2, -depth / 2 - mm(0.5));
+  const body = new BoxGeometry(width, height, depth);
+  body.translate(0, height / 2, -depth / 2 - mm(0.5));
+  bag.mesh(wallUV(body, width / 2), mat, g);
+  const cap = bag.mesh(new RoundedBoxGeometry(width + mm(50), mm(70), depth + mm(50), 2, mm(8)), coping, g);
+  cap.position.set(0, height + mm(35), -depth / 2);
   return g;
 }
 
@@ -136,9 +219,10 @@ function wallWithOpening(bag: Bag, mat: MeshStandardMaterial, width: number, hei
   for (let i = 0; i < pos.count; i++) uv.push((pos.getX(i) + width / 2) / t, pos.getY(i) / t);
   face.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   bag.mesh(face, mat, g);
+  // The body, its ends and the window's reveals in the same brick or render.
   const body = new ExtrudeGeometry(shape, { depth, bevelEnabled: false });
   body.translate(0, 0, -depth - mm(0.5));
-  bag.mesh(body, side, g);
+  bag.mesh(wallUV(body, width / 2), side, g);
   return g;
 }
 
@@ -338,8 +422,10 @@ export function buildShopSign(input: ModelInput): ProductModel {
   bag.add(iron); bag.add(trim);
   const wallKind = str(o, 'wall', 'brick');
   const face = wallMaterial(bag, wallKind, input.anisotropy);
-  const sideMat = new MeshStandardMaterial({ color: new Color(wallKind === 'render' ? '#e2ddd2' : '#9c5a43'), roughness: 0.92 });
-  bag.add(sideMat);
+  const sideMat = face;
+  // A cast-stone coping (on brick) or a painted one (on render).
+  const coping = new MeshStandardMaterial({ color: new Color(wallKind === 'render' ? '#d9d3c7' : '#bdb6aa'), roughness: 0.88 });
+  bag.add(coping);
   const mats: { id: string; m: MeshPhysicalMaterial; box: ReturnType<typeof bleedBox> }[] = [];
   const printed = (id: string) => {
     const srf = input.dieline.surfaces.find((x) => x.id === id)!;
@@ -360,13 +446,30 @@ export function buildShopSign(input: ModelInput): ProductModel {
     const wallD = mm(300);
     const facade = wallWithOpening(bag, face, ww, wh, wallD, sideMat, { x: 0, y: winBot, w: winW, h: winH });
     group.add(facade);
-    // The shop inside: dark, a warm glow low down, behind the glass.
-    const room = new MeshStandardMaterial({ color: new Color('#15130f'), roughness: 0.95 });
-    bag.add(room);
-    const backWall = bag.mesh(new BoxGeometry(winW + mm(200), winH + mm(200), mm(20)), room, group, false);
-    backWall.position.set(0, winBot + winH / 2, -wallD - mm(900));
-    const floor = bag.mesh(new BoxGeometry(winW + mm(200), mm(20), mm(900)), room, group, false);
-    floor.position.set(0, winBot + mm(10), -wallD - mm(450));
+    // The shop inside, behind the glass: a dim room closed on every side, shelves along the back
+    // wall lit warm from under each board.
+    const room = new MeshStandardMaterial({ color: new Color('#1c1915'), roughness: 0.95 });
+    const shelfMat = new MeshStandardMaterial({ color: new Color('#6b5038'), roughness: 0.7 });
+    const strip = new MeshStandardMaterial({ color: new Color('#fff1d6'), emissive: new Color('#ffdca8'), emissiveIntensity: 1.6, roughness: 0.4 });
+    bag.add(room); bag.add(shelfMat); bag.add(strip);
+    // As wide as the window and not deep, so the box never shows past the ends of the facade.
+    const RD = mm(620), RW = winW + mm(40), RH = winH + mm(40), rz = -wallD - RD / 2;
+    const ry = winBot + winH / 2;
+    for (const [w, h, d, x, y, z] of [
+      [RW, RH, mm(20), 0, ry, -wallD - RD],
+      [RW, mm(20), RD, 0, ry - RH / 2, rz], [RW, mm(20), RD, 0, ry + RH / 2, rz],
+      [mm(20), RH, RD, -RW / 2, ry, rz], [mm(20), RH, RD, RW / 2, ry, rz],
+    ] as const) {
+      const m = bag.mesh(new BoxGeometry(w, h, d), room, group, false);
+      m.position.set(x, y, z);
+    }
+    for (let i = 0; i < 3; i++) {
+      const y = winBot + winH * (0.3 + i * 0.24);
+      const shelf = bag.mesh(new BoxGeometry(RW - mm(60), mm(30), mm(260)), shelfMat, group, false);
+      shelf.position.set(0, y, -wallD - RD + mm(140));
+      const light = bag.mesh(new BoxGeometry(RW - mm(120), mm(8), mm(24)), strip, group, false);
+      light.position.set(0, y - mm(19), -wallD - RD + mm(250));
+    }
     const F = printed('fascia');
     const depth = lit ? mm(140) : mm(45);
     const signG = new Group();
@@ -427,7 +530,7 @@ export function buildShopSign(input: ModelInput): ProductModel {
   const signTop = armY - mm(110);
   const wallX = W / 2 + gap;
   const wallW = mm(1500), wallH = mm(2450);
-  const w = wall(bag, face, wallW, wallH, mm(260), sideMat);
+  const w = wall(bag, face, wallW, wallH, mm(260), coping);
   w.rotation.y = -Math.PI / 2;
   w.position.x = wallX;
   group.add(w);
