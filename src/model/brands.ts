@@ -23,6 +23,20 @@ export interface BrandLook {
 
 export type { BrandCopy } from './types';
 
+/**
+ * A starter's layout style, named for what it looks like: it designs any brand's products in that
+ * brand's own colours and type ("Playful", not "Citrus & Co." on a hot sauce).
+ */
+const LOOK_NAMES: Record<string, string> = {
+  citrus: 'Playful', roastery: 'Crafted', lumiere: 'Luxe', botanics: 'Natural', hopline: 'Bold', kollektiv: 'Street',
+};
+
+/** "Playful (as Citrus & Co.)": the style, then the starter it comes from. */
+export function lookLabel(id: string): string {
+  const p = BRAND_PRESETS.find((b) => b.id === id);
+  return LOOK_NAMES[id] ? `${LOOK_NAMES[id]} (as ${p?.label ?? id})` : p?.label ?? id;
+}
+
 export interface BrandPreset {
   id: string;
   label: string;

@@ -6,7 +6,7 @@ import { dielineOf, getTemplate, optionsOf } from '../../products';
 import type { OptionSpec } from '../../products/types';
 import type { OptionValue, Product, Unit } from '../../model/types';
 import { Section, NumberField, Slider, Select, Toggle, ColorField, TextInput, Button, Hint, Row, Segmented } from '../controls';
-import { BRAND_PRESETS, brandCopy } from '../../model/brands';
+import { BRAND_PRESETS, brandCopy, lookLabel } from '../../model/brands';
 import { resolveBook } from '../../render/book/settings';
 import { designProduct } from '../../engine/designer';
 import { create } from 'zustand';
@@ -87,7 +87,7 @@ function ProductControls({ product, unit }: { product: Product; unit: Unit }) {
       )}
       <Section title="Starter design" id="prod-design" defaultOpen={false}>
         <p className="text-[10.5px] leading-snug text-ink-400">Lay this product out again from the brand kit: hero front, back panel copy and barcode, side wordmarks, logos on lids. Undo restores your artwork.</p>
-        <Select label="Look" value={style.style} options={BRAND_PRESETS.map((b) => ({ value: b.id, label: `${b.label} look` }))} onChange={(v) => useDesignStyle.setState({ style: v })} />
+        <Select label="Look" value={style.style} options={BRAND_PRESETS.map((b) => ({ value: b.id, label: lookLabel(b.id) }))} onChange={(v) => useDesignStyle.setState({ style: v })} />
         <Row>
           <Segmented value={String(style.variant % 4)} onChange={(v) => useDesignStyle.setState({ variant: Number(v) })} options={[0, 1, 2, 3].map((i) => ({ value: String(i), label: `Var ${i + 1}` }))} />
         </Row>

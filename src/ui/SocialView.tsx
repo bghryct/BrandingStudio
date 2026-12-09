@@ -3,7 +3,7 @@ import { CalendarDays, ChevronDown, Download, LayoutGrid, Plus, RefreshCw, Spark
 import { MotionDialog, useMotionPrefs } from './social/MotionDialog';
 import { MOTION_STYLES } from '../export/logoMotion';
 import { useStore } from '../store/store';
-import { BRAND_PRESETS } from '../model/brands';
+import { BRAND_PRESETS, lookLabel } from '../model/brands';
 import { SOCIAL_KIT } from '../products/social';
 import { Button, Segmented, Select, Toggle } from './controls';
 import { LaunchPlan } from './social/LaunchPlan';
@@ -16,7 +16,7 @@ import {
   addFormats, addProductShot, addSocialKit, defaultLook, downloadAll, downloadPost, formatOf, isSocial, kitAddedNote, markPost, openInDesign, redesign, restyleAll, usePostBusy, variantOf,
 } from './social/actions';
 
-const LOOKS = BRAND_PRESETS.map((b) => ({ value: b.id, label: `Look: ${b.label}` }));
+const LOOKS = BRAND_PRESETS.map((b) => ({ value: b.id, label: `Look: ${lookLabel(b.id)}` }));
 
 function useStoredFlag(key: string, initial: boolean): [boolean, (v: boolean) => void] {
   const [v, setV] = useState(() => {
