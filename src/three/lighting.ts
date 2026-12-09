@@ -169,6 +169,21 @@ export class LightRig {
     this.spot.castShadow = false;
   }
 
+  /**
+   * Roughly how much light from the rig falls on a surface facing `n` (world space): each lamp's
+   * intensity, its colour's brightness and the cosine to it. The spot has no fall-off, so it counts
+   * like the others (the product sits in its pool).
+   */
+  irradiance(n: Vector3): number {
+    let e = 0;
+    for (const l of [this.key, this.fill, this.rim, this.spot]) {
+      if (!l.visible || l.intensity <= 0) continue;
+      const d = l.position.clone().sub(l.target.position).normalize();
+      e += l.intensity * ((l.color.r + l.color.g + l.color.b) / 3) * Math.max(0, d.dot(n));
+    }
+    return e;
+  }
+
   get objects(): Object3D[] {
     return [this.key, this.key.target, this.fill, this.fill.target, this.rim, this.rim.target, this.spot, this.spot.target];
   }

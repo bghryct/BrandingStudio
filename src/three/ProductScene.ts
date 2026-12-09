@@ -140,6 +140,11 @@ interface Slot {
   x: number;
 }
 
+/** The environment's bounce on a surface facing up, per unit of environment intensity. */
+const FLAT_BOUNCE = 2.65;
+/** The light on a well-lit pack face under the studio key (lamps and bounce, as irradiance() counts). */
+const FLAT_TARGET = 3.2;
+
 export class ProductScene {
   readonly canvas: HTMLCanvasElement;
   private readonly renderer: WebGLRenderer;
@@ -482,17 +487,32 @@ export class ProductScene {
     this.lighting = l;
     this.lights.apply(l, new Vector3(0, this.span * 0.2, 0), this.span, false, true);
     this.aimDewGlints();
-    this.renderer.toneMappingExposure = l.exposure;
     // The environment's own key (softbox / window) turns with the key light, so reflections and
     // the cast shadow agree.
     const env = ENV_INFO[this.envPreset];
     this.scene.environmentIntensity = env.intensity * l.ambient;
+    this.renderer.toneMappingExposure = l.exposure * this.flatLayGain();
     const turn = ((l.azimuth - env.keyAz) * Math.PI) / 180;
     this.scene.environmentRotation = new Euler(0, turn, 0);
     this.applyShadowStrength();
     this.applyBackground();
     this.renderer.shadowMap.needsUpdate = true;
     this.dirty = true;
+  }
+
+  /**
+   * Cards, letterheads and stickers lying on the floor face the key light square on, so under a
+   * high key they catch far more of it than a pack standing up, and their colours wash out toward
+   * pastel. A photographer exposes for the flat lay: when the light falling on a surface facing up
+   * (lamps and the environment's bounce) is more than a well-lit pack face gets, the exposure comes
+   * down to match, in proportion to how much of the set lies flat. Low-key looks keep their mood.
+   */
+  private flatLayGain(): number {
+    const lying = this.slots.filter((s) => s.traits.lying).length;
+    if (!lying) return 1;
+    const up = this.lights.irradiance(new Vector3(0, 1, 0)) + FLAT_BOUNCE * this.scene.environmentIntensity;
+    const gain = Math.max(0.5, Math.min(1, FLAT_TARGET / Math.max(1e-6, up)));
+    return 1 + (lying / this.slots.length) * (gain - 1);
   }
 
   /** Point the dew's glints at the key and rim lights. */
