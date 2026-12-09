@@ -286,7 +286,7 @@ export function brandKinds(project: Project): IconGroup[] {
     // Merchandise and signage (a water bottle, a notebook, a billboard) say nothing about what the brand makes.
     if (id === 'water-bottle' || id === 'notebook' || id === 'billboard' || id === 'shop-sign' || id === 'menu') continue;
     if (cat === 'Cans' || cat === 'Bottles' || cat === 'Drinkware') kinds.add('drink');
-    else if (cat === 'Perfume' || id === 'tube') kinds.add('beauty');
+    else if (cat === 'Beauty' || id === 'tube') kinds.add('beauty');
     else if (id === 'noodles' || id === 'pouch' || id === 'jar') kinds.add('food');
     else if (cat === 'Apparel' || id === 'swing-tag') kinds.add('apparel');
   }

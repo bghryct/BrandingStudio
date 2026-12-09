@@ -168,6 +168,7 @@ export const BRAND_PRESETS: BrandPreset[] = [
     look: { ground: 'background', pattern: 'terrazzo', patternScale: 18, patternOpacity: 0.2, layout: 'stack', caps: false, foil: null },
     products: [
       { template: 'jar', name: 'Balm jar', options: { lid: 'wood', contents: '#e9d6b8', stock: 'white' } },
+      { template: 'squeeze-tube', name: 'Cleanser tube', options: { size: '100', finish: 'soft', cap: 'flip', capColor: 'white' } },
       { template: 'tuck-reverse', name: 'Serum carton', options: { length: mm(45), width: mm(45), depth: mm(120), board: 'sbs' } },
       { template: 'bottle', name: 'Apothecary oil', options: { shape: 'apothecary', glass: 'amber', liquidColor: '#c8862a', frontW: mm(84), frontH: mm(62), frontY: mm(18), backW: mm(70), backH: mm(50), backY: mm(24), neckLabel: false } },
       { template: 'tube', name: 'Gift tube', options: { material: 'white' } },

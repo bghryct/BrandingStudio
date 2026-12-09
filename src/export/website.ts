@@ -33,7 +33,7 @@ export interface WebsiteOptions {
 }
 
 /** Categories a brand sells (stationery, signage and posts aren't products on a shop page). */
-const SOLD = new Set(['Cans', 'Bottles', 'Perfume', 'Boxes', 'Packaging', 'Bags', 'Apparel', 'Drinkware']);
+const SOLD = new Set(['Cans', 'Bottles', 'Beauty', 'Boxes', 'Packaging', 'Bags', 'Apparel', 'Drinkware']);
 const MAX_PRODUCTS = 8;
 
 export const siteProducts = (project: Project): Product[] =>

@@ -5,6 +5,7 @@ import { buildPerfume } from './perfume';
 import { buildCarton } from './carton';
 import { buildPillow, buildTube, buildPouch, buildJar } from './packaging';
 import { buildNoodles } from './noodles';
+import { buildSqueezeTube } from './squeeze';
 import { buildTote, buildGarment, buildCap } from './textile';
 import { buildCup, buildMug } from './drinkware';
 import { buildNotebook, buildWaterBottle } from './merch';
@@ -28,6 +29,7 @@ export function buildModel(input: ModelInput): ProductModel {
     case 'pouch': return buildPouch(input);
     case 'jar': return buildJar(input);
     case 'noodles': return buildNoodles(input);
+    case 'squeeze-tube': return buildSqueezeTube(input);
     case 'tote': return buildTote(input);
     case 'tee': return buildGarment(input, 'tee');
     case 'hoodie': return buildGarment(input, 'hoodie');

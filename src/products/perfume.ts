@@ -114,7 +114,7 @@ function dieline(o: Opts): Dieline {
 export const PERFUME_TEMPLATE: ProductTemplate = {
   id: 'perfume',
   name: 'Perfume bottle',
-  category: 'Perfume',
+  category: 'Beauty',
   description: 'Heavy glass flacons (rectangular, round, faceted, Art Deco, pebble, sphere, column, bevelled square) with atomizer and cap in metal, crystal, stone or wood; label, screen print or etched decoration.',
   options: [
     { key: 'shape', label: 'Flacon', group: 'Size', kind: 'select', default: 'rect', choices: [{ value: 'rect', label: 'Rectangular' }, { value: 'round', label: 'Round' }, { value: 'faceted', label: 'Faceted octagon' }, { value: 'deco', label: 'Art Deco stepped' }, { value: 'pebble', label: 'Pebble (oval)' }, { value: 'sphere', label: 'Sphere' }, { value: 'column', label: 'Tall column' }, { value: 'square', label: 'Square, bevelled' }] },

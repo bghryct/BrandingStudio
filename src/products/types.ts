@@ -117,7 +117,7 @@ export interface OptionSpec {
   format?: (v: number) => string;
 }
 
-export type TemplateCategory = 'Cans' | 'Bottles' | 'Perfume' | 'Boxes' | 'Packaging' | 'Bags' | 'Apparel' | 'Drinkware' | 'Merchandise' | 'Stationery' | 'Signage' | 'Social';
+export type TemplateCategory = 'Cans' | 'Bottles' | 'Beauty' | 'Boxes' | 'Packaging' | 'Bags' | 'Apparel' | 'Drinkware' | 'Merchandise' | 'Stationery' | 'Signage' | 'Social';
 
 export interface ProductTemplate {
   id: string;

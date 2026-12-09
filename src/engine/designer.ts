@@ -18,6 +18,7 @@ import { canGeometry } from '../products/cans';
 import { bottleDef } from '../products/bottles';
 import { cupGeometry } from '../products/drinkware';
 import { noodleGeometry } from '../products/noodles';
+import { squeezeGeometry } from '../products/squeeze';
 import { envelopeGeometry, envelopeReturnBox, greetingGeometry, stickerGeometry, swingTagGeometry } from '../products/stationery';
 import { designPromo, PROMO_TEMPLATES } from './promoDesigner';
 import { designMenu, designSign } from './environmentDesigner';
@@ -79,6 +80,7 @@ function sizeLabel(product: Product): string {
     case 'bottle': return `${bottleDef(o).ml} ml`;
     case 'cup': return cupGeometry(o).size.label;
     case 'perfume': return '50 ml e · 1.7 fl oz';
+    case 'squeeze-tube': { const s = squeezeGeometry(o).size; return `${s.ml} ml e · ${s.oz}`; }
     case 'jar': return '60 ml · 2 fl oz';
     case 'pouch': return 'Net wt 250 g · 8.8 oz';
     case 'noodles': { const s = noodleGeometry(o).size; return `Net wt ${s.g} g · ${s.oz}`; }
