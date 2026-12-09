@@ -355,13 +355,15 @@ export class ProductScene {
     // A set of flat things (a stationery set, a run of flyers) is laid out as a flat lay instead.
     this.flatLay = this.slots.length > 1 && this.slots.every((s) => s.traits.lying);
     if (this.flatLay) this.span = this.layFlat() * SCENE_UNITS_PER_PT;
+    const mixed = !this.flatLay && this.slots.some((s) => s.traits.lying) && this.slots.some((s) => !s.traits.lying);
+    if (mixed) this.span = this.composeMixed() * SCENE_UNITS_PER_PT;
     const t = this.slots[0]?.traits ?? {};
     // A round pack on its own rests nearly square on to its label (which wraps away from a three-
     // quarter view); boxes, flat things and line-ups keep the three-quarter view.
     const round = this.slots.length === 1 && !t.lying && !!(t.rollRadius || t.round);
     // A sign on a wall is seen nearly square on, from about eye level.
     const mounted = this.slots.length === 1 && !!t.mounted;
-    this.restCam = { az: mounted ? -0.24 : round ? -0.16 : -0.5, el: this.flatLay || (t.lying && t.spread) ? 0.86 : this.slots.length === 1 && t.elevation != null ? t.elevation : t.lying ? 0.62 : mounted ? 0.08 : 0.22, zoom: 1 };
+    this.restCam = { az: mounted ? -0.24 : round ? -0.16 : -0.5, el: this.flatLay || (t.lying && t.spread) ? 0.86 : mixed ? 0.42 : this.slots.length === 1 && t.elevation != null ? t.elevation : t.lying ? 0.62 : mounted ? 0.08 : 0.22, zoom: 1 };
     this.placeShadowFrustum();
     this.applyLighting();
     this.applyBackdrop();
@@ -587,6 +589,33 @@ export class ProductScene {
    * overlapping its edge and turned a few degrees, the smaller ones resting on top of
    * what they overlap. Returns the set's width (pt).
    */
+  /**
+   * A mixed set (packs and merchandise standing, cards and letterheads lying) set as a photographer
+   * would: the standing pieces in a row, the tallest in the middle stepping down to each side, and
+   * the flat pieces in a row in front of them, the largest in the middle. In one row at their real
+   * sizes the flat pieces lay edge on to the camera between the packs. Returns the set's width (pt).
+   */
+  private composeMixed(): number {
+    const pyramid = (list: Slot[], big: (s: Slot) => number) => {
+      const out: Slot[] = [];
+      [...list].sort((a, b) => big(b) - big(a)).forEach((sl, i) => (i % 2 ? out.unshift(sl) : out.push(sl)));
+      return out;
+    };
+    const row = (list: Slot[], gap: number, z: number) => {
+      let x = 0;
+      for (const sl of list) { sl.x = x + sl.size.x / 2 - sl.mid.x; sl.z = z - sl.mid.z; x += sl.size.x + gap; }
+      const w = x - gap;
+      for (const sl of list) sl.x -= w / 2;
+      return w;
+    };
+    const standing = this.slots.filter((sl) => !sl.traits.lying), flat = this.slots.filter((sl) => sl.traits.lying);
+    const reach = Math.max(...standing.map((sl) => Math.max(sl.size.x, sl.size.z)));
+    const back = row(pyramid(standing, (sl) => sl.size.y), reach * 0.18, 0);
+    const deepBack = Math.max(...standing.map((sl) => sl.size.z)), deepFront = Math.max(...flat.map((sl) => sl.size.z));
+    const front = row(pyramid(flat, (sl) => sl.size.x * sl.size.z), reach * 0.12, deepBack / 2 + reach * 0.15 + deepFront / 2);
+    return Math.max(back, front);
+  }
+
   private layFlat(): number {
     const TURNS = [-0.05, 0.11, -0.13, 0.08, -0.1, 0.15, -0.06];
     // Around the first: front right, back left, front left, back right, right, left.
@@ -757,7 +786,7 @@ export class ProductScene {
         slot.motion.position.set(slot.x * c + slot.z * sn, slot.y0 + s.lift * sz, -slot.x * sn + slot.z * c);
         slot.motion.rotation.set(s.tilt, s.spin + slot.rot, 0);
       } else {
-        slot.motion.position.set(slot.x, s.lift * sz, 0);
+        slot.motion.position.set(slot.x, s.lift * sz, slot.z);
         slot.motion.rotation.set(s.tilt, s.spin, 0);
       }
       slot.center.position.set(0, -lying * slot.size.y / 2, 0);
@@ -1037,6 +1066,14 @@ export class ProductScene {
     const eq = await environmentEquirect(this.renderer, this.envPreset);
     this.scene.environment = eq;
     restore.push(() => { this.scene.environment = env; });
+    // The tracer wraps a texture background round the set as a panorama: a solid backdrop's glow
+    // (a screen-space pool behind the product) would come out as a band above a horizon. The photo
+    // keeps the backdrop's plain colour.
+    if (this.backdropState.preset === 'solid' && !(this.scene.background instanceof Color) && this.scene.background) {
+      const bgLive = this.scene.background;
+      this.scene.background = new Color(this.backdropState.color).multiplyScalar(Math.max(0, Math.min(1, this.lighting.backdrop)));
+      restore.push(() => { this.scene.background = bgLive; });
+    }
     const hidden: Object3D[] = [this.ground, this.contact.group];
     // Raster stand-ins that only cast shadows (garment hem caps) would be solid to the tracer.
     this.scene.traverse((x) => { if (x.userData.shadowOnly) hidden.push(x); });
@@ -1064,7 +1101,9 @@ export class ProductScene {
     for (const l of [this.lights.key, this.lights.fill, this.lights.rim, this.lights.spot]) { const i = l.intensity; l.intensity = i * 0.25; restore.push(() => { l.intensity = i; }); }
     // On plain backdrops the floor is a shadow catcher.
     if (this.backdropState.showGround && !this.backdrop.group.children.length) {
-      const bg = this.scene.background instanceof Color ? this.scene.background : new Color('#dddddd');
+      // A gradient takes its bottom colour, where it meets the floor.
+      const b = this.backdropState;
+      const bg = this.scene.background instanceof Color ? this.scene.background : new Color(b.preset === 'gradient' ? b.color2 : '#dddddd');
       const mat = new MeshStandardMaterial({ color: bg, roughness: 1 });
       (mat as unknown as { matte: boolean }).matte = true;
       const floor = new Mesh(new PlaneGeometry(600, 600).rotateX(-Math.PI / 2), mat);

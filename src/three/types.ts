@@ -23,6 +23,11 @@ export interface BackdropOptions {
   color?: string;
   color2?: string;
   showGround?: boolean;
+  /**
+   * A solid backdrop's background light, 0–1: a soft warm glow on the wall behind the product, as a
+   * photographer sets on black. Glass shows it through the liquid, which would otherwise look black.
+   */
+  glow?: number;
 }
 
 export type AnimationMode =

@@ -72,7 +72,7 @@ export class OffscreenStudio {
     s.setToneMapping(st.tone);
     s.setMono(!!st.mono);
     s.setLighting({ preset: st.lighting, ...st.light });
-    s.setBackdrop(overrides.transparent ? { preset: 'transparent', color: st.color, color2: st.color2, showGround: false } : { preset: st.backdrop, color: st.color, color2: st.color2, showGround: st.ground });
+    s.setBackdrop(overrides.transparent ? { preset: 'transparent', color: st.color, color2: st.color2, showGround: false } : { preset: st.backdrop, color: st.color, color2: st.color2, showGround: st.ground, glow: st.glow });
     s.setCamera({ fov: st.fov });
     await s.setEnvironment(st.env === 'auto' ? autoEnv(st.lighting) : st.env);
   }

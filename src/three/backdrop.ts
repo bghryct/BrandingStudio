@@ -203,9 +203,10 @@ export interface ResolvedBackdrop {
   color: string;
   color2: string;
   showGround: boolean;
+  glow: number;
 }
 
-export const DEFAULT_BACKDROP: ResolvedBackdrop = { preset: 'solid', color: '#d9d4cb', color2: '#a9a39a', showGround: true };
+export const DEFAULT_BACKDROP: ResolvedBackdrop = { preset: 'solid', color: '#d9d4cb', color2: '#a9a39a', showGround: true, glow: 0 };
 
 export function resolveBackdrop(o: BackdropOptions, prev: ResolvedBackdrop): ResolvedBackdrop {
   const preset = o.preset ?? prev.preset;
@@ -216,6 +217,7 @@ export function resolveBackdrop(o: BackdropOptions, prev: ResolvedBackdrop): Res
     color: o.color ?? (samePreset ? prev.color : look?.color ?? (preset === 'studio-sweep' ? '#e7e3dc' : prev.color)),
     color2: o.color2 ?? (samePreset ? prev.color2 : look?.color2 ?? (preset === 'gradient' ? mix(prev.color, '#000000', 0.25) : prev.color2)),
     showGround: o.showGround ?? prev.showGround,
+    glow: Math.max(0, Math.min(1, o.glow ?? prev.glow ?? 0)),
   };
 }
 
@@ -239,7 +241,7 @@ export class Backdrop {
 
   /** (Re)build the set for a product of size `span` (scene units). */
   build(state: ResolvedBackdrop, span: number, anisotropy: number): void {
-    const key = [state.preset, state.color, state.color2, state.showGround, span.toFixed(2)].join('|');
+    const key = [state.preset, state.color, state.color2, state.showGround, state.glow, span.toFixed(2)].join('|');
     this.state = state;
     if (key === this.key) return;
     this.key = key;
@@ -253,6 +255,21 @@ export class Backdrop {
       g.addColorStop(1, state.color2);
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, 4, 256);
+      this.gradient = new CanvasTexture(c);
+      this.gradient.colorSpace = SRGBColorSpace;
+      this.owned.push(this.gradient);
+    } else if (p === 'solid' && state.glow > 0) {
+      // A background light: a warm pool on the wall behind the product, a little above its middle,
+      // falling off to the darker edge colour. The glass of a bottle shows it through the liquid.
+      const c = createCanvas(512, 512);
+      const ctx = context2d(c);
+      const centre = mix(state.color, '#c8b38c', 0.5 * state.glow);
+      const g = ctx.createRadialGradient(256, 236, 0, 256, 236, 266);
+      g.addColorStop(0, centre);
+      g.addColorStop(0.45, mix(state.color, centre, 0.22));
+      g.addColorStop(1, mix(state.color, state.color2, 0.7));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 512, 512);
       this.gradient = new CanvasTexture(c);
       this.gradient.colorSpace = SRGBColorSpace;
       this.owned.push(this.gradient);
@@ -311,7 +328,7 @@ export class Backdrop {
   background(dim: number): Color | Texture | null {
     const s = this.state;
     if (s.preset === 'transparent') return null;
-    if (s.preset === 'gradient' && this.gradient) return this.gradient;
+    if ((s.preset === 'gradient' || s.preset === 'solid') && this.gradient) return this.gradient;
     let base = s.color;
     if (isSurface(s.preset)) base = s.showGround ? mix(s.color, '#ebe6de', 0.45) : s.color;
     else if (s.preset === 'studio-sweep') base = mix(s.color, '#000000', 0.12);
