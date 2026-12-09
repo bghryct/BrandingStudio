@@ -91,6 +91,18 @@ function decoSurface(id: string, label: string, g: FlaconGeom, kind: string, gro
   };
 }
 
+/**
+ * What a flacon holds: brimful (inside its heavy glass), and the retail size it's sold as, the
+ * nearest standard fill to about 85% of brimful.
+ */
+export function perfumeCapacity(o: Opts): { brim: number; ml: number; oz: string } {
+  const g = flaconGeometry(o);
+  const brim = Math.round(((g.W * g.D * g.H * FILL[g.shape]) / (mm(10) ** 3)) * 0.55);
+  const sizes = [5, 10, 15, 30, 50, 75, 100, 125, 150, 200];
+  const ml = sizes.reduce((a, b) => (Math.abs(b - brim * 0.85) < Math.abs(a - brim * 0.85) ? b : a));
+  return { brim, ml, oz: `${(ml / 29.57).toFixed(1)} fl oz` };
+}
+
 /** Fraction of the bounding box a shape fills (for the capacity estimate). */
 const FILL: Record<FlaconShape, number> = { rect: 1, round: 0.785, faceted: 0.83, deco: 0.92, pebble: 0.6, sphere: 0.5, column: 0.785, square: 0.95 };
 
@@ -105,7 +117,7 @@ function dieline(o: Opts): Dieline {
     surfaces,
     specs: [
       { label: 'Flacon', value: `${fmtMm(g.W)} × ${fmtMm(g.D)} × ${fmtMm(g.H)}` },
-      { label: 'Capacity (approx.)', value: `${Math.round(((g.W * g.D * g.H * FILL[g.shape]) / (mm(10) ** 3)) * 0.55)} ml` },
+      { label: 'Capacity (approx.)', value: `${perfumeCapacity(o).brim} ml, sold as ${perfumeCapacity(o).ml} ml` },
       { label: 'Decoration', value: `${fmtMm(g.decoW)} × ${fmtMm(g.decoH)}` },
     ],
   };

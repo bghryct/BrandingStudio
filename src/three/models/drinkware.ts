@@ -346,7 +346,10 @@ export function buildPint(input: ModelInput): ProductModel {
       for (const m of [mat, under]) {
         applyComposite(m, c);
         // Cut out rather than blended, so the ink and the frosting stay solid through the glass.
-        m.transparent = false; m.alphaTest = deco === 'screen' ? 0.5 : 0; m.alphaHash = deco === 'etched';
+        // Coverage rather than a hard cut at 0.5: seen small (a line-up), the mipmapped mask of thin
+        // letters averages under half and the print broke into blocks.
+        m.transparent = false; m.alphaTest = deco === 'screen' ? 0.18 : 0; m.alphaHash = deco === 'etched';
+        m.alphaToCoverage = deco === 'screen';
         if (deco === 'etched') { m.map = null; m.color.set('#eef3f4'); m.opacity = 0.75; m.roughness = 1; }
         m.needsUpdate = true;
       }

@@ -326,7 +326,8 @@ export function buildPerfume(input: ModelInput): ProductModel {
           applyComposite(m, c);
           // Ink and frosting are cut out (alpha test / hash) rather than blended, so they render
           // as solid surfaces and show through the glass from the other side as well.
-          if (decoKind !== 'label') { m.transparent = false; m.alphaTest = decoKind === 'screen' ? 0.5 : 0; m.alphaHash = decoKind === 'etched'; }
+          // Coverage, not a hard cut: seen small, a hard cut at half broke thin letters into blocks.
+          if (decoKind !== 'label') { m.transparent = false; m.alphaTest = decoKind === 'screen' ? 0.18 : 0; m.alphaHash = decoKind === 'etched'; m.alphaToCoverage = decoKind === 'screen'; }
           if (decoKind === 'etched') { m.map = null; m.color.set('#eef3f4'); m.opacity = 0.75; m.roughness = 1; }
           m.needsUpdate = true;
         }

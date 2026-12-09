@@ -20,6 +20,7 @@ import { cupGeometry } from '../products/drinkware';
 import { noodleGeometry } from '../products/noodles';
 import { squeezeGeometry } from '../products/squeeze';
 import { jarGeometry } from '../products/packaging';
+import { perfumeCapacity } from '../products/perfume';
 import { envelopeGeometry, envelopeReturnBox, greetingGeometry, stickerGeometry, swingTagGeometry } from '../products/stationery';
 import { designPromo, PROMO_TEMPLATES } from './promoDesigner';
 import { designMenu, designBoardBack, designSign } from './environmentDesigner';
@@ -89,6 +90,14 @@ export function txt(text: string, x: number, y: number, w: number, h: number, st
   return makeText({ text, x, y, w, h, style: textStyle(style), ...(extra as object) });
 }
 
+/**
+ * A descriptor without a size written into it ("Eau de parfum · 50 ml" → "Eau de parfum"), where
+ * the label has its own size line: the brand's copy named one size for every product.
+ */
+function withoutSize(desc: string): string {
+  return desc.replace(/\s*[·•|,–—-]?\s*\d+(?:[.,]\d+)?\s*(?:ml|cl|l|g|kg|oz|fl\.?\s?oz)\b[^·•|]*$/i, '').trim() || desc;
+}
+
 function sizeLabel(product: Product): string {
   const o = optionsOf(product);
   switch (product.template) {
@@ -96,7 +105,7 @@ function sizeLabel(product: Product): string {
     case 'bottle': return `${bottleDef(o).ml} ml`;
     case 'cup': return cupGeometry(o).size.label;
     // No ℮: most faces lack it, and a stand-in "e" set in capitals read as a stray E.
-    case 'perfume': return '50 ml · 1.7 fl oz';
+    case 'perfume': { const s = perfumeCapacity(o); return `${s.ml} ml · ${s.oz}`; }
     case 'squeeze-tube': { const s = squeezeGeometry(o).size; return `${s.ml} ml · ${s.oz}`; }
     case 'jar': {
       // What the jar holds, from its size and fill: sold by weight, a cream by volume, a candle
@@ -202,7 +211,7 @@ function hero(p: DielinePanel, c: Ctx, readable = 1, top = 0, bottom = 0): Eleme
   // size line and out of the disc, and the name has the stage to itself.
   // A candle says it's a candle (a perfume house's own descriptor names its scent).
   const candle = c.product.template === 'jar' && optionsOf(c.product).fillKind === 'wax';
-  const desc = candle && !/candle/i.test(c.input.copy.descriptor) ? 'Scented candle' : c.input.copy.descriptor;
+  const desc = candle && !/candle/i.test(c.input.copy.descriptor) ? 'Scented candle' : c.size ? withoutSize(c.input.copy.descriptor) : c.input.copy.descriptor;
   const withDesc = !!desc.trim() && linesAt(desc, kit.fonts.body, 5, 140, nameW) <= 2;
   const nameSize = clamp(Math.min(nameH * 0.62, nameW * 0.22), 7, 110);
   const nameY = withDesc ? stageC - nameH * 0.62 : stageC - nameH / 2;
@@ -883,9 +892,16 @@ export function designSurface(product: Product, surface: DielineSurface, input: 
     if (surface.id === 'back') els.push(...back(p, c, false));
     else if (opts.deco === 'label') els.push(...hero(p, c));
     else {
-      const fs = clamp(p.h * 0.1, 5, 12);
-      els.push(makeLogo({ name: 'Wordmark', variant: 'wordmark', x: p.w * 0.06, y: p.h * 0.28, w: p.w * 0.88, h: p.h * 0.26, color: ink, finish: opts.deco === 'screen' ? input.look.foil ?? 'none' : 'none' }));
-      els.push(txt(input.copy.descriptor, 0, p.h * 0.62, p.w, fs * 2, { fontFamily: input.kit.fonts.body, fontSize: fs, leading: fs * 1.2, tracking: 220, align: 'center', textTransform: 'uppercase', color: ink, weight: 500 }, { name: 'Descriptor' }));
+      // Printed straight on the glass, as a perfume house does: the house's wordmark, the
+      // fragrance's name, what it is and its size, centred and small.
+      const fs = clamp(p.h * 0.068, 4.5, 9);
+      const finish = opts.deco === 'screen' ? input.look.foil ?? 'none' : 'none';
+      const style = { fontFamily: input.kit.fonts.body, fontSize: fs, leading: fs * 1.2, tracking: 220, align: 'center' as const, textTransform: 'uppercase' as const, color: ink, weight: 500 };
+      els.push(makeLogo({ name: 'Wordmark', variant: 'wordmark', x: p.w * 0.12, y: p.h * 0.06, w: p.w * 0.76, h: p.h * 0.2, color: ink, finish }));
+      const nfs = clamp(Math.min(p.h * 0.2, p.w * 0.14), 7, 40);
+      els.push(txt(c.name, p.w * 0.04, p.h * 0.33, p.w * 0.92, p.h * 0.26, { fontFamily: input.kit.fonts.headline, fontSize: nfs, leading: nfs, align: 'center', color: ink, weight: Math.max(400, input.kit.logo.weight), tracking: input.look.caps ? 60 : 0, textTransform: input.look.caps ? 'uppercase' : 'none' }, { name: 'Product name', autoFit: true, verticalAlign: 'middle' }));
+      els.push(txt(withoutSize(input.copy.descriptor), 0, p.h * 0.63, p.w, fs * 2.5, style, { name: 'Descriptor', autoFit: true }));
+      els.push(txt(c.size, 0, p.h - fs * 1.6, p.w, fs * 1.4, { ...style, fontSize: fs * 0.85, tracking: 120 }, { name: 'Size' }));
     }
   } else {
     for (const p0 of surface.panels) {
