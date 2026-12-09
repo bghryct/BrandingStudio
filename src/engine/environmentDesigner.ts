@@ -11,7 +11,7 @@ import type { DielinePanel, DielineSurface } from '../products/types';
 import type { DesignInput } from './designer';
 import { optionsOf } from '../products';
 import { mm } from '../model/units';
-import { makeCanvas, logo, logoIn, shape, stack, text, texture, contrast, firstSentence, isDark, type Box, type PC } from './promo/kit';
+import { makeCanvas, logo, logoIn, qrCode, shape, stack, text, texture, contrast, firstSentence, isDark, type Box, type PC } from './promo/kit';
 import { blockHeight, capHeight, textWidth, wrap } from './promo/measure';
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -238,14 +238,18 @@ function backPage(pc: PC, p: DielinePanel, ground: string | null, hours: string,
   const story = wrap(pc.copy.blurb, { family: pc.bodyFont, weight: 400, size: s * 1.1 }, w).length;
   const sh = blockHeight(Math.min(story, 7), s * 1.1, s * 1.55, capHeight({ family: pc.bodyFont, weight: 400 }));
   text(pc, pc.copy.blurb, { x, y, w, h: sh + 4 }, { name: 'Story', font: pc.bodyFont, weight: 400, size: s * 1.1, lead: s * 1.55, color: ink });
-  // Where and when, at the foot.
+  // Where and when, at the foot, beside a QR code to the website (the mark in its middle): at least
+  // 18 mm, so a phone reads it across a table.
   const lines = [hours, ct.address, ct.phone, pc.copy.web];
   const blockH = lines.length * s * 1.5;
   const foot = p.h - m - blockH - s * 4;
-  text(pc, 'Visit', { x, y: foot - s * 2.2, w, h: s * 1.4 }, { name: 'Visit', font: pc.bodyFont, weight: 700, size: s * 0.9, lead: s * 1.1, color: pop, caps: true, tracking: 170, autoFit: false });
-  text(pc, lines.join('\n'), { x, y: foot, w, h: blockH + 2 }, { name: 'Contact', font: pc.bodyFont, weight: 400, size: s, lead: s * 1.5, color: ink, autoFit: false });
+  const top = foot - s * 2.2;
+  const qs = Math.min(w * 0.36, Math.max(mm(18), blockH + s * 2.2));
+  const tw = w - qs - s * 1.5;
+  text(pc, 'Visit', { x, y: top, w: tw, h: s * 1.4 }, { name: 'Visit', font: pc.bodyFont, weight: 700, size: s * 0.9, lead: s * 1.1, color: pop, caps: true, tracking: 170, autoFit: false });
+  text(pc, lines.join('\n'), { x, y: foot, w: tw, h: blockH + 2 }, { name: 'Contact', font: pc.bodyFont, weight: 400, size: s, lead: s * 1.5, color: ink, autoFit: false });
   text(pc, small, { x, y: p.h - m - s * 2.6, w, h: s * 2.8 }, { name: 'Small print', font: pc.bodyFont, weight: 400, size: s * 0.8, lead: s * 1.1, color: ink, opacity: 0.6, autoFit: false });
-  logo(pc, 'mark', { x: p.x + p.w - m - s * 4, y: p.h - m - blockH - s * 4, w: s * 4, h: s * 4 }, pop, pop, { name: 'Mark' });
+  qrCode(pc, p.x + p.w - m - qs, top + (blockH + s * 2.2 - qs) / 2, qs, g);
 }
 
 export function designMenu(product: Product, surface: DielineSurface, input: DesignInput): SurfaceArt {

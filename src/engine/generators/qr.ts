@@ -7,10 +7,12 @@
  * alone) or dots, the three corner squares in their own colour, and the brand's mark in the middle
  * (with H correction, which recovers the 30 % it covers). The four-module quiet zone is kept.
  */
-import type { QrElement } from '../../model/types';
+import type { BrandKit, QrElement } from '../../model/types';
 import type { Prim } from '../../render/primitives';
 import { rectPath } from '../../render/primitives';
+import { luminance } from '../../lib/color';
 import type { GenContext } from './context';
+import { brandColors } from './logo';
 
 export type QrEcc = 'L' | 'M' | 'Q' | 'H';
 const ORDER: QrEcc[] = ['L', 'M', 'Q', 'H'];
@@ -285,6 +287,31 @@ export const qrEcc = (el: Pick<QrElement, 'ecc' | 'logo'>): QrEcc => (el.logo ? 
 
 export const QUIET = 4;
 
+/** A web address as a link (the brand copy writes it without the scheme). */
+export const qrWeb = (web: string) => {
+  const w = web.trim();
+  return !w ? 'https://example.com' : /^[a-z][a-z0-9+.-]*:/i.test(w) ? w : `https://${w}`;
+};
+
+/**
+ * Colours for a code printed on a ground: the brand's darkest ink straight onto a light enough
+ * ground, else a plate of the brand's paper colour (phones read dark on light).
+ */
+export function qrLook(kit: BrandKit, ground: string | null): { color: string; background: string | null } {
+  const c = brandColors(kit);
+  const ink = [c.neutral, c.primary, c.secondary, c.accent].filter((v) => luminance(v) < 0.06).sort((a, b) => luminance(a) - luminance(b))[0] ?? '#111111';
+  const lg = ground ? luminance(ground) : 0;
+  const direct = !!ground && lg > luminance(ink) && (lg + 0.05) / (luminance(ink) + 0.05) >= 5;
+  return { color: ink, background: direct ? null : luminance(c.background) > 0.8 ? c.background : '#ffffff' };
+}
+
+/** The element box (quiet zone included) whose visible code fills a square at (x, y) of side s. */
+export function qrBox(data: string, ecc: QrEcc, x: number, y: number, s: number): { x: number; y: number; w: number; h: number } {
+  const n = qrFor(data, ecc)?.size ?? 25;
+  const q = (s * QUIET) / n;
+  return { x: x - q, y: y - q, w: s + 2 * q, h: s + 2 * q };
+}
+
 const f = (v: number) => +v.toFixed(3);
 
 /** A square with each corner rounded by its own radius (top-left, top-right, bottom-right, bottom-left). */
@@ -306,7 +333,8 @@ export function generateQr(el: QrElement, _ctx: GenContext, center?: (size: numb
   const side = Math.min(el.w, el.h);
   const ox = (el.w - side) / 2, oy = (el.h - side) / 2;
   const out: Prim[] = [];
-  if (el.background) out.push({ t: 'path', d: rectPath(ox, oy, side, side), fill: el.background });
+  // The ground; its corners round off with the rounded and dot looks.
+  if (el.background) out.push({ t: 'path', d: rectPath(ox, oy, side, side, el.style === 'square' ? 0 : side * 0.06), fill: el.background });
   const q = qrFor(el.data, qrEcc(el));
   if (!q) return out;
   const n = q.size, m = side / (n + 2 * QUIET);

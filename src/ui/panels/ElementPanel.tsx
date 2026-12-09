@@ -14,7 +14,7 @@ import { surfaceOf, panelOrigin } from '../../products';
 import type { DielineSurface } from '../../products/types';
 import { PATTERN_KINDS } from '../../engine/generators/patterns';
 import { barcodeNumber } from '../../engine/generators/barcode';
-import { QUIET, qrCapacity, qrEcc, qrFor } from '../../engine/generators/qr';
+import { QUIET, qrCapacity, qrEcc, qrFor, qrWeb } from '../../engine/generators/qr';
 import { brandCopy } from '../../model/brands';
 import { luminance } from '../../lib/color';
 import { nutritionHeight, saltOf } from '../../engine/generators/nutrition';
@@ -473,7 +473,7 @@ function TypeSpecific({ el, project }: { el: Element; project: Project }) {
       const copy = brandCopy(project.brand);
       const web = copy.web.trim();
       const fills: { label: string; data: string }[] = [
-        web && { label: 'Website', data: /^[a-z]+:/i.test(web) ? web : `https://${web}` },
+        web && { label: 'Website', data: qrWeb(web) },
         copy.contact.email.trim() && { label: 'Email', data: `mailto:${copy.contact.email.trim()}` },
         copy.contact.phone.trim() && { label: 'Phone', data: `tel:${copy.contact.phone.replace(/[^\d+]/g, '')}` },
       ].filter(Boolean) as { label: string; data: string }[];

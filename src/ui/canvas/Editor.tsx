@@ -9,8 +9,7 @@ import { surfaceElementsDraft, findElement, guidesOf, productOf } from '../../mo
 import { makeElement, makeText, makeDrawing, makePath, makeRule, makeLogo, makeBarcode, makeQr, makeNutrition, makePattern, makeGradient } from '../../model/factory';
 import { brandCopy } from '../../model/brands';
 import { colourAt } from '../../engine/inkCheck';
-import { brandColors } from '../../engine/generators/logo';
-import { luminance } from '../../lib/color';
+import { qrLook, qrWeb } from '../../engine/generators/qr';
 import { parseSurfaceKey } from '../../model/surfaces';
 import { nutritionDefaults } from '../../engine/nutritionDefaults';
 import { uid } from '../../lib/random';
@@ -648,18 +647,13 @@ export function Editor() {
       el = { ...m, x, y, w: Math.max(30, w), h: Math.max(20, h) };
     } else if (t === 'qr') {
       // Square, linking to the brand's website.
-      const web = brandCopy(s.project.brand).web.trim();
-      const m = makeQr({ data: web ? (/^[a-z]+:/i.test(web) ? web : `https://${web}`) : 'https://example.com' });
+      const m = makeQr({ data: qrWeb(brandCopy(s.project.brand).web) });
       const side = click ? m.w : Math.max(40, Math.max(w, h));
       if (click) { x -= side / 2; y -= side / 2; }
-      // On a light ground the code is printed straight onto it in the brand's darkest ink; on a dark
-      // ground or a picture it keeps a plate of the brand's paper colour (phones read dark on light).
+      // Straight onto a light ground in the brand's darkest ink, else on a plate of its paper colour.
       const { productId, surfaceId } = parseSurfaceKey(sd.key);
       const ground = colourAt(s.project.products.find((p) => p.id === productId)?.surfaces[surfaceId], sd.s, x + side / 2, y + side / 2);
-      const c = brandColors(s.project.brand);
-      const ink = [c.neutral, c.primary, c.secondary, c.accent].filter((v) => luminance(v) < 0.06).sort((p, q) => luminance(p) - luminance(q))[0] ?? '#111111';
-      const light = !!ground && luminance(ground) > 0.6 && (luminance(ground) + 0.05) / (luminance(ink) + 0.05) >= 7;
-      el = { ...m, x, y, w: side, h: side, color: ink, background: light ? null : (luminance(c.background) > 0.8 ? c.background : '#ffffff') };
+      el = { ...m, x, y, w: side, h: side, ...qrLook(s.project.brand, ground) };
     } else if (t === 'nutrition') {
       // A click places the panel at its natural size; a drag sets the width (the height follows).
       const def = nutritionDefaults(s.project, s.product);

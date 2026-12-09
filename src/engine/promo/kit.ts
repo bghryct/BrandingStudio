@@ -8,7 +8,8 @@ import type { BrandKit, Element, Finish, LogoVariant, PatternKind, ShapeElement,
 import type { BrandCopy, BrandLook } from '../../model/brands';
 import type { DesignInput } from '../designer';
 import { Palette, txt } from '../designer';
-import { makeLogo, makePattern, makeShape } from '../../model/factory';
+import { makeLogo, makePattern, makeQr, makeShape } from '../../model/factory';
+import { qrBox, qrLook, qrWeb } from '../generators/qr';
 import { luminance, mix } from '../../lib/color';
 import { balancedWidth, blockHeight, capHeight, fitSize, logoWidth, textWidth, type TypeSpec } from './measure';
 
@@ -168,6 +169,21 @@ export function shape(pc: PC, kind: ShapeKind, b: Box, fill: string | null, extr
 
 export function logo(pc: PC, variant: LogoVariant, b: Box, color: string, color2: string | null, extra: Partial<Element> & { finish?: Finish } = {}) {
   const el = makeLogo({ name: 'Logo', variant, x: b.x, y: b.y, w: b.w, h: b.h, color, color2, ...(extra as object) });
+  pc.els.push(el);
+  return el;
+}
+
+/**
+ * A QR code to the brand's website filling the square at (x, y) of side s: rounded, with the
+ * brand's mark in the middle, in the darkest ink straight onto a light ground (the quiet zone
+ * reaches past the square) or on a plate of the paper colour (the plate fills it).
+ */
+export function qrCode(pc: PC, x: number, y: number, s: number, ground: string | null) {
+  const data = qrWeb(pc.copy.web);
+  const look = qrLook(pc.kit, ground);
+  // On a plate the plate is the edge the eye sees, so it takes the square; else the code does.
+  const box = look.background ? { x, y, w: s, h: s } : qrBox(data, 'H', x, y, s);
+  const el = makeQr({ name: 'QR code', data, style: 'rounded', logo: true, ...look, ...box });
   pc.els.push(el);
   return el;
 }

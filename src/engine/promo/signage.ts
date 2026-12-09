@@ -4,7 +4,7 @@
  * Posters and flyer fronts use the promo families at print sizes.
  */
 import type { StackItem, PC, Box } from './kit';
-import { bestOn, contrast, firstSentence, isDark, isSerif, logo, logoIn, pattern, shape, stack, texture } from './kit';
+import { bestOn, contrast, firstSentence, isDark, isSerif, logo, logoIn, pattern, qrCode, shape, stack, texture } from './kit';
 import { mm } from '../../model/units';
 
 const gap = (h: number): StackItem => ({ kind: 'gap', h });
@@ -126,8 +126,14 @@ export function flyerBack(pc: PC) {
   const lines = [ct.phone, ct.email, ct.address];
   const blockH = cs * 1.45 * lines.length + pc.body * 2.2;
   const cTop = bottom(area) - blockH;
-  shape(pc, 'rect', { x: area.x, y: cTop - pc.small * 1.4, w: area.w, h: Math.max(0.5, pc.small * 0.08) }, ink, { name: 'Hairline', opacity: 0.5 });
   const colW = area.w / 2;
+  // A QR code to the website at the end of the contact block (at least 16 mm, so it scans from a
+  // hand's length); when it stands taller than the block the hairline stops short of it.
+  const qs = Math.min(colW * 0.42, Math.max(blockH, mm(16)));
+  const qy = cTop + blockH - qs;
+  const ruleY = cTop - pc.small * 1.4;
+  shape(pc, 'rect', { x: area.x, y: ruleY, w: qy < ruleY + pc.small ? area.w - qs - pc.small * 1.2 : area.w, h: Math.max(0.5, pc.small * 0.08) }, ink, { name: 'Hairline', opacity: 0.5 });
+  qrCode(pc, area.x + area.w - qs, qy, qs, G);
   stack(pc, { x: area.x, y: cTop, w: colW - pc.small, h: blockH }, [
     { kind: 'text', name: 'Contact name', text: ct.name, font: pc.head, weight: Math.max(500, pc.headWeight - 100), size: pc.body * 1.15, lead: pc.body * 1.35, maxLines: 2, color: ink, flex: true },
     gap(pc.small * 0.4),
@@ -135,7 +141,7 @@ export function flyerBack(pc: PC) {
     gap(pc.small * 0.9),
     { kind: 'text', name: 'Web', text: copy.web, font: pc.bodyFont, weight: 700, size: pc.body, lead: pc.body * 1.3, maxLines: 1, color: ink, flex: true },
   ], { anchor: 'top' });
-  stack(pc, { x: area.x + colW, y: cTop, w: colW, h: blockH }, [
+  stack(pc, { x: area.x + colW, y: cTop, w: colW - qs - pc.small * 1.2, h: blockH }, [
     { kind: 'text', name: 'Contact', text: lines.join('\n'), font: pc.bodyFont, weight: 400, size: cs, lead: cs * 1.45, maxLines: 5, color: ink, flex: true },
   ], { anchor: 'top', align: 'right' });
   // Story above; the range beside a stage between the story and the contact block.
