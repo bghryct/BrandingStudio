@@ -33,7 +33,7 @@ import { parseColor, rgbToCmyk } from '../lib/color';
 import { shape, glyphPath, canOutline, faceBytes, getFace, glyphKerns, ensureProjectFonts, expandRun } from '../engine/fonts';
 import { dielineOf, bleedPath, piecePath, cutSegments, optionsOf, getTemplate } from '../products';
 import type { DielineSurface } from '../products/types';
-import { polyToPath } from '../products/geom';
+import { dimNormal, polyToPath } from '../products/geom';
 import { fromPt } from '../model/units';
 
 export interface PdfOptions {
@@ -815,7 +815,7 @@ async function surfacePage(doc: PDFDocument, project: Project, product: Product,
     for (const p of s.panels) if (s.panels.length > 1 && p.w > 40) await label(w, shared.helv, `${p.label}${p.read ? ` (art ${p.read} deg)` : ''}`, p.x + 3, p.y + 9, 6, [0.8, 0.2, 0, 0]);
     for (const d of s.dims) {
       const dx = d.b.x - d.a.x, dy = d.b.y - d.a.y, len = Math.hypot(dx, dy) || 1;
-      const nx = -dy / len, ny = dx / len;
+      const { x: nx, y: ny } = dimNormal(d);
       const a = { x: d.a.x + nx * d.offset, y: d.a.y + ny * d.offset }, b = { x: d.b.x + nx * d.offset, y: d.b.y + ny * d.offset };
       w.push(pushGraphicsState(), setStrokingCmykColor(0, 0, 0, 0.7), setLineWidth(0.3), moveTo(a.x, a.y), lineTo(b.x, b.y), moveTo(d.a.x, d.a.y), lineTo(a.x, a.y), moveTo(d.b.x, d.b.y), lineTo(b.x, b.y), stroke(), popGraphicsState());
       const text = d.label ?? `${mmStr(len)} mm`;

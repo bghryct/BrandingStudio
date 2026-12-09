@@ -8,7 +8,7 @@ import type { SurfaceDesc } from './geometry';
 import type { Overlays } from '../../store/store';
 import { bleedPath, cutPath, piecePath, holesPath } from '../../products';
 import type { DielineSurface, Zone } from '../../products/types';
-import { polyToPath } from '../../products/geom';
+import { dimNormal, polyToPath } from '../../products/geom';
 import { fromPt } from '../../model/units';
 import type { Unit } from '../../model/types';
 
@@ -132,7 +132,7 @@ export function DielineOverlay({ sd, ov, zoom, unit, active }: { sd: SurfaceDesc
 function DimLine({ d, fs, unit }: { d: DielineSurface['dims'][number]; fs: number; unit: Unit }) {
   const dx = d.b.x - d.a.x, dy = d.b.y - d.a.y;
   const len = Math.hypot(dx, dy) || 1;
-  const nx = -dy / len, ny = dx / len;
+  const { x: nx, y: ny } = dimNormal(d);
   const o = d.offset;
   const a = { x: d.a.x + nx * o, y: d.a.y + ny * o }, b = { x: d.b.x + nx * o, y: d.b.y + ny * o };
   const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
