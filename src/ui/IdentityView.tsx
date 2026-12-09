@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { Check, Plus, RotateCcw, Shuffle, Stamp, Trash, Upload, Wand2, X } from 'lucide-react';
+import { ArrowRight, Check, Plus, RotateCcw, Shuffle, Stamp, Trash, Upload, Wand2, X } from 'lucide-react';
 import { useStore, activeSurfaceKey } from '../store/store';
 import type { BrandKit, ColorRole, LogoMark, LogoVariant, Swatch } from '../model/types';
 import { Button, ColorField, NumberField, Select, Slider, TextInput, Toggle } from './controls';
@@ -422,9 +422,16 @@ export default function IdentityView() {
               <input value={kit.tagline} onChange={(e) => setKit((k) => { k.tagline = e.target.value; }, false)} className="mt-1 w-full bg-transparent text-[16px] outline-none placeholder:opacity-40" style={{ fontFamily: cssFamily(kit.fonts.body), color: 'inherit' }} placeholder="Tagline" />
               <p className="mt-3 text-[11px] opacity-70">Logos and text frames follow the name and tagline ({'{brand}'} and {'{tagline}'} in any text).</p>
             </div>
-            <div className="flex flex-col justify-end gap-1.5">
-              <Button onClick={redesignAll} title="Lay out every product again from the brand kit"><Wand2 size={12} /> Redesign all {productCount} products</Button>
-              <Button onClick={() => s().setView('book')}>Open the brand book</Button>
+            {/* On the brand's own colour: a solid pill in its ink, and an outlined one. */}
+            <div className="flex flex-col justify-end gap-2">
+              {productCount > 0 && (
+                <button type="button" onClick={redesignAll} title="Lay out every product again from the brand kit" className="inline-flex h-9 items-center justify-center gap-2 rounded-full px-4 text-[12.5px] font-semibold transition-opacity hover:opacity-90" style={{ background: onColour(primary), color: primary }}>
+                  <Wand2 size={14} /> Redesign {productCount === 1 ? 'the product' : `all ${productCount} products`}
+                </button>
+              )}
+              <button type="button" onClick={() => s().setView('book')} className="inline-flex h-9 items-center justify-center gap-2 rounded-full border px-4 text-[12.5px] font-medium transition-colors hover:bg-black/10" style={{ borderColor: `color-mix(in srgb, ${onColour(primary)} 45%, transparent)`, color: 'inherit' }}>
+                Open the brand book <ArrowRight size={14} />
+              </button>
             </div>
           </div>
         </div>

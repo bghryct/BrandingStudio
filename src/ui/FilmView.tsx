@@ -21,7 +21,7 @@ import { SurfaceThumb } from './thumbs';
 import { cachedMockups, renderMockups, staleMockups } from '../render/book/mockups';
 import { importFiles } from './importFiles';
 import { importMedia, isAudioFile, isVideoFile, mediaUrl } from '../engine/media';
-import { cssFamily, useFontStore } from '../engine/fonts';
+import { cssFamily, ensureFamily, useFontStore } from '../engine/fonts';
 import { logoPreviewSvg, logoVariantsOf, type LogoColourway } from '../export/logoPack';
 import { brandColors, onColor } from '../engine/generators/logo';
 import { MOTION_GROUNDS, MOTION_STYLES } from '../export/logoMotion';
@@ -678,6 +678,10 @@ function TransitionChip({ clip }: { clip: ReelClip }) {
 function ClipThumb({ project, clip, still }: { project: Project; clip: ReelClip; still?: string }) {
   const colors = brandColors(project.brand);
   const url = useMediaUrl(clip.kind === 'video' ? clip.mediaId : undefined);
+  // Titles are set in the brand's headline face: load it (the store's version re-renders when it lands).
+  const headline = project.brand.fonts.headline;
+  useFontStore((s) => s.version);
+  useEffect(() => { void ensureFamily(headline); }, [headline]);
   const cls = 'h-[84px] w-full';
   // A product clip shows the product in 3D once its still is in (the flat artwork until then).
   if (clip.kind === 'product' && still) return <img src={still} alt="" className={clsx(cls, 'object-cover')} draggable={false} />;
