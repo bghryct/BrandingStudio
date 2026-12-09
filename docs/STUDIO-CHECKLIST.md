@@ -107,7 +107,8 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 | Deliverable | Status | Where |
 |---|---|---|
 | Everything in one package | Yes | Deliver: one ZIP in numbered folders with a README, presets for print, social, web, presentation |
-| An editable source | Yes | The `.brand.json` project file, fonts and images embedded |
+| The client's own photography, footage and music, handed back | Yes | Deliver › Library: pictures from Assets, video and music from Film, as uploaded (nothing re-encoded); add more files there |
+| An editable source | Yes | The `.brand.json` project file, fonts, pictures, footage and music embedded |
 
 ## Gaps, most valuable first
 

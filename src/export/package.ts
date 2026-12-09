@@ -12,7 +12,8 @@
  *     07 Video       3D animations per product (MP4, WebM or GIF)
  *     08 Social      social posts (PNG / JPG, 1× and 2×)
  *     09 Website     a one-page website (HTML, CSS, fonts, logo and product shots)
- *     10 Source      the project file (.brand.json)
+ *     10 Library     the client's own pictures, footage and music, as uploaded
+ *     11 Source      the project file (.brand.json)
  *     README.txt     what's where, the colours and typefaces, anything that couldn't be made
  *
  * The plan becomes a list of items (one per product for the per-product parts), each with a file
@@ -37,18 +38,19 @@ import { writeLogoPack, logoPackCount, LOGO_COLOURWAYS, logoVariantsOf, canvasPn
 import { paletteAse, paletteCss, paletteScss, paletteTokens, paletteTailwind, paletteTailwindTheme, paletteGpl, paletteCsv, swatchSheet, paletteColors } from './palette';
 import { brandColors } from '../engine/generators/logo';
 import { ReelScene, reelSoundtrack, reelFileName, reelFrame, reelSeconds } from './reel';
+import { mediaBlob } from '../engine/media';
 
 /* -------------------------------------------------------------------------- */
 /* Plan                                                                        */
 /* -------------------------------------------------------------------------- */
 
-export type GroupId = 'logo' | 'colour' | 'book' | 'print' | 'artwork' | 'mockups' | 'video' | 'social' | 'web' | 'source';
+export type GroupId = 'logo' | 'colour' | 'book' | 'print' | 'artwork' | 'mockups' | 'video' | 'social' | 'web' | 'library' | 'source';
 
 export const FOLDERS: Record<GroupId, string> = {
   logo: '01 Logo', colour: '02 Colour', book: '03 Brand book', print: '04 Print', artwork: '05 Artwork',
-  mockups: '06 Mockups', video: '07 Video', social: '08 Social', web: '09 Website', source: '10 Source',
+  mockups: '06 Mockups', video: '07 Video', social: '08 Social', web: '09 Website', library: '10 Library', source: '11 Source',
 };
-export const GROUP_ORDER: GroupId[] = ['logo', 'colour', 'book', 'print', 'artwork', 'mockups', 'video', 'social', 'web', 'source'];
+export const GROUP_ORDER: GroupId[] = ['logo', 'colour', 'book', 'print', 'artwork', 'mockups', 'video', 'social', 'web', 'library', 'source'];
 
 /** Explicit choices by product id; products not in it follow the section's default. */
 export type Picks = Record<string, boolean>;
@@ -75,7 +77,19 @@ export interface PackagePlan {
   social: { on: boolean; products: Picks; png: boolean; jpg: boolean; scales: (1 | 2)[]; motion?: SocialMotion };
   /** A one-page website from the brand (with cut-out 3D shots of the range). */
   web: { on: boolean; shots: boolean };
+  /** The client's own files, as uploaded: pictures (Assets), and the footage and music in the Film view. */
+  library: { on: boolean; images: boolean; footage: boolean; music: boolean };
   source: { on: boolean };
+}
+
+/** What the library holds: uploaded pictures, and uploaded video and audio. */
+export function libraryOf(project: Project) {
+  const media = project.media ?? [];
+  return {
+    images: Object.values(project.assets ?? {}).filter((a) => a && typeof a.src === 'string' && a.src),
+    footage: media.filter((m) => m.kind === 'video'),
+    music: media.filter((m) => m.kind === 'audio'),
+  };
 }
 
 export const STILL_ANGLES: { value: number; label: string; file: string }[] = [
@@ -143,7 +157,7 @@ export function animationOf(plan: PackagePlan, p: Product): AnimationMode {
 export type PresetId = 'everything' | 'print' | 'social' | 'web' | 'presentation';
 
 export const PRESETS: { id: PresetId; label: string; description: string }[] = [
-  { id: 'everything', label: 'Everything', description: 'The whole kit: logos, colour, books, print, artwork, 3D stills and video, social, source.' },
+  { id: 'everything', label: 'Everything', description: 'The whole kit: logos, colour, books, print, artwork, 3D stills and video, social, your own photos and footage, source.' },
   { id: 'print', label: 'Print kit', description: 'For printers and packaging suppliers: print-ready PDFs, flat artwork, vector logos, CMYK and spot swatches, letter and invoice templates.' },
   { id: 'social', label: 'Social kit', description: 'For social media: posts, an avatar, square and story videos, product shots.' },
   { id: 'web', label: 'Web kit', description: 'For developers: SVG logos, favicon and app icons, CSS, SCSS, tokens, Tailwind, cut-out product shots.' },
@@ -165,6 +179,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
     video: { on: true, products: all(project, physical), modes: {}, format: mp4, frames: ['square'], duration: 6 },
     social: { on: true, products: all(project, isSocial), png: true, jpg: false, scales: [1, 2], motion: 'rise' },
     web: { on: true, shots: true },
+    library: { on: true, images: true, footage: true, music: true },
     source: { on: true },
   };
   const hasSocial = project.products.some(isSocial);
@@ -182,6 +197,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
         video: { ...base.video, on: false },
         social: { ...base.social, on: false },
         web: { ...base.web, on: false },
+        library: { on: true, images: true, footage: false, music: false },
       };
     case 'social':
       return {
@@ -195,6 +211,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
         video: { ...base.video, frames: ['square', 'story'], duration: 6 },
         social: { ...base.social, on: hasSocial, png: true, jpg: true, scales: [1, 2], motion: 'rise' },
         web: { ...base.web, on: false },
+        library: { on: true, images: true, footage: true, music: true },
         source: { on: false },
       };
     case 'web':
@@ -208,6 +225,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
         mockups: { ...base.mockups, angles: [0, 30], sizes: [2048], frame: 'square', background: 'transparent' },
         video: { ...base.video, on: false, format: support?.webm ? 'webm' : mp4, frames: ['landscape'] },
         social: { ...base.social, on: hasSocial, png: true, jpg: false, scales: [1, 2], motion: 'none' },
+        library: { on: true, images: true, footage: true, music: false },
         source: { on: false },
       };
     case 'presentation':
@@ -222,6 +240,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
         video: { ...base.video, modes: Object.fromEntries(project.products.map((p) => [p.id, 'hero'])), frames: ['landscape'], duration: 8 },
         social: { ...base.social, on: false },
         web: { ...base.web, on: false },
+        library: { on: true, images: true, footage: true, music: true },
         source: { on: false },
       };
   }
@@ -233,7 +252,7 @@ export function planSignature(plan: PackagePlan, project: Project): string {
   const modes = project.products.map((p) => animationOf(plan, p));
   const sorted = (a: number[]) => [...a].sort((x, y) => x - y);
   return JSON.stringify({
-    logo: plan.logo, colour: plan.colour, book: plan.book, source: plan.source, web: plan.web,
+    logo: plan.logo, colour: plan.colour, book: plan.book, source: plan.source, web: plan.web, library: plan.library,
     print: plan.print.on && res('print'),
     artwork: plan.artwork.on && { p: res('artwork'), s: plan.artwork.svg, n: plan.artwork.png, d: plan.artwork.dpi },
     mockups: plan.mockups.on && { p: res('mockups'), a: sorted(plan.mockups.angles), s: sorted(plan.mockups.sizes), f: plan.mockups.frame, b: plan.mockups.background },
@@ -854,7 +873,33 @@ export function planItems(project: Project, plan: PackagePlan, env: PlanEnv = {}
     });
   }
 
-  // 10 Source
+  // 10 Library: the client's own files, as they were uploaded (nothing re-encoded).
+  if (plan.library.on) {
+    const lib = libraryOf(project);
+    const names = uniqueNames();
+    const kinds = [
+      { key: 'images' as const, list: lib.images.map((a) => ({ name: a.name, mime: a.mime, get: () => fetch(a.src).then((r) => r.blob()) })), folder: 'Images', label: 'Images', what: (n: number) => `${n} picture${n === 1 ? '' : 's'} from Assets, as uploaded` },
+      { key: 'footage' as const, list: lib.footage.map((m) => ({ name: m.name, mime: m.mime, get: () => mediaBlob(m.id) })), folder: 'Footage', label: 'Footage', what: (n: number) => `${n} video${n === 1 ? '' : 's'} from Film, as uploaded` },
+      { key: 'music' as const, list: lib.music.map((m) => ({ name: m.name, mime: m.mime, get: () => mediaBlob(m.id) })), folder: 'Music', label: 'Music', what: (n: number) => `${n} track${n === 1 ? '' : 's'} from Film, as uploaded` },
+    ];
+    for (const k of kinds) {
+      if (!plan.library[k.key] || !k.list.length) continue;
+      items.push({
+        id: `library:${k.key}`, group: 'library', label: k.label, detail: k.what(k.list.length), files: k.list.length, seconds: 0, heavy: false, weight: 0.5 + k.list.length * (k.key === 'images' ? 0.05 : 0.4),
+        run: async (ctx) => {
+          for (const [i, f] of k.list.entries()) {
+            aborted(ctx.signal);
+            ctx.progress(i / k.list.length, f.name);
+            const blob = await f.get().catch(() => null);
+            if (!blob) { ctx.warn(`${f.name} isn’t in this browser (the project was opened from a file without it): upload it again to include it.`); continue; }
+            await ctx.add(`${k.folder}/${names(f.name, f.mime || blob.type)}`, blob);
+          }
+        },
+      });
+    }
+  }
+
+  // 11 Source
   if (plan.source.on) {
     items.push({
       id: 'source', group: 'source', label: 'Project file', detail: '.brand.json · open it in Branding Studio', files: 1, seconds: 0, heavy: false, weight: 1,
@@ -867,6 +912,26 @@ export function planItems(project: Project, plan: PackagePlan, env: PlanEnv = {}
     });
   }
   return items;
+}
+
+const EXT: Record<string, string> = {
+  'image/png': 'png', 'image/jpeg': 'jpg', 'image/svg+xml': 'svg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif',
+  'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav',
+  'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/ogg': 'ogg', 'audio/flac': 'flac', 'audio/x-flac': 'flac',
+};
+
+/** File names as uploaded, made safe and unique (a second "photo.jpg" becomes "photo 2.jpg"); the extension follows the file type when the name has none. */
+function uniqueNames() {
+  const seen = new Map<string, number>();
+  return (name: string, mime: string): string => {
+    const m = /^(.*?)(\.[a-z0-9]{2,5})?$/i.exec(name.trim()) ?? [];
+    const stem = folderName(m[1] || 'file');
+    const ext = (m[2] ?? '').toLowerCase() || (EXT[mime.toLowerCase()] ? `.${EXT[mime.toLowerCase()]}` : '');
+    const key = `${stem}${ext}`.toLowerCase();
+    const n = (seen.get(key) ?? 0) + 1;
+    seen.set(key, n);
+    return n > 1 ? `${stem} ${n}${ext}` : `${stem}${ext}`;
+  };
 }
 
 function downscale(c: HTMLCanvasElement, max: number): HTMLCanvasElement {
@@ -1051,6 +1116,7 @@ const GROUP_BLURB: Record<GroupId, (plan: PackagePlan, project: Project, has: (r
   video: (plan) => `3D animations, ${plan.video.duration} s each${plan.video.format === 'gif' ? ', GIF loops' : plan.video.format === 'webm' ? ', WebM (VP9/VP8)' : ', MP4 (H.264)'}.`,
   social: (plan) => `Social posts and banners at each platform's exact pixel size ("@2x" files are double size, for retina screens)${(plan.social.motion ?? 'none') !== 'none' ? ', a 6-second motion version of each (the video beside each image: the post comes together item by item, for stories, reels and video feeds)' : ''}, captions.txt with the words for each: captions and hashtags, bios, titles, subject lines, ad headlines; and the launch plan (Social › Launch plan) as a calendar to import, a spreadsheet and a day-by-day run sheet.`,
   web: () => 'A one-page website in the brand: open index.html to preview, upload the folder to any static host to publish (see its README.txt).',
+  library: (_plan, _project, has) => [has(/\/Images\//) ? 'Images/: the pictures uploaded to the project (photography, textures, reference images, logos supplied as files), as they were uploaded.' : '', has(/\/Footage\//) ? 'Footage/: the video clips uploaded for the brand film, as they were uploaded (the cut film itself is in 07 Video).' : '', has(/\/Music\//) ? 'Music/: the music uploaded for the brand film. Check its licence before using it anywhere else.' : ''].filter(Boolean).join('\n'),
   source: () => 'The project file: open it in Branding Studio (File › Open project) to edit everything in this kit.',
 };
 

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import {
-  PenTool, Palette, BookOpen, Printer, Layers, Rotate3d, Clapperboard, Megaphone, FileCode2, Boxes, Globe, Presentation, PackageCheck,
+  PenTool, Palette, BookOpen, Printer, Layers, Rotate3d, Clapperboard, Megaphone, FileCode2, Boxes, Globe, Presentation, PackageCheck, Images,
 } from 'lucide-react';
 import type { Product, Project } from '../model/types';
 import type { VideoSupport } from '../export/video';
@@ -21,6 +21,7 @@ import { Toggle, Select, Hint, Button, Segmented } from './controls';
 import { Card, Field, ChipGroup, Choice, ProductPicker, AngleDial, FrameGlyph, formatDuration } from './deliver/parts';
 import { LogoVariants, LogoColourways, PaletteStrip, PaletteDots } from './deliver/previews';
 import { Summary } from './deliver/Summary';
+import { LibraryBody } from './deliver/Library';
 import { useDeliverRun, startBuild, cancelBuild, downloadResult } from './deliver/run';
 
 const storageKey = (projectId: string) => `brs.deliver.${projectId}`;
@@ -338,9 +339,15 @@ export default function DeliverView() {
               <SitePreview project={project} shots={plan.web.shots} />
             </Card>
 
-            {/* 10 Source */}
-            <Card n="10" icon={<FileCode2 size={15} />} title="Source" files={byGroup.source} on={plan.source.on} onToggle={(on) => set('source', { on })}
-              desc="The project file (.brand.json) with uploaded fonts and images: open it in Branding Studio to change anything in this kit."
+            {/* 10 Library */}
+            <Card n="10" icon={<Images size={15} />} title="Library" files={byGroup.library} on={plan.library.on} onToggle={(on) => set('library', { on })}
+              desc="The client's own files, as they were uploaded: photography and pictures from Assets, the footage and music from the Film view. Nothing is re-encoded, so editors and agencies get the originals.">
+              <LibraryBody project={project} plan={plan.library} set={(patch) => set('library', patch)} />
+            </Card>
+
+            {/* 11 Source */}
+            <Card n="11" icon={<FileCode2 size={15} />} title="Source" files={byGroup.source} on={plan.source.on} onToggle={(on) => set('source', { on })}
+              desc="The project file (.brand.json) with uploaded fonts, pictures, footage and music: open it in Branding Studio to change anything in this kit."
               disabledNote={null} />
             <p className="px-1 pt-1 text-[11px] text-ink-500">README.txt is always included: an index of every file, the colours with HEX, RGB, CMYK and spot references, the typefaces, and anything that couldn&rsquo;t be made.</p>
           </div>

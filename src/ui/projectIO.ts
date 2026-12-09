@@ -64,11 +64,9 @@ export async function projectFileBlob(project: Project, missing?: string[]): Pro
     if (bytes) fonts.push({ id: f.id, fileName: f.fileName, data: toBase64(new Uint8Array(bytes)) });
     else missing?.push(f.family || f.fileName);
   }
-  // The film's videos and music: the ones it uses and this browser has (others are left out of the file).
-  const used = new Set<string>([...(project.reel?.clips ?? []).map((c) => c.mediaId ?? ''), project.reel?.music ?? ''].filter(Boolean));
+  // Uploaded videos and music (the film's and the library's) that this browser has; others are left out of the file.
   const media: NonNullable<ProjectFile['media']> = [];
   for (const m of project.media ?? []) {
-    if (!used.has(m.id)) continue;
     const blob = await mediaBlob(m.id).catch(() => null);
     if (blob) media.push({ id: m.id, mime: blob.type || m.mime, data: toBase64(new Uint8Array(await blob.arrayBuffer())) });
     else missing?.push(m.name);
