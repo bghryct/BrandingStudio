@@ -8,7 +8,7 @@
  * on the side, travel) → slot.center → model.group (own roll / fold / open).
  */
 import {
-  ACESFilmicToneMapping, AgXToneMapping, BackSide, FramebufferTexture, NoBlending, ShaderMaterial, Box3, Color, Euler, Group, Mesh, NeutralToneMapping, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Scene, ShadowMaterial,
+  ACESFilmicToneMapping, AgXToneMapping, BackSide, DoubleSide, FramebufferTexture, NoBlending, ShaderMaterial, Box3, Color, Euler, Group, Mesh, NeutralToneMapping, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Scene, ShadowMaterial,
   SRGBColorSpace, Vector2, Vector3, VSMShadowMap, WebGLRenderer, type Texture, type ToneMapping, type WebGLProgramParametersWithUniforms, type WebGLRenderTarget,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -16,7 +16,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { Backdrop, DEFAULT_BACKDROP, glowCove, isSurface, resolveBackdrop, type ResolvedBackdrop } from './backdrop';
 import { luminance } from '../lib/color';
 import { ContactShadow } from './contactShadow';
-import { LightRig, resolveLighting, type ResolvedLighting } from './lighting';
+import { LightRig, goboCard, resolveLighting, type ResolvedLighting } from './lighting';
 import { createCanvas } from './texutil';
 import { mm } from '../model/units';
 import { sampleTimeline, restSample, type CameraKey, type Sample, type ProductTraits } from './animation';
@@ -1208,6 +1208,21 @@ export class ProductScene {
     const lampLed = this.envPreset === 'daylight' || this.envPreset === 'studio-strip';
     const keep = lampLed ? Math.max(0.25, Math.min(1, 1.25 - this.lighting.ambient)) : 0.25;
     for (const l of [this.lights.key, this.lights.fill, this.lights.rim, this.lights.spot]) { const i = l.intensity; l.intensity = i * keep; restore.push(() => { l.intensity = i; }); }
+    // The tracer has no projected spot textures, so a gobo on a lamp-led look (Dappled sun's leaves)
+    // becomes what a photographer would rig: a card cut to the pattern in front of the lamp, a
+    // third of the way to the product and as wide as the beam there. (Noir's blinds are in its
+    // environment already.)
+    const sp = this.lights.spot;
+    if (lampLed && this.lighting.gobo && sp.visible && sp.intensity > 0) {
+      const from = sp.getWorldPosition(new Vector3()), to = sp.target.getWorldPosition(new Vector3());
+      const d = from.distanceTo(to) * 0.34, size = 2 * d * Math.tan(sp.angle) * 1.2;
+      const mat = new MeshStandardMaterial({ color: 0x000000, roughness: 1, alphaMap: goboCard(this.lighting.gobo), alphaTest: 0.5, side: DoubleSide });
+      const flag = new Mesh(new PlaneGeometry(size, size), mat);
+      flag.position.copy(from).lerp(to, 0.34);
+      flag.lookAt(from);
+      this.scene.add(flag);
+      restore.push(() => { flag.removeFromParent(); flag.geometry.dispose(); mat.dispose(); });
+    }
     // On plain backdrops the floor is a shadow catcher.
     if (this.backdropState.showGround && !this.backdrop.group.children.length && !cove) {
       // A gradient takes its bottom colour, where it meets the floor.

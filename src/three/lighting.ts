@@ -203,6 +203,25 @@ function leaves(): Texture {
   return t;
 }
 
+const cards = new Map<Gobo, Texture>();
+
+/**
+ * A gobo as a flag for the path tracer, which has no projected spot textures: the pattern
+ * inverted for an alpha map, so the card is solid where the gobo blocks the light.
+ */
+export function goboCard(g: Gobo): Texture {
+  const hit = cards.get(g);
+  if (hit) return hit;
+  const src = (g === 'blinds' ? blinds() : leaves()).image as HTMLCanvasElement;
+  const c = createCanvas(src.width, src.height);
+  const ctx = context2d(c);
+  ctx.filter = 'invert(1)';
+  ctx.drawImage(src, 0, 0);
+  const t = new CanvasTexture(c);
+  cards.set(g, t);
+  return t;
+}
+
 export class LightRig {
   readonly key = new DirectionalLight(0xffffff, 2.6);
   readonly fill = new DirectionalLight(0xffffff, 0.4);
