@@ -796,6 +796,8 @@ function roleOf(templateId: string, surface: DielineSurface, p: DielinePanel): R
     return p.role === 'side' ? 'side' : 'skip';
   }
   if (templateId === 'mug') return p.id === 'right' ? 'hero' : 'tagline';
+  // A pint glass: the brand big on the front, the rest of the cone clear glass.
+  if (templateId === 'pint') return p.id === 'front' ? 'cover' : 'skip';
   if (templateId === 'water-bottle') return p.id === 'front' ? 'cover' : 'tagline';
   if (templateId === 'notebook') return p.id === 'front' ? 'cover' : p.id === 'spine' ? 'side' : 'mark';
   if (templateId === 'pillow') return p.id === 'front' ? 'hero' : p.id === 'back' ? 'tagline' : 'skip';
@@ -857,7 +859,7 @@ export function designSurface(product: Product, surface: DielineSurface, input: 
   }
   if (tpl === 'card') els.push(...businessCard(surface, c));
   else if (tpl === 'letterhead') els.push(...letterhead(surface, c), ...(product.template === 'folder' ? folderLetter(surface, c) : []));
-  else if (surface.cutKind === 'none' && tpl !== 'mug' && tpl !== 'perfume' && tpl !== 'water-bottle') els.push(...garment(surface, c));
+  else if (surface.cutKind === 'none' && tpl !== 'mug' && tpl !== 'perfume' && tpl !== 'water-bottle' && tpl !== 'pint') els.push(...garment(surface, c));
   else if (tpl === 'perfume') {
     const p = surface.panels[0];
     if (surface.id === 'back') els.push(...back(p, c, false));

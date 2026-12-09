@@ -205,6 +205,7 @@ export const BRAND_PRESETS: BrandPreset[] = [
     products: [
       { template: 'can', name: 'Tallboy 473 ml', options: { size: 'tall-473', varnish: 'matte', lid: 'black' } },
       { template: 'bottle', name: 'Longneck', options: { shape: 'longneck', glass: 'amber', liquidColor: '#c9851c', frontW: mm(84), frontH: mm(80), frontY: mm(20), backW: mm(70), backH: mm(64), backY: mm(26) } },
+      { template: 'pint', name: 'Taproom pint', options: { shape: 'nonic', beer: 'lager' } },
       { template: 'tee', name: 'Brewery tee', options: { fabric: 'black' } },
       { template: 'cap', name: 'Trucker cap', options: { fabric: 'black', brim: '#1c1c1c' } },
       { template: 'tote', name: 'Growler tote', options: { fabric: 'natural', weave: 'canvas' } },
