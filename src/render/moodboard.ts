@@ -15,7 +15,7 @@ import { luminance, mix } from '../lib/color';
 import { brandColors, onColor } from '../engine/generators/logo';
 import { brandCopy } from '../model/brands';
 import { resolveBook } from './book/settings';
-import { brandIconSet, iconPrims, iconStyle } from '../engine/icons';
+import { characterIcons, iconPrims, iconStyle } from '../engine/icons';
 import { boardProducts } from './board';
 import { MOCKUP_SIZE } from './book/mockups';
 
@@ -216,7 +216,8 @@ export function moodPrims(project: Project, o: { mockups?: Record<string, string
   {
     const b = cell(2, 3, 2, 1);
     const to = tile(b, paper);
-    const set = brandIconSet(project).slice(0, 10);
+    // The brand's own icons first: a mood board shows what it is, not delivery and returns.
+    const set = characterIcons(project).slice(0, 10);
     const st = iconStyle(k, paper);
     const per = 5, rows = Math.ceil(set.length / per);
     const s = Math.min(34, (b.h - 70) / Math.max(1, rows) - 8);

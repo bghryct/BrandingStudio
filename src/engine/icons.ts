@@ -331,6 +331,16 @@ export function suggestedIcons(project: Project): string[] {
   return out.slice(0, SET_SIZE);
 }
 
+/**
+ * The brand's set with its own kind's icons first (spicy, chef made, fresh for a sauce) and the
+ * service icons every brand shares (delivery, returns) after: what a mood board shows.
+ */
+export function characterIcons(project: Project): IconDef[] {
+  const own = new Set(brandKinds(project).flatMap((k) => PICKS[k]));
+  const set = brandIconSet(project);
+  return [...set.filter((d) => own.has(d.id)), ...set.filter((d) => !own.has(d.id))];
+}
+
 /** The brand's set: the user's picks, or the suggestion. */
 export function brandIconSet(project: Project): IconDef[] {
   const picks = project.brand.icons?.picks;
