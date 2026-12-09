@@ -19,6 +19,8 @@ import { GIFEncoder, applyPalette, quantize } from 'gifenc';
 /** What the encoder needs from a scene (ProductScene implements it). */
 export interface VideoScene {
   readonly canvas: HTMLCanvasElement;
+  /** Awaited before each frame: a scene that loads or seeks (the brand film) gets ready for t. */
+  prepare?(t: number, width: number, height: number): Promise<void>;
   renderFrame(t: number, width: number, height: number): HTMLCanvasElement;
   resize(width: number, height: number, pixelRatio?: number): void;
   hasTransparentBackground(): boolean;
@@ -41,6 +43,10 @@ export interface VideoOptions {
   bitrate?: number;
   onProgress?: (fraction: number) => void;
   signal?: AbortSignal;
+  /** A soundtrack (MP4 and WebM), as long as the video. */
+  audio?: AudioBuffer | null;
+  /** Something left out without failing the export (the soundtrack where it can't be encoded). */
+  onWarning?: (message: string) => void;
 }
 
 export interface VideoSupport {
@@ -135,11 +141,50 @@ interface Job {
   bitrate: number;
   onProgress?: (fraction: number) => void;
   signal?: AbortSignal;
+  audio?: AudioBuffer | null;
+  onWarning?: (message: string) => void;
 }
 
 interface ChunkSink {
   addVideoChunk(chunk: EncodedVideoChunk, meta?: EncodedVideoChunkMetadata): void;
+  addAudioChunk(chunk: EncodedAudioChunk, meta?: EncodedAudioChunkMetadata): void;
   finalize(): void;
+}
+
+/** An AAC (MP4) or Opus (WebM) encoder setup this browser supports for the soundtrack, or null. */
+async function findAudioConfig(format: 'mp4' | 'webm', buffer: AudioBuffer): Promise<AudioEncoderConfig | null> {
+  if (typeof AudioEncoder === 'undefined' || typeof AudioData === 'undefined') return null;
+  const config: AudioEncoderConfig = { codec: format === 'mp4' ? 'mp4a.40.2' : 'opus', sampleRate: buffer.sampleRate, numberOfChannels: 2, bitrate: 160_000 };
+  try { return (await AudioEncoder.isConfigSupported(config)).supported ? config : null; } catch { return null; }
+}
+
+/** Encode the soundtrack into the muxer (before the video: its chunks are small to hold). */
+async function encodeAudio(buffer: AudioBuffer, config: AudioEncoderConfig, sink: ChunkSink, signal?: AbortSignal): Promise<void> {
+  const state: { error: Error | null } = { error: null };
+  const encoder = new AudioEncoder({
+    output: (chunk, meta) => { try { sink.addAudioChunk(chunk, meta); } catch (e) { state.error = e instanceof Error ? e : new Error(String(e)); } },
+    error: (e) => { state.error = e; },
+  });
+  encoder.configure(config);
+  const L = buffer.getChannelData(0), R = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : L;
+  const block = 4096;
+  try {
+    for (let i = 0; i < buffer.length; i += block) {
+      throwIfAborted(signal);
+      if (state.error) throw state.error;
+      const n = Math.min(block, buffer.length - i);
+      const data = new Float32Array(n * 2);
+      data.set(L.subarray(i, i + n), 0);
+      data.set(R.subarray(i, i + n), n);
+      const ad = new AudioData({ format: 'f32-planar', sampleRate: buffer.sampleRate, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round((i / buffer.sampleRate) * 1e6), data });
+      try { encoder.encode(ad); } finally { ad.close(); }
+      if (encoder.encodeQueueSize > 16) await yieldToUI();
+    }
+    await encoder.flush();
+    if (state.error) throw state.error;
+  } finally {
+    if (encoder.state !== 'closed') encoder.close();
+  }
 }
 
 function waitForDequeue(encoder: VideoEncoder): Promise<void> {
@@ -167,18 +212,23 @@ async function encodeWebCodecs(format: 'mp4' | 'webm', job: Job): Promise<Blob |
   if (!config) return null;
   throwIfAborted(signal);
 
+  const audioConfig = job.audio ? await findAudioConfig(format, job.audio) : null;
+  if (job.audio && !audioConfig) job.onWarning?.(`This browser can’t encode sound into ${format.toUpperCase()}, so the video is silent${format === 'mp4' ? ': try WebM' : ''}.`);
+  const audio = audioConfig ? { numberOfChannels: 2, sampleRate: audioConfig.sampleRate } : undefined;
+
   let sink: ChunkSink;
   let output: () => ArrayBuffer;
   if (format === 'mp4') {
     const target = new Mp4Target();
-    sink = new Mp4Muxer({ target, video: { codec: 'avc', width: w, height: h, frameRate: fps }, fastStart: 'in-memory', firstTimestampBehavior: 'offset' });
+    sink = new Mp4Muxer({ target, video: { codec: 'avc', width: w, height: h, frameRate: fps }, audio: audio && { codec: 'aac', ...audio }, fastStart: 'in-memory', firstTimestampBehavior: 'offset' });
     output = () => target.buffer;
   } else {
     const target = new WebmTarget();
     const codec = config.codec.startsWith('vp09') ? 'V_VP9' : 'V_VP8';
-    sink = new WebmMuxer({ target, video: { codec, width: w, height: h, frameRate: fps, alpha }, firstTimestampBehavior: 'offset' });
+    sink = new WebmMuxer({ target, video: { codec, width: w, height: h, frameRate: fps, alpha }, audio: audio && { codec: 'A_OPUS', ...audio }, firstTimestampBehavior: 'offset' });
     output = () => target.buffer;
   }
+  if (audioConfig && job.audio) await encodeAudio(job.audio, audioConfig, sink, signal);
 
   const state: { error: Error | null } = { error: null };
   const encoder = new VideoEncoder({
@@ -200,6 +250,7 @@ async function encodeWebCodecs(format: 'mp4' | 'webm', job: Job): Promise<Blob |
     for (let i = 0; i < frames; i++) {
       throwIfAborted(signal);
       if (state.error) throw state.error;
+      if (scene.prepare) await scene.prepare(i / fps, w, h);
       const canvas = scene.renderFrame(i / fps, w, h);
       const frame = new VideoFrame(canvas, { timestamp: Math.round(i * frameUs), duration: Math.round(frameUs) });
       try {
@@ -229,7 +280,9 @@ async function encodeMediaRecorder(format: 'mp4' | 'webm', job: Job): Promise<Bl
   const mime = pickMime(format === 'mp4' ? MP4_MIME : WEBM_MIME);
   if (!mime) return null;
   const { scene, width: w, height: h, fps, frames, bitrate, onProgress, signal } = job;
+  if (scene.prepare) await scene.prepare(0, w, h);
   const canvas = scene.renderFrame(0, w, h);
+  if (job.audio) job.onWarning?.('This browser records video without sound here, so the video is silent.');
   // captureStream(0) + requestFrame() hands the recorder exactly the frames we render.
   const stream = canvas.captureStream(0);
   const track = stream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack | undefined;
@@ -254,6 +307,7 @@ async function encodeMediaRecorder(format: 'mp4' | 'webm', job: Job): Promise<Bl
   try {
     for (let i = 0; i < frames; i++) {
       throwIfAborted(signal);
+      if (scene.prepare) await scene.prepare(i / fps, w, h);
       scene.renderFrame(i / fps, w, h);
       if (manual) track!.requestFrame();
       const wait = t0 + (i + 1) * frameMs - performance.now();
@@ -282,7 +336,8 @@ async function encodeGif(job: Job): Promise<Blob> {
   work.height = h;
   const ctx = work.getContext('2d', { willReadFrequently: true });
   if (!ctx) throw new Error('Canvas 2D context unavailable');
-  const grab = (i: number): Uint8ClampedArray => {
+  const grab = async (i: number): Promise<Uint8ClampedArray> => {
+    if (scene.prepare) await scene.prepare(i / fps, w, h);
     const src = scene.renderFrame(i / fps, w, h);
     ctx.clearRect(0, 0, w, h);
     ctx.drawImage(src, 0, 0, w, h);
@@ -297,7 +352,7 @@ async function encodeGif(job: Job): Promise<Blob> {
   for (let s = 0; s < samples; s++) {
     throwIfAborted(signal);
     const idx = samples === 1 ? 0 : Math.round((s * (frames - 1)) / (samples - 1));
-    const data = grab(idx);
+    const data = await grab(idx);
     let o = s * perSample * 4;
     for (let p = 0; p < w * h; p += stride, o += 4) {
       pool[o] = data[4 * p];
@@ -313,7 +368,7 @@ async function encodeGif(job: Job): Promise<Blob> {
   const delay = Math.round(1000 / fps);
   for (let i = 0; i < frames; i++) {
     throwIfAborted(signal);
-    const data = grab(i);
+    const data = await grab(i);
     const index = applyPalette(data, palette, 'rgb565');
     gif.writeFrame(index, w, h, { palette: i === 0 ? palette : undefined, delay, repeat: 0 });
     onProgress?.(0.08 + ((i + 1) / frames) * 0.9);
@@ -341,7 +396,7 @@ export async function exportVideo(scene: VideoScene, opts: VideoOptions): Promis
   const height = even(opts.height || 720);
   const frames = Math.max(1, Math.round(duration * fps));
   const bitrate = Math.round(opts.bitrate ?? Math.min(40e6, Math.max(2e6, width * height * fps * 0.15)));
-  const job: Job = { scene, width, height, fps, frames, bitrate, onProgress: opts.onProgress, signal };
+  const job: Job = { scene, width, height, fps, frames, bitrate, onProgress: opts.onProgress, signal, audio: opts.audio, onWarning: opts.onWarning };
 
   try {
     const format = opts.format;

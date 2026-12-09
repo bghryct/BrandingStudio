@@ -10,7 +10,7 @@ import { uid } from '../lib/random';
 import { normalizeProject } from '../model/normalize';
 import { unlistedFaces } from '../engine/fonts';
 
-export type View = 'identity' | 'design' | '3d' | 'board' | 'book' | 'social' | 'deliver';
+export type View = 'identity' | 'design' | '3d' | 'board' | 'book' | 'social' | 'film' | 'deliver';
 
 export type Tool =
   | 'select' | 'node' | 'hand' | 'zoom'

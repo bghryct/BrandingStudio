@@ -554,6 +554,75 @@ export interface Project {
   naming?: NamingBrief;
   /** Personas and positioning (Identity › Strategy; absent until first edited: suggestions show). */
   strategy?: BrandStrategy;
+  /** The brand film (Film view; absent until a clip is added). */
+  reel?: Reel;
+  /** Uploaded videos and music (the bytes are kept in the browser and embedded in project files). */
+  media?: MediaMeta[];
+}
+
+/* ------------------------------------------------------------------------- */
+/* Film                                                                       */
+/* ------------------------------------------------------------------------- */
+
+export type ReelFrame = 'story' | 'portrait' | 'square' | 'landscape';
+export type ReelClipKind = 'logo' | 'title' | 'product' | 'post' | 'image' | 'video';
+/** How a clip comes in after the one before. */
+export type ReelTransition = 'cut' | 'fade' | 'slide' | 'zoom' | 'wipe';
+/** A slow camera move over a photo or video (Ken Burns). */
+export type ReelMove = 'none' | 'in' | 'out' | 'left' | 'right';
+export type ReelFill = 'primary' | 'secondary' | 'accent' | 'neutral' | 'background';
+
+export interface ReelClip {
+  id: ID;
+  kind: ReelClipKind;
+  /** Seconds on screen; the transition in is inside them. */
+  seconds: number;
+  transition: ReelTransition;
+  /** A line over the clip, in the brand's colour and type. */
+  caption?: string;
+  /** product, post: which one. */
+  productId?: ID;
+  /** product: the 3D animation (turntable, hero, pour …). */
+  mode?: string;
+  /** logo, post: the motion style (rise, pop, wipe, focus). */
+  style?: string;
+  /** logo: the ground (primary, light, dark). */
+  ground?: string;
+  /** image: the picture. */
+  assetId?: ID;
+  /** video: the uploaded file. */
+  mediaId?: ID;
+  /** video: where the clip starts in the file (s). */
+  start?: number;
+  /** image, video: the camera move. */
+  move?: ReelMove;
+  /** image, video: fill the frame (cropping), or show it whole over a soft blur of itself. */
+  fit?: 'fill' | 'fit';
+  /** title: the lines and the ground. */
+  title?: string;
+  subtitle?: string;
+  fill?: ReelFill;
+}
+
+export interface Reel {
+  frame: ReelFrame;
+  clips: ReelClip[];
+  /** The soundtrack (an uploaded audio file), faded out at the end. */
+  music?: ID | null;
+  /** Soundtrack volume, 0–1. */
+  volume?: number;
+}
+
+export interface MediaMeta {
+  id: ID;
+  kind: 'video' | 'audio';
+  name: string;
+  mime: string;
+  /** Seconds. */
+  duration: number;
+  width: number;
+  height: number;
+  bytes: number;
 }
 
 /** Someone the brand is made for. */

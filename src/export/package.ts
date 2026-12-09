@@ -36,6 +36,7 @@ import { illustrationPackCount, writeIllustrationPack } from './illustrationPack
 import { writeLogoPack, logoPackCount, LOGO_COLOURWAYS, logoVariantsOf, canvasPng, DEFAULT_LOGO_PNG_SIZES } from './logoPack';
 import { paletteAse, paletteCss, paletteScss, paletteTokens, paletteTailwind, paletteTailwindTheme, paletteGpl, paletteCsv, swatchSheet, paletteColors } from './palette';
 import { brandColors } from '../engine/generators/logo';
+import { ReelScene, reelAudio, reelFileName, reelFrame, reelSeconds } from './reel';
 
 /* -------------------------------------------------------------------------- */
 /* Plan                                                                        */
@@ -68,7 +69,8 @@ export interface PackagePlan {
   print: { on: boolean; products: Picks };
   artwork: { on: boolean; products: Picks; svg: boolean; png: boolean; dpi: number };
   mockups: { on: boolean; products: Picks; angles: number[]; sizes: number[]; frame: StillFrame; background: StillBackground };
-  video: { on: boolean; products: Picks; modes: Record<string, string>; format: VideoFormat; frames: VideoFrame[]; duration: number; endCard?: boolean };
+  /** `film`: the brand film cut in the Film view (missing: on, when there is one). */
+  video: { on: boolean; products: Picks; modes: Record<string, string>; format: VideoFormat; frames: VideoFrame[]; duration: number; endCard?: boolean; film?: boolean };
   /** `motion`: a motion version of every post in that style (missing or 'none': stills only). */
   social: { on: boolean; products: Picks; png: boolean; jpg: boolean; scales: (1 | 2)[]; motion?: SocialMotion };
   /** A one-page website from the brand (with cut-out 3D shots of the range). */
@@ -235,7 +237,7 @@ export function planSignature(plan: PackagePlan, project: Project): string {
     print: plan.print.on && res('print'),
     artwork: plan.artwork.on && { p: res('artwork'), s: plan.artwork.svg, n: plan.artwork.png, d: plan.artwork.dpi },
     mockups: plan.mockups.on && { p: res('mockups'), a: sorted(plan.mockups.angles), s: sorted(plan.mockups.sizes), f: plan.mockups.frame, b: plan.mockups.background },
-    video: plan.video.on && { p: res('video'), m: modes, f: plan.video.format, r: [...plan.video.frames].sort(), d: plan.video.duration, e: !!plan.video.endCard },
+    video: plan.video.on && { p: res('video'), m: modes, f: plan.video.format, r: [...plan.video.frames].sort(), d: plan.video.duration, e: !!plan.video.endCard, fl: plan.video.film !== false && !!project.reel?.clips.length },
     social: plan.social.on && { p: res('social'), png: plan.social.png, jpg: plan.social.jpg, s: [...plan.social.scales].sort(), m: plan.social.motion ?? 'none' },
   });
 }
@@ -663,7 +665,35 @@ export function planItems(project: Project, plan: PackagePlan, env: PlanEnv = {}
 
   if (bookAfterStills) items.push(bookItem());
 
-  // 07 Video
+  // 07 Video: the brand film first, then a film of each product.
+  const reel = project.reel;
+  if (plan.video.on && plan.video.film !== false && reel?.clips.length) {
+    const support = env.support;
+    const want = plan.video.format;
+    const format: VideoFormat = !support || (want === 'mp4' ? support.mp4 : want === 'webm' ? support.webm : true) ? want : support.mp4 ? 'mp4' : support.webm ? 'webm' : 'gif';
+    const f = reelFrame(reel);
+    const total = reelSeconds(reel);
+    const secs = 3 + videoSeconds(format, f.w, f.h, total) * 1.4;
+    items.push({
+      id: 'video:film', group: 'video', label: 'Brand film', detail: `${reel.clips.length} clips · ${f.ratio} · ${Math.round(total)} s · ${format.toUpperCase()}${reel.music && format !== 'gif' ? ' with music' : ''}`,
+      files: 1, seconds: secs, heavy: true, weight: secs,
+      run: async (ctx) => {
+        ctx.progress(0.01, 'Loading the clips');
+        const scene = await ReelScene.create(project, reel);
+        try {
+          const audio = format !== 'gif' && reel.music ? await reelAudio(reel, total).catch((e) => { ctx.warn(`The music couldn’t be read (${(e as Error)?.message ?? e}): the film is silent.`); return null; }) : null;
+          const { exportVideo } = await import('./video');
+          const blob = await exportVideo(scene, {
+            format, width: f.w, height: f.h, fps: format === 'gif' ? 20 : 30, duration: total, audio, signal: ctx.signal,
+            onProgress: (x) => ctx.progress(0.02 + 0.98 * x, `${Math.round(x * 100)}%`), onWarning: (m) => ctx.warn(m),
+          });
+          await ctx.add(reelFileName(project, reel, format), blob);
+        } finally {
+          scene.dispose();
+        }
+      },
+    });
+  }
   if (plan.video.on && plan.video.frames.length) {
     const v = plan.video;
     const support = env.support;

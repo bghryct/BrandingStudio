@@ -3,14 +3,16 @@ import { useStore } from '../store/store';
 import { normalizeProject } from '../model/normalize';
 import { idbGet, idbKeys } from '../lib/idb';
 import { faceBytes, restoreUploadedFont, getFace, hasFamily, familiesUsed, aliasLegacyFamily } from '../engine/fonts';
+import { mediaBlob, putMedia } from '../engine/media';
 
-/** Portable project file: the project (images embedded as data URLs) plus uploaded font bytes. */
+/** Portable project file: the project (images embedded as data URLs) plus uploaded font bytes and the film's video and music. */
 interface ProjectFile {
   format: 'branding-studio';
   version: 1;
   savedAt: string;
   project: Project;
   fonts: { id: string; fileName: string; data: string }[];
+  media?: { id: string; mime: string; data: string }[];
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -62,7 +64,18 @@ export async function projectFileBlob(project: Project, missing?: string[]): Pro
     if (bytes) fonts.push({ id: f.id, fileName: f.fileName, data: toBase64(new Uint8Array(bytes)) });
     else missing?.push(f.family || f.fileName);
   }
-  const file: ProjectFile = { format: 'branding-studio', version: 1, savedAt: new Date().toISOString(), project, fonts };
+  // The film's videos and music: the ones it uses and this browser has (others are left out of the file).
+  const used = new Set<string>([...(project.reel?.clips ?? []).map((c) => c.mediaId ?? ''), project.reel?.music ?? ''].filter(Boolean));
+  const media: NonNullable<ProjectFile['media']> = [];
+  for (const m of project.media ?? []) {
+    if (!used.has(m.id)) continue;
+    const blob = await mediaBlob(m.id).catch(() => null);
+    if (blob) media.push({ id: m.id, mime: blob.type || m.mime, data: toBase64(new Uint8Array(await blob.arrayBuffer())) });
+    else missing?.push(m.name);
+  }
+  const kept = new Set(media.map((m) => m.id));
+  const saved = project.media ? { ...project, media: project.media.filter((m) => kept.has(m.id)) } : project;
+  const file: ProjectFile = { format: 'branding-studio', version: 1, savedAt: new Date().toISOString(), project: saved, fonts, media };
   let json: string;
   try { json = JSON.stringify(file); } catch { throw new Error('the project is too large to write as one file'); }
   return new Blob([json], { type: 'application/json' });
@@ -71,7 +84,7 @@ export async function projectFileBlob(project: Project, missing?: string[]): Pro
 async function writeProjectFile(project: Project) {
   const left: string[] = [];
   downloadBlob(await projectFileBlob(project, left), `${safeName(project.name)}.brand.json`);
-  if (left.length) useStore.getState().notify(`Saved, but without ${left.join(', ')}: ${left.length === 1 ? 'that font isn’t' : 'those fonts aren’t'} in this browser. Upload ${left.length === 1 ? 'it' : 'them'} again to include ${left.length === 1 ? 'it' : 'them'}.`, 'error');
+  if (left.length) useStore.getState().notify(`Saved, but without ${left.join(', ')}: ${left.length === 1 ? 'it isn’t' : 'they aren’t'} in this browser. Upload ${left.length === 1 ? 'it' : 'them'} again to include ${left.length === 1 ? 'it' : 'them'}.`, 'error');
 }
 
 export async function loadProjectFile(file: File) {
@@ -96,6 +109,10 @@ export async function openProjectData(data: unknown, label = 'the project') {
   for (const f of Array.isArray(pf.fonts) ? pf.fonts : []) {
     if (!f || typeof f.id !== 'string' || typeof f.data !== 'string') continue;
     try { await restoreUploadedFont(f.id, { bytes: fromBase64(f.data), fileName: f.fileName }); } catch { bad.push(f.fileName || f.id); }
+  }
+  for (const m of Array.isArray(pf.media) ? pf.media : []) {
+    if (!m || typeof m.id !== 'string' || typeof m.data !== 'string') continue;
+    try { await putMedia(m.id, new Blob([fromBase64(m.data).buffer as ArrayBuffer], { type: typeof m.mime === 'string' ? m.mime : '' })); } catch { /* the clip shows what's missing */ }
   }
   useStore.getState().replaceProject(project, { undoable: true });
   if (repairs.count) useStore.getState().notify(`Repaired ${repairs.count} problem${repairs.count === 1 ? '' : 's'} in ${label}.`);

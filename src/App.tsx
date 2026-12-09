@@ -29,12 +29,13 @@ const BrandBook = lazy(() => import('./ui/BrandBook'));
 const IdentityView = lazy(() => import('./ui/IdentityView'));
 const SocialView = lazy(() => import('./ui/SocialView'));
 const DeliverView = lazy(() => import('./ui/DeliverView'));
+const FilmView = lazy(() => import('./ui/FilmView'));
 
 /** The whole app sits inside a last-resort boundary, so no render error ever leaves a blank screen. */
 export default function App() {
-  // ⌘1 … ⌘6 switch views (outside text fields).
+  // ⌘1 … ⌘8 switch views (outside text fields).
   useEffect(() => {
-    const order: View[] = ['identity', 'design', '3d', 'board', 'book', 'social', 'deliver'];
+    const order: View[] = ['identity', 'design', '3d', 'board', 'book', 'social', 'film', 'deliver'];
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
       const t = e.target as HTMLElement | null;
@@ -163,6 +164,7 @@ function Workspace() {
                   {view === 'identity' && <IdentityView />}
                   {view === 'book' && <BrandBook />}
                   {view === 'social' && <SocialView />}
+                  {view === 'film' && <FilmView />}
                   {view === 'deliver' && <DeliverView />}
                 </Suspense>
               </div>

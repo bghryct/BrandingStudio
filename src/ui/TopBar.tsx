@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { Undo2, Redo2, Download, PanelLeft, PanelRight, FolderOpen, Save, FilePlus, Box, PenTool, ChevronDown, Sparkles, Upload, LayoutDashboard, Plus, LifeBuoy, BookOpen, Megaphone, PackageCheck, Keyboard, Fingerprint } from 'lucide-react';
+import { Undo2, Redo2, Download, PanelLeft, PanelRight, FolderOpen, Save, FilePlus, Box, PenTool, ChevronDown, Sparkles, Upload, LayoutDashboard, Plus, LifeBuoy, BookOpen, Megaphone, PackageCheck, Keyboard, Fingerprint, Clapperboard } from 'lucide-react';
 import { useStore, recoveredAutosave, type View } from '../store/store';
 import { createBlankProject, createStarterProject } from '../model/defaults';
 import { BRAND_PRESETS } from '../model/brands';
@@ -8,7 +8,7 @@ import { saveProjectFile, loadProjectFile, openProjectData } from './projectIO';
 import { importFiles } from './importFiles';
 import { BrandChecklist } from './BrandChecklist';
 
-/** Views in three groups: create (design, 3D), present (board, book, social), deliver. */
+/** Views in three groups: create (design, 3D), present (board, book, social, film), deliver. */
 export const VIEWS: { id: View; label: string; icon: React.ReactNode; title: string; group: 0 | 1 | 2 }[] = [
   { id: 'identity', label: 'Identity', icon: <Fingerprint size={14} />, title: 'Name, logo, colour and type (⌘1)', group: 0 },
   { id: 'design', label: 'Design', icon: <PenTool size={14} />, title: 'Flat artwork on the dieline (⌘2)', group: 0 },
@@ -16,7 +16,8 @@ export const VIEWS: { id: View; label: string; icon: React.ReactNode; title: str
   { id: 'board', label: 'Board', icon: <LayoutDashboard size={14} />, title: 'The brand and every product on one board (⌘4)', group: 1 },
   { id: 'book', label: 'Brand book', icon: <BookOpen size={14} />, title: 'Brand guidelines: logo, colour, type, voice and applications, as a PDF book (⌘5)', group: 1 },
   { id: 'social', label: 'Social', icon: <Megaphone size={14} />, title: 'Posts, stories, covers, banners and ads for every platform (⌘6)', group: 1 },
-  { id: 'deliver', label: 'Deliver', icon: <PackageCheck size={14} />, title: 'Package logos, colours, artwork, 3D stills and videos into one download (⌘7)', group: 2 },
+  { id: 'film', label: 'Film', icon: <Clapperboard size={14} />, title: 'Cut a brand film from the logo, 3D products, posts, photos and videos, with music (⌘7)', group: 1 },
+  { id: 'deliver', label: 'Deliver', icon: <PackageCheck size={14} />, title: 'Package logos, colours, artwork, 3D stills and videos into one download (⌘8)', group: 2 },
 ];
 
 export function TopBar({ onToggleLeft, onToggleRight, leftOpen, rightOpen }: { onToggleLeft: () => void; onToggleRight: () => void; leftOpen: boolean; rightOpen: boolean }) {

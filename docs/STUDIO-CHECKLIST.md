@@ -90,6 +90,7 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 | Product mockups | Yes | 3D Mockup: looks, fifteen lighting presets, backdrops, refreshments |
 | Photographic renders | Yes | 3D Mockup › Photo (path-traced) |
 | Product films | Yes | 3D Mockup: turntable, orbit, pour and more, ending on the logo animation |
+| Brand film / reel: the logo, products in 3D, posts, photos and footage cut together | Yes | Film: transitions, captions in the brand's type, music; 9:16, 4:5, 1:1, 16:9 as MP4 or WebM with sound, or GIF; Deliver › Video |
 
 ## Handover
 

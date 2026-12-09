@@ -135,6 +135,24 @@ export function normalizeProject(input: unknown, repairs: Repairs = { count: 0 }
     else repairStrategy(p.strategy as unknown as Obj, fix);
   }
 
+  if (p.media != null) {
+    if (!Array.isArray(p.media)) { delete p.media; fix(); }
+    else {
+      const ok = (p.media as unknown[]).filter((m): m is Obj => isObj(m) && typeof m.id === 'string' && (m.kind === 'video' || m.kind === 'audio'));
+      if (ok.length !== p.media.length) fix();
+      for (const m of ok) {
+        if (typeof m.name !== 'string') m.name = m.kind === 'video' ? 'Video' : 'Music';
+        if (typeof m.mime !== 'string') m.mime = '';
+        for (const k of ['duration', 'width', 'height', 'bytes']) if (typeof m[k] !== 'number' || !Number.isFinite(m[k] as number) || (m[k] as number) < 0) m[k] = 0;
+      }
+      p.media = ok as unknown as Project['media'];
+    }
+  }
+  if (p.reel != null) {
+    if (!isObj(p.reel)) { delete p.reel; fix(); }
+    else repairReel(p.reel as unknown as Obj, fix);
+  }
+
   // Products, their surfaces and items
   if (!Array.isArray(p.products)) { p.products = []; fix(); }
   const ids = new Set<string>();
@@ -161,6 +179,37 @@ export function normalizeProject(input: unknown, repairs: Repairs = { count: 0 }
   if (!products.length) { products.push(makeProduct('can', 'Beverage can')); fix(); }
   p.products = products;
   return p;
+}
+
+const REEL_FRAMES = ['story', 'portrait', 'square', 'landscape'];
+const CLIP_KINDS = ['logo', 'title', 'product', 'post', 'image', 'video'];
+const TRANSITIONS = ['cut', 'fade', 'slide', 'zoom', 'wipe'];
+const MOVES = ['none', 'in', 'out', 'left', 'right'];
+const FILLS = ['primary', 'secondary', 'accent', 'neutral', 'background'];
+
+/** A film keeps a frame and clips of known kinds, each with a sensible length and transition. */
+function repairReel(r: Obj, fix: () => void) {
+  if (!REEL_FRAMES.includes(r.frame as string)) { r.frame = 'story'; fix(); }
+  if (!Array.isArray(r.clips)) { r.clips = []; fix(); }
+  const seen = new Set<string>();
+  const clips = (r.clips as unknown[]).filter((c): c is Obj => isObj(c) && CLIP_KINDS.includes(c.kind as string));
+  if (clips.length !== (r.clips as unknown[]).length) fix();
+  for (const c of clips) {
+    if (typeof c.id !== 'string' || !c.id || seen.has(c.id)) { c.id = uid('cl'); fix(); }
+    seen.add(c.id as string);
+    if (typeof c.seconds !== 'number' || !Number.isFinite(c.seconds)) { c.seconds = 4; fix(); }
+    c.seconds = Math.min(60, Math.max(0.5, c.seconds as number));
+    if (!TRANSITIONS.includes(c.transition as string)) { c.transition = 'fade'; fix(); }
+    if (c.move != null && !MOVES.includes(c.move as string)) { c.move = 'none'; fix(); }
+    if (c.fit != null && c.fit !== 'fill' && c.fit !== 'fit') { c.fit = 'fill'; fix(); }
+    if (c.fill != null && !FILLS.includes(c.fill as string)) { c.fill = 'primary'; fix(); }
+    if (c.start != null && (typeof c.start !== 'number' || !Number.isFinite(c.start) || c.start < 0)) { c.start = 0; fix(); }
+    for (const k of ['caption', 'productId', 'mode', 'style', 'ground', 'assetId', 'mediaId', 'title', 'subtitle']) if (c[k] != null && typeof c[k] !== 'string') { delete c[k]; fix(); }
+  }
+  r.clips = clips;
+  if (r.music != null && typeof r.music !== 'string') { r.music = null; fix(); }
+  if (r.volume != null && (typeof r.volume !== 'number' || !Number.isFinite(r.volume))) { r.volume = 0.8; fix(); }
+  if (typeof r.volume === 'number') r.volume = Math.min(1, Math.max(0, r.volume));
 }
 
 const BOOK_FORMATS: BookFormat[] = ['a4', 'letter', 'slides'];

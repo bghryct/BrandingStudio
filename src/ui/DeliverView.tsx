@@ -16,6 +16,7 @@ import { siteProducts } from '../export/website';
 import { SitePreview } from './deliver/SitePreview';
 import { brandColors } from '../engine/generators/logo';
 import { paletteColors } from '../export/palette';
+import { reelFrame, reelSeconds } from '../export/reel';
 import { Toggle, Select, Hint, Button, Segmented } from './controls';
 import { Card, Field, ChipGroup, Choice, ProductPicker, AngleDial, FrameGlyph, formatDuration } from './deliver/parts';
 import { LogoVariants, LogoColourways, PaletteStrip, PaletteDots } from './deliver/previews';
@@ -256,7 +257,17 @@ export default function DeliverView() {
 
             {/* 07 Video */}
             <Card n="07" icon={<Clapperboard size={15} />} title="Video" files={byGroup.video} on={plan.video.on} onToggle={(on) => set('video', { on })}
-              desc={<>An animation of each product: a turntable, a hero orbit or its own move (a can rolling in, a carton folding up).{plan.video.on && heavySecs('video') > 0 && <span className="text-ink-300"> About {formatDuration(heavySecs('video'))} of rendering.</span>}</>}>
+              desc={<>The brand film, and an animation of each product: a turntable, a hero orbit or its own move (a can rolling in, a carton folding up).{plan.video.on && heavySecs('video') > 0 && <span className="text-ink-300"> About {formatDuration(heavySecs('video'))} of rendering.</span>}</>}>
+              <Field label="Brand film" hint={project.reel?.clips.length ? 'As cut in the Film view, with its music' : 'Cut one from your logo, products, posts and footage'}>
+                {project.reel?.clips.length ? (
+                  <Choice value={plan.video.film === false ? 'off' : 'on'} onChange={(v) => set('video', { film: v === 'on' })} options={[
+                    { value: 'on', label: `Include · ${reelFrame(project.reel).ratio} · ${Math.round(reelSeconds(project.reel))} s`, title: `${project.reel.clips.length} clips, in the format below` },
+                    { value: 'off', label: 'Leave out' },
+                  ]} />
+                ) : (
+                  <Button onClick={() => useStore.getState().setView('film')}><Clapperboard size={13} /> Open Film</Button>
+                )}
+              </Field>
               <ProductPicker {...picker('video', project.products)} empty="No products yet."
                 extra={(p) => (
                   <Select value={animationOf(plan, p)} options={animationChoices(p).map((a) => ({ value: a.id, label: a.label }))}

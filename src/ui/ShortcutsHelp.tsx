@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { X, Keyboard } from 'lucide-react';
 
 const GROUPS: { title: string; keys: [string, string][] }[] = [
-  { title: 'Views', keys: [['⌘1 … ⌘7', 'Identity · Design · 3D · Board · Brand book · Social · Deliver'], ['?', 'This list']] },
+  { title: 'Views', keys: [['⌘1 … ⌘8', 'Identity · Design · 3D · Board · Brand book · Social · Film · Deliver'], ['?', 'This list']] },
   { title: 'Edit', keys: [['⌘Z / ⇧⌘Z', 'Undo / redo'], ['⌘C / ⌘V / ⌘D', 'Copy / paste / duplicate'], ['⌫', 'Delete the selection'], ['← → ↑ ↓', 'Nudge 1 pt (⇧ 10 pt)'], ['⌘] / ⌘[', 'Bring forward / send backward (⇧ to front / back)'], ['⌘A', 'Select all on the surface']] },
   { title: 'Tools', keys: [['V', 'Select'], ['A', 'Direct selection'], ['T', 'Text'], ['R / E / L', 'Rectangle / ellipse / line'], ['P', 'Pen'], ['B / X', 'Brush / eraser'], ['I', 'Image frame'], ['O', 'Brand logo'], ['K / G', 'Pattern / mesh gradient'], ['H or Space', 'Hand'], ['Z', 'Zoom']] },
   { title: 'View', keys: [['⌘0', 'Fit the artwork'], ['⌘+ / ⌘−', 'Zoom in / out'], ['⌘;', 'Show / hide guides']] },
