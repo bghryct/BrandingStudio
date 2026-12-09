@@ -992,12 +992,27 @@ export function designSurface(product: Product, surface: DielineSurface, input: 
   return { elements: els, background: ground };
 }
 
+/**
+ * A pack says what it holds: a noodle cup added to a drinks brand read "Sparkling citrus water".
+ * When the brand's descriptor names another kind of product, the pack takes its own.
+ */
+function packDescriptor(product: Product, desc: string): string {
+  if (product.template === 'noodles' && !/noodle|ramen|udon|soba|pho|soup|broth|laksa|curry|miso/i.test(desc)) return 'Instant noodles';
+  // A brief names the line by its container ("Instant ramen cups"), which every pack then printed,
+  // the pouch included: each pack says what's in it, and its shape says the rest. Two words stay
+  // ("Protein bars" is the product, not its wrapper).
+  const bare = desc.replace(/\s+(?:cups|pots|cans|bottles|jars|tins|pouches|sachets|packs|bars|boxes)$/i, '');
+  return bare !== desc && bare.trim().split(/\s+/).length >= 2 ? bare : desc;
+}
+
 /** Design every surface of a product (replaces its artwork). */
-export function designProduct(product: Product, input0: DesignInput): Record<string, SurfaceArt> {
+export function designProduct(product: Product, input1: DesignInput): Record<string, SurfaceArt> {
+  const input0 = { ...input1, copy: { ...input1.copy, descriptor: packDescriptor(product, input1.copy.descriptor) } };
   // A product name can carry its own descriptor ("Pils — Czech-style lager"): this product's, on
   // a design that names the product (a pack, a post). One that doesn't (a roll-up, a letterhead)
   // speaks for the brand, so it keeps the brand's own line.
-  const own = copyForVariant(input0.copy, input0.variant);
+  const named0 = copyForVariant(input0.copy, input0.variant);
+  const own = { ...named0, descriptor: packDescriptor(product, named0.descriptor) };
   const design = (copy: BrandCopy) => {
     const input = { ...input0, copy };
     const out: Record<string, SurfaceArt> = {};

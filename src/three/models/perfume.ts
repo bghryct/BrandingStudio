@@ -109,6 +109,20 @@ function capMaterial(bag: Bag, o: Opts, scale: number, size: number): MeshPhysic
     case 'walnut': return woodMaterial(bag, 'walnut', 1 / mm(30));
     case 'marble': case 'onyx': return stoneMaterial(bag, cm, 1 / mm(48));
     case 'color': return new MeshPhysicalMaterial({ color: new Color(str(o, 'capColor', '#8e2c48')), metalness: 0, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05 });
+    case 'brushed-gold': case 'brushed-silver':
+    {
+      // Brushed metal: the grain draws the studio's lights out into long sheens that sweep across
+      // each face as the flacon turns, where a polished face mirrors one flat patch of the room.
+      // A flat-sided cap is brushed up its faces. A ball or a pebble is turned, its grain running
+      // round it. A column is brushed upright but softer: with a fine grain it mirrored the room
+      // as hard black and white stripes, and turned it averaged the room to a dull grey.
+      const kind = str(o, 'cap', 'cube');
+      const turned = kind === 'sphere' || kind === 'pebble', column = kind === 'cylinder' || kind === 'tall' || kind === 'sculpted';
+      return new MeshPhysicalMaterial({
+        color: new Color(cm === 'brushed-silver' ? '#e4e7ea' : '#efcd79'), metalness: 1, roughness: column ? 0.22 : turned ? 0.16 : 0.12,
+        anisotropy: column ? 0.5 : turned ? 0.6 : 0.8, anisotropyRotation: turned ? 0 : Math.PI / 2, envMapIntensity: 1.4,
+      });
+    }
     default: {
       const look = CAP_COLORS[cm] ?? CAP_COLORS.gold;
       // Polished metal: a warm, bright gold (the flat faces mirror a grey studio).
@@ -262,7 +276,7 @@ export function buildPerfume(input: ModelInput): ProductModel {
 
   // Collar (a crimped ferrule), the actuator stem and the dip tube.
   const cm = str(o, 'capMaterial', 'gold');
-  const silver = ['silver', 'crystal', 'glass', 'marble', 'onyx'].includes(cm);
+  const silver = ['silver', 'brushed-silver', 'crystal', 'glass', 'marble', 'onyx'].includes(cm);
   const collar = hardwareMaterial(silver ? 'silver' : 'gold', 0.16);
   const rC = g.collarD / 2, H = g.H, cH = g.collarH;
   // Under a clear cap the actuator would show as a peg multiplied in every facet: a flat top there.

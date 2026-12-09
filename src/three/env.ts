@@ -49,7 +49,7 @@ export const ENV_INFO: Record<EnvPreset, { keyAz: number; keyEl: number; intensi
 export function autoEnv(lighting: string): EnvPreset {
   switch (lighting) {
     case 'dramatic': case 'night': return 'studio-strip';
-    case 'window': case 'golden-hour': case 'dappled': return 'daylight';
+    case 'window': case 'golden-hour': case 'dappled': case 'caustics': case 'hard-sun': return 'daylight';
     case 'spotlight': return 'stage';
     case 'rim': return 'backlit';
     case 'neon': return 'neon';
@@ -308,6 +308,35 @@ export async function environmentEquirect(renderer: WebGLRenderer, preset: EnvPr
   const p = preset === 'room' ? 'studio-soft' : preset;
   await loadEnvironment(renderer, p);
   return cacheFor(renderer).equirects.get(p) ?? null;
+}
+
+/**
+ * The light an equirect environment casts on a surface facing up, per channel (linear, per unit of
+ * environment intensity): a matte floor of albedo a under it shows a·E/π. From the texture's own
+ * pixels; null for one without float data.
+ */
+export function floorIrradiance(tex: Texture): [number, number, number] | null {
+  const img = tex.image as { data?: unknown; width?: number; height?: number } | undefined;
+  const data = img?.data;
+  const w = img?.width ?? 0, h = img?.height ?? 0;
+  if (!w || !h || !(data instanceof Uint16Array || data instanceof Float32Array)) return null;
+  const half = data instanceof Uint16Array;
+  const ch = data.length >= w * h * 4 ? 4 : 3;
+  const read = (i: number) => (half ? DataUtils.fromHalfFloat(data[i]) : data[i]);
+  const e: [number, number, number] = [0, 0, 0];
+  const sx = Math.max(1, Math.floor(w / 128)), sy = Math.max(1, Math.floor(h / 64));
+  for (let y = 0; y < h; y += sy) {
+    // Row 0 is the zenith when the texture is flipped on upload, the nadir otherwise.
+    const v = (y + 0.5) / h, lat = (tex.flipY ? 0.5 - v : v - 0.5) * Math.PI;
+    const up = Math.sin(lat);
+    if (up <= 0) continue;
+    const wt = up * Math.cos(lat) * (Math.PI / h) * sy * ((2 * Math.PI) / w) * sx;
+    for (let x = 0; x < w; x += sx) {
+      const i = (y * w + x) * ch;
+      e[0] += read(i) * wt; e[1] += read(i + 1) * wt; e[2] += read(i + 2) * wt;
+    }
+  }
+  return e;
 }
 
 /** Free a renderer's environments (when the scene is disposed). */

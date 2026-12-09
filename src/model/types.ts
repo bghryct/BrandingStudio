@@ -165,6 +165,12 @@ export interface ElementBase {
   finish?: Finish;
   /** Panel of the surface this item is anchored to (x / y are relative to that panel). */
   anchor?: string | null;
+  /**
+   * The layout an option change last resized (its frame's size, its box and inner sizes) and what
+   * the refit made of it: later refits work from that layout, so trying another shape and going
+   * back restores it, until the element is moved or resized by hand (see model/refit.ts).
+   */
+  refit?: { fw: number; fh: number; base: number[]; out: number[] };
   /** Unused here (no threads); kept so shared text tooling stays compatible. */
   spreadAbove?: boolean;
 }
