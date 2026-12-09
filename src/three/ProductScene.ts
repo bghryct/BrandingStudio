@@ -258,6 +258,17 @@ export class ProductScene {
   private center = new Vector3();
   private dirty = true;
   private shadowDirty = true;
+  /**
+   * Glass and liquid programs already compiled twice. In Chrome on a Mac (ANGLE over Metal), the
+   * first program compiled for a glass variant could render its see-through parts black: after
+   * switching a bottle from green glass to clear, or to another shape, its empty shoulders and
+   * neck were black glass until the next rebuild, while every material, uniform, texture and
+   * shader source three.js held for it matched a correct render. The same program compiled again
+   * renders correctly, so a transmissive variant new to this renderer is compiled a second time
+   * after its first frame (once per variant per session; later rebuilds share the good program).
+   */
+  private primed = new Set<string>();
+  private reprime: Material[] = [];
   private raf = 0;
   private offline = false;
   private disposed = false;
@@ -347,6 +358,10 @@ export class ProductScene {
       layer.add(center);
       motion.add(layer);
       this.root.add(motion);
+      m.group.traverse((o) => {
+        const mm = (o as Mesh).material;
+        if (mm) for (const q of Array.isArray(mm) ? mm : [mm]) if ((q as MeshPhysicalMaterial).transmission > 0.5 && !this.primed.has(q.customProgramCacheKey())) this.reprime.push(q);
+      });
       const size = sizes[i];
       const slot: Slot = { model: m, traits: m.info, motion, layer, center, size, mid: mids[i], x: x + size.x / 2, z: 0, rot: 0, y0: 0 };
       x += size.x + gap;
@@ -1486,6 +1501,12 @@ export class ProductScene {
     this.renderer.render(this.scene, this.camera);
     this.monoPass();
     this.dirty = false;
+    if (this.reprime.length) {
+      // See `primed`: every material on a new variant lets go of its program, so it is compiled afresh.
+      for (const m of this.reprime) { this.primed.add(m.customProgramCacheKey()); m.dispose(); }
+      this.reprime = [];
+      this.dirty = true;
+    }
   }
 
   /**
