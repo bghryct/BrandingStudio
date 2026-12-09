@@ -158,12 +158,13 @@ export function buildReception(input: ModelInput): ProductModel {
 
   // Letter materials. Faces take UVs over the letter set (0–1), returns along their run.
   const m = g.material.value;
-  const brushed = (color: string, rough: number) => {
-    // Brushed along the letters' run: highlights stretch sideways (anisotropy), as on real brushed
-    // metal. A face square to the camera mirrors what is in front of the wall, which a studio
-    // leaves dark, so a fully metallic face reads as a dark flat; brushing scatters light, so the
-    // satin face also takes some of the key light in its own colour.
-    const mat = new MeshPhysicalMaterial({ color: new Color(color), metalness: 0.72, roughness: rough, anisotropy: 0.65, anisotropyRotation: 0, envMapIntensity: 1.6, clearcoat: 0.15, clearcoatRoughness: 0.3 });
+  const brushed = (color: string, rough: number, shine: number) => {
+    // Brushed along the letters' run: the grain's ridges tilt the surface up and down, so a
+    // highlight spreads across the grain (anisotropy turned a quarter), as on real brushed metal.
+    // A face square to the camera mirrors what is in front of the wall, which a studio leaves dim
+    // (brass read as mustard): the letters mirror a lit room instead (see roomReflections).
+    const mat = new MeshPhysicalMaterial({ color: new Color(color), metalness: 1, roughness: rough, anisotropy: 0.65, anisotropyRotation: Math.PI / 2, clearcoat: 0.15, clearcoatRoughness: 0.3 });
+    mat.userData.roomReflections = shine;
     mat.normalMap = bag.texture(tiledNormal('brushed', W / mm(160), H / mm(160)));
     mat.normalScale = new Vector2(0.22, 0.22);
     return mat;
@@ -171,8 +172,8 @@ export function buildReception(input: ModelInput): ProductModel {
   let faceMat: MeshPhysicalMaterial | MeshStandardMaterial;
   let sideMat: MeshPhysicalMaterial | MeshStandardMaterial;
   let printed: MeshPhysicalMaterial | null = null;
-  if (m === 'brushed') faceMat = sideMat = brushed('#e6e9ec', 0.5);
-  else if (m === 'brass') faceMat = sideMat = brushed('#dcb86e', 0.46);
+  if (m === 'brushed') faceMat = sideMat = brushed('#c8ccd1', 0.36, 1.1);
+  else if (m === 'brass') faceMat = sideMat = brushed('#efcd79', 0.3, 1.6);
   else if (m === 'black') faceMat = sideMat = new MeshPhysicalMaterial({ color: new Color('#19191b'), roughness: 0.62, metalness: 0.15 });
   else if (m === 'white') faceMat = sideMat = new MeshPhysicalMaterial({ color: new Color('#f4f3ef'), roughness: 0.2, clearcoat: 0.6, clearcoatRoughness: 0.1 });
   else if (m === 'oak') {

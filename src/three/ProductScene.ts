@@ -1256,10 +1256,34 @@ export class ProductScene {
       this.shadowDirty = false;
     }
     this.fitClipPlanes();
+    this.roomReflections();
     this.renderer.info.render.frame++;
     this.renderer.render(this.scene, this.camera);
     this.monoPass();
     this.dirty = false;
+  }
+
+  /**
+   * Flat metal (brushed letters on a wall) mirrors what is in front of it, which a studio
+   * environment leaves dim: a face square to the camera reads as a flat, dull colour, brass as
+   * mustard. Materials that ask for it (userData.roomReflections, a strength) mirror the
+   * procedural room instead (bright panels overhead and around, as in a lobby), at a strength that
+   * follows the look's ambient light so night and noir stay dark. Checked on each frame: models
+   * build their meshes late (letters arrive with the artwork) and reuse the materials.
+   */
+  private roomReflections(): void {
+    const level = this.lighting.ambient, room = this.envTarget.texture;
+    this.root.traverse((o) => {
+      const m = (o as Mesh).material;
+      if (!m) return;
+      for (const x of Array.isArray(m) ? m : [m]) {
+        const k = x.userData.roomReflections;
+        if (typeof k !== 'number') continue;
+        const std = x as MeshStandardMaterial;
+        std.envMap = room;
+        std.envMapIntensity = k * level;
+      }
+    });
   }
 
   private readonly frame = (now: number): void => {
