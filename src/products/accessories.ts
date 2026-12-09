@@ -30,7 +30,7 @@ export const UMBRELLA_PANELS = 8;
 /** How far the dome curves: the angle a rib turns through from the top to its tip, radians. */
 const DOME = 0.95;
 /** How far the edge rises between two rib tips, as a fraction of the rib's length. */
-const SCALLOP = 0.035;
+const SCALLOP = 0.05;
 
 export function umbrellaGeometry(o: Opts) {
   const size = UMBRELLA_SIZES.find((x) => x.value === str(o, 'size')) ?? UMBRELLA_SIZES[1];

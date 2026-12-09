@@ -1,11 +1,12 @@
 /**
  * Accessory models.
  *
- * Umbrella: eight panels stretched between ribs that follow a sphere, each panel billowing a
- * little between them and its edge rising to a scallop, printed from its flat pattern (the same
- * map the dieline draws); under the canopy, the ribs, stretchers, runner and top notch; a ferrule
- * on top and the shaft down to a wooden or black crook or a straight handle. The first panel
- * faces the camera's resting place.
+ * Umbrella: eight panels of pongee pulled taut between ribs that follow a sphere (a ridge at each
+ * rib), their hems rising to a scallop between the tips, printed from the flat pattern (the same
+ * map the dieline draws); under the canopy, the ribs, stretchers, runner and top notch; tip caps,
+ * the closure strap hanging from the hem with its snap, a ferrule on top and the shaft down to a
+ * grained wooden or black crook or a straight handle. The first panel faces the camera's resting
+ * place.
  *
  * Lanyard: a flat-lay. The strap lies in a loop on the floor, printed side up, its two ends in a
  * crimp, then the swivel and trigger hook, a split ring, and the ID badge on its slot.
@@ -13,8 +14,8 @@
  * Units are pt; y is up from the floor.
  */
 import {
-  CapsuleGeometry, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, FrontSide, BackSide, Group,
-  MeshPhysicalMaterial, MeshStandardMaterial, Path, Shape, ShapeGeometry, SphereGeometry, TorusGeometry, TubeGeometry, Vector3,
+  CanvasTexture, CapsuleGeometry, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, FrontSide, BackSide, Group,
+  MeshPhysicalMaterial, MeshStandardMaterial, Path, RepeatWrapping, SRGBColorSpace, Shape, ShapeGeometry, SphereGeometry, TorusGeometry, TubeGeometry, Vector2, Vector3,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mm } from '../../products/geom';
@@ -22,7 +23,9 @@ import { str } from '../../products/types';
 import { BADGE, lanyardGeometry, umbrellaGeometry } from '../../products/accessories';
 import { grid, printMaterial, surfaceUV, bleedBox } from '../build';
 import { compose, applyComposite } from '../finishing';
+import { tiledNormal } from '../assets';
 import { Bag, type ModelInput, type ProductModel } from './common';
+import { oakGrain } from './aboard';
 
 type Entry = { id: string; m: MeshPhysicalMaterial; box: ReturnType<typeof bleedBox>; base: string; rough: number };
 
@@ -67,10 +70,24 @@ export function buildUmbrella(input: ModelInput): ProductModel {
   const under = new MeshPhysicalMaterial({ color: new Color(g.fabric).multiplyScalar(0.9), roughness: 0.85, sheen: 0.4, sheenRoughness: 0.6, side: BackSide });
   const steel = new MeshPhysicalMaterial({ color: new Color('#1f2023'), roughness: 0.32, metalness: 0.7, clearcoat: 0.5 });
   const chrome = new MeshPhysicalMaterial({ color: new Color('#d9dbdf'), roughness: 0.14, metalness: 1 });
-  const grip = handleKind === 'wood'
-    ? new MeshPhysicalMaterial({ color: new Color('#7b4a2a'), roughness: 0.42, clearcoat: 0.7, clearcoatRoughness: 0.2 })
-    : new MeshPhysicalMaterial({ color: new Color('#1a1a1c'), roughness: 0.6, sheen: 0.3 });
+  let grip: MeshPhysicalMaterial;
+  if (handleKind === 'wood') {
+    // Lacquered beech, stained a warm brown: the grain runs along the crook.
+    const map = bag.texture(new CanvasTexture(oakGrain('#a8673a')));
+    map.colorSpace = SRGBColorSpace;
+    map.wrapS = map.wrapT = RepeatWrapping;
+    map.repeat.set(1, 3);
+    map.anisotropy = input.anisotropy;
+    grip = new MeshPhysicalMaterial({ map, color: new Color('#c9a58a'), roughness: 0.46, clearcoat: 0.8, clearcoatRoughness: 0.14 });
+  } else grip = new MeshPhysicalMaterial({ color: new Color('#1a1a1c'), roughness: 0.6, sheen: 0.3 });
   for (const m of [fabric, under, steel, chrome, grip]) bag.add(m);
+  // Polyester pongee: a fine plain weave (about 5 mm a repeat at this scale), over the pattern's box.
+  const pattern = bleedBox(input.dieline.surfaces[0]);
+  const weave = (m: MeshPhysicalMaterial, k = 1) => {
+    m.normalMap = bag.texture(tiledNormal('canvas', pattern.w / mm(5), pattern.h / mm(5)));
+    m.normalScale = new Vector2(0.28 * k, 0.28 * k);
+  };
+  weave(fabric); weave(under, 0.7);
 
   const mats = new Map<string, Entry>();
   const printed = (id: string) => {
@@ -79,6 +96,7 @@ export function buildUmbrella(input: ModelInput): ProductModel {
       const s = input.dieline.surfaces.find((x) => x.id === id);
       if (!s) return null;
       const m = printMaterial({ side: FrontSide, sheen: 0.18, sheenColor: '#ffffff', bumpScale: 0.3 });
+      weave(m);
       bag.add(m);
       e = { id, m, box: bleedBox(s), base: g.fabric, rough: 0.72 };
       mats.set(id, e);
@@ -90,14 +108,15 @@ export function buildUmbrella(input: ModelInput): ProductModel {
   for (let i = 0; i < N; i++) {
     const id = g.layout === 'alternate' ? (i % 2 ? 'panel-b' : 'panel-a') : g.layout === 'same' ? 'panel-a' : i === 0 ? 'panel-a' : null;
     const e = id ? printed(id) : null;
-    const box = e?.box ?? { x: 0, y: 0, w: 1, h: 1 };
+    const box = e?.box ?? pattern;
     const geo = grid(1, 1, 18, 30, (u, v) => {
       const vv = v * g.edge(u);
       const s = vv * Lr;
+      // Pulled taut across from rib to rib (flatter than the sphere, so each rib is a ridge),
+      // with only a breath of billow up the middle of the panel.
       const p = rib(phiOf(i, 0), s).lerp(rib(phiOf(i, 1), s), u);
-      // A little billow between the ribs, fading out at the top and the edge.
       const out = p.clone().sub(centre).normalize();
-      p.addScaledVector(out, Lr * 0.016 * Math.sin(Math.PI * u) * Math.sin(Math.PI * Math.min(1, vv)));
+      p.addScaledVector(out, Lr * 0.006 * Math.sin(Math.PI * u) * Math.sin(Math.PI * Math.min(1, vv)));
       const f = g.flat(u, vv);
       return { x: p.x, y: p.y, z: p.z, uv: surfaceUV(box, f.x, f.y) };
     });
@@ -112,14 +131,41 @@ export function buildUmbrella(input: ModelInput): ProductModel {
     const pts: Vector3[] = [];
     for (let k = 0; k <= 16; k++) pts.push(rib(phi, Lr * (0.04 + 0.96 * (k / 16)), 0.985).add(new Vector3(0, -mm(4), 0)));
     bag.mesh(new TubeGeometry(new CatmullRomCurve3(pts), 32, mm(1.7), 6, false), steel, group, false);
-    const tip = bag.mesh(new SphereGeometry(mm(4.2), 12, 10), steel, group);
-    tip.position.copy(rib(phi, Lr * 1.004));
+    // The tip cap, along the rib past the hem.
+    const t = Lr / Rs;
+    const dir = new Vector3(Math.cos(t) * Math.cos(phi), -Math.sin(t), Math.cos(t) * Math.sin(phi)).normalize();
+    const tip = bag.mesh(new CapsuleGeometry(mm(2.6), mm(13), 4, 10), steel, group);
+    tip.position.copy(rib(phi, Lr)).addScaledVector(dir, mm(3));
+    tip.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), dir);
     const a = new Vector3(0, runnerY, 0), b = rib(phi, Lr * 0.45, 0.975).add(new Vector3(0, -mm(6), 0));
     const d = b.clone().sub(a);
     const st = bag.mesh(new CylinderGeometry(mm(1.4), mm(1.4), d.length(), 6), steel, group, false);
     st.position.copy(a).addScaledVector(d, 0.5);
     st.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), d.normalize());
   }
+  // The closure strap, hanging from the hem by the front panel's right-hand rib, its snap near the end.
+  {
+    const phi = phiOf(1, 0) + 0.03;
+    const top = rib(phi, Lr * 0.985, 0.995);
+    const radial = new Vector3(Math.cos(phi), 0, Math.sin(phi));
+    const across = new Vector3(-Math.sin(phi), 0, Math.cos(phi));
+    const L = mm(185), w = mm(25);
+    const at = (v: number) => top.clone().add(new Vector3(0, -L * v, 0)).addScaledVector(radial, mm(14) * Math.sin(Math.PI * v * 0.8) - mm(6) * v);
+    const strapGeo = grid(1, 1, 2, 24, (u, v) => {
+      // Rounded at the end.
+      const end = v > 0.93 ? Math.sqrt(Math.max(0, 1 - ((v - 0.93) / 0.07) ** 2)) : 1;
+      const p = at(v).addScaledVector(across, (u - 0.5) * w * end);
+      return { x: p.x, y: p.y, z: p.z, uv: [u, v] };
+    });
+    const strapMat = new MeshPhysicalMaterial({ color: new Color(g.fabric), roughness: 0.8, sheen: 0.3, sheenRoughness: 0.5, side: DoubleSide });
+    weave(strapMat);
+    bag.mesh(strapGeo, strapMat, group);
+    const snap = bag.mesh(new CylinderGeometry(mm(6), mm(6.5), mm(3), 20), chrome, group);
+    const sp = at(0.86).addScaledVector(radial, mm(1.8));
+    snap.position.copy(sp);
+    snap.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), radial);
+  }
+
   const runner = bag.mesh(new CylinderGeometry(mm(8.5), mm(9.5), mm(48), 20), steel, group);
   runner.position.y = runnerY;
   const notch = bag.mesh(new CylinderGeometry(mm(11), mm(8), mm(26), 20), steel, group, false);
@@ -143,7 +189,11 @@ export function buildUmbrella(input: ModelInput): ProductModel {
     for (let k = 0; k <= 12; k++) { const a = -(k / 12) * Math.PI; pts.push(new Vector3(-R + Math.cos(a) * R, yc + Math.sin(a) * R, 0)); }
     pts.push(new Vector3(-2 * R, yc + mm(22), 0));
     const curve = new CatmullRomCurve3(pts, false, 'centripetal');
-    bag.mesh(new TubeGeometry(curve, 64, t, 20, false), grip, group);
+    const tube = new TubeGeometry(curve, 64, t, 20, false);
+    // Round the tube across the grain's width, along it down its length.
+    const uv = tube.getAttribute('uv');
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getY(k), uv.getX(k));
+    bag.mesh(tube, grip, group);
     const end = bag.mesh(new SphereGeometry(t, 20, 14), grip, group);
     end.position.copy(pts[pts.length - 1]);
   }
