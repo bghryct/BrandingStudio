@@ -74,6 +74,7 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 | Poster (framed), roll-up banner, flyer | Yes | Design, 3D |
 | Shop sign: a fascia over a shop window or a hanging blade sign (round or rectangular) on a wrought-iron bracket, painted or lit, on brick or render | Yes | Design, 3D |
 | Billboard: 48-sheet, 96-sheet, bulletin and 30-sheet on a monopole or legs with floodlights, and a 6-sheet street lightbox | Yes | Design, 3D |
+| Trade show booth: a straight or curved fabric back wall (3 or 6 m, 10 or 20 ft) and a counter wrap, with the counter's place marked on the wall | Yes | Signage › Trade show booth; 3D |
 | Menu: bifold or flat card at A4, A5, DL or Letter on white, cotton or kraft, with sections, prices and a brand feature | Yes | Design, 3D (the bifold opens) |
 | Vehicle wrap | Yes | Signage › Van wrap: both sides in the van's silhouette, rear doors and bonnet; three liveries; a 3D van |
 
