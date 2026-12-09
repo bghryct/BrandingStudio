@@ -9,7 +9,7 @@ import { makeProduct } from '../../model/factory';
 import { designProduct, type DesignInput } from '../../engine/designer';
 import { preparePromoFonts, promoFamily } from '../../engine/promoDesigner';
 import { placeShot, shotTarget } from '../../engine/promo/shot';
-import { BRAND_PRESETS, brandCopy, type BrandPreset } from '../../model/brands';
+import { BRAND_PRESETS, brandCopy, genericCopy, type BrandPreset } from '../../model/brands';
 import { SOCIAL_FORMATS, SOCIAL_KIT, socialFormat, type SocialFormat } from '../../products/social';
 import { dielineOf, getTemplate, optionsOf } from '../../products';
 import { uid } from '../../lib/random';
@@ -157,7 +157,7 @@ export const shotSources = (project: Project) => project.products.filter((p) => 
  * layout's product stage, or in the emptiest part of the post.
  */
 /** `history: false` folds the shot into the last undo step (the kit it came with). */
-export async function addProductShot(postId: string, sourceId: string, o: { history?: boolean } = {}): Promise<void> {
+export async function addProductShot(postId: string, sourceId: string, o: { history?: boolean; rename?: { from: string; to: string } } = {}): Promise<void> {
   const project = s().project;
   const post = project.products.find((x) => x.id === postId);
   const src = project.products.find((x) => x.id === sourceId);
@@ -177,12 +177,26 @@ export async function addProductShot(postId: string, sourceId: string, o: { hist
   // The post may have changed while the shot rendered: place it into the current design.
   const now = s().project.products.find((x) => x.id === postId);
   if (!now) return;
-  const placed = sayWhatItIs(placeShot(now.surfaces[surface.id] ?? art, surface, asset), src, brandCopy(s().project.brand));
+  const shown = placeShot(now.surfaces[surface.id] ?? art, surface, asset);
+  const placed = sayWhatItIs(o.rename ? renamed(shown, o.rename) : shown, src, brandCopy(s().project.brand));
   s().update((d) => {
     d.assets[asset.id] = asset;
     const q = d.products.find((x) => x.id === postId);
     if (q) q.surfaces[surface.id] = placed as typeof q.surfaces[string];
   }, o);
+}
+
+/** The post's text with one product name swapped for another (the one on the pack it shows). */
+function renamed(art: SurfaceArt, r: { from: string; to: string }): SurfaceArt {
+  const from = r.from.toLowerCase();
+  return {
+    ...art,
+    elements: art.elements.map((e) => {
+      if (e.type !== 'text') return e;
+      const i = e.text.toLowerCase().indexOf(from);
+      return i < 0 ? e : { ...e, text: e.text.slice(0, i) + r.to + e.text.slice(i + r.from.length) };
+    }),
+  };
 }
 
 /**
@@ -225,7 +239,7 @@ const PACKS = new Set(['Cans', 'Bottles', 'Beauty', 'Boxes', 'Packaging']);
  * the range in turn, packs before merchandise. Posts without a stage, and brands with nothing
  * designed to show, get none.
  */
-export function stageCasting(project: Project, postIds: string[]): { postId: string; sourceId: string }[] {
+export function stageCasting(project: Project, postIds: string[]): { postId: string; sourceId: string; rename?: { from: string; to: string } }[] {
   const range = project.products.filter((p) => !isSocial(p) && SHOWN.has(getTemplate(p.template).category)
     && Object.values(p.surfaces).some((a) => a.elements.length));
   if (!range.length) return [];
@@ -237,11 +251,14 @@ export function stageCasting(project: Project, postIds: string[]): { postId: str
   const own = new Map(range.map((p) => [p.id, [...new Set(texts(p))].filter((t) => seen.get(t) === 1)]));
   // The range's names ("Blood Orange", "Yuzu Lime"…): a post about one shows that one, and a post
   // about one nobody has designed yet shows something that names none (a tote, not another flavour).
-  const variants = brandCopy(project.brand).variants.map((v) => v.trim().toLowerCase()).filter((v) => v.length >= 3);
+  const named = brandCopy(project.brand).variants.filter((v) => v.trim().length >= 3);
+  const variants = named.map((v) => v.trim().toLowerCase());
+  // Names the brand never chose ("Limited edition" in a new brand's stand-in copy).
+  const standIn = new Set(genericCopy(project.brand).variants.map((v) => v.toLowerCase()));
   const carries = new Map(range.map((p) => [p.id, variants.filter((v) => texts(p).some((t) => t.includes(v)))]));
   const used = new Map<string, number>();
   const cost = (p: Product) => (used.get(p.id) ?? 0) + (pack(p) ? 0 : 1);
-  const out: { postId: string; sourceId: string }[] = [];
+  const out: { postId: string; sourceId: string; rename?: { from: string; to: string } }[] = [];
   for (const id of postIds) {
     const post = project.products.find((x) => x.id === id);
     if (!post) continue;
@@ -251,14 +268,27 @@ export function stageCasting(project: Project, postIds: string[]): { postId: str
     const said = texts(post);
     const about = variants.filter((v) => said.some((t) => t.includes(v)));
     let pool: Product[];
+    let rename: { from: string; to: string } | undefined;
     if (about.length) {
       pool = range.filter((p) => carries.get(p.id)!.some((v) => about.includes(v)));
+      // A stand-in name no pack carries: the post is about a pack that has a name, and says it
+      // ("Meet Limited edition" over a mailer box becomes "Meet Signature" over the jar).
+      if (!pool.length && about.every((v) => standIn.has(v))) {
+        const packs = range.filter((p) => carries.get(p.id)!.length);
+        if (packs.length) {
+          pool = packs;
+          const pickNamed = [...pool].sort((a, b) => cost(a) - cost(b))[0];
+          const to = named[variants.indexOf(carries.get(pickNamed.id)![0])];
+          const from = named[variants.indexOf(about[0])];
+          if (to && from) rename = { from, to };
+        }
+      }
       if (!pool.length) pool = range.filter((p) => !carries.get(p.id)!.length);
     } else pool = range.filter((p) => own.get(p.id)!.some((t) => said.some((x) => x.includes(t))));
     if (!pool.length) pool = range;
     const pick = [...pool].sort((a, b) => cost(a) - cost(b))[0];
     used.set(pick.id, (used.get(pick.id) ?? 0) + 1);
-    out.push({ postId: id, sourceId: pick.id });
+    out.push({ postId: id, sourceId: pick.id, ...(rename ? { rename } : {}) });
   }
   return out;
 }
@@ -278,7 +308,7 @@ export async function addSocialKit(look: string, o: {
   const mark = o.mark ?? markPost;
   for (const c of cast) mark(c.postId, 'Rendering the 3D shot…');
   for (const c of cast) {
-    try { await addProductShot(c.postId, c.sourceId, { history: false }); }
+    try { await addProductShot(c.postId, c.sourceId, { history: false, rename: c.rename }); }
     catch (e) { o.onError?.(e); }
     finally { mark(c.postId, null); }
   }
