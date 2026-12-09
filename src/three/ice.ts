@@ -125,7 +125,10 @@ ${opts.internal ? `#ifdef FLIP_SIDED
   // as bright streaks.
   #ifdef USE_ENVMAP
     float tirMix = smoothstep( 0.74, 0.56, tirFacing ) * ${Number(opts.internal).toFixed(3)};
-    vec3 tirEnv = getIBLRadiance( normalize( vViewPosition ), normalize( normal ), 0.03 ) * vec3( 0.84, 0.93, 0.97 );
+${opts.box ? `    // The face a cube rests on touches the table: no mirror there, the light comes up through it.
+    // Mirrored, it showed the studio's dark ceiling and the lower half of every cube went black.
+    tirMix *= 1.0 - smoothstep( 0.6, 0.9, inverseTransformDirection( normalize( normal ), viewMatrix ).y );
+` : ''}    vec3 tirEnv = getIBLRadiance( normalize( vViewPosition ), normalize( normal ), 0.03 ) * vec3( 0.84, 0.93, 0.97 );
     outgoingLight = mix( outgoingLight, tirEnv, tirMix );
   #else
     outgoingLight = mix( outgoingLight, outgoingLight * vec3( 0.12, 0.16, 0.2 ), smoothstep( 0.9, 0.4, tirFacing ) );
