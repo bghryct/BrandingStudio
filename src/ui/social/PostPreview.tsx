@@ -27,14 +27,18 @@ export function PostPreview({ project, product, format, width, height, zones }: 
       </svg>
       {zones && (format.safe ?? []).map((z, i) => {
         const w = z.w * k, h = z.h * k;
-        const show = w > 54 && h > 15;
+        // A tall, narrow band (a cover's sides, cropped on phones) runs its label up the band.
+        const upright = h > w * 1.6 && w < 70 && w > 15 && h > 54;
+        const show = upright || (w > 54 && h > 15);
         return (
           <div key={i} title={z.label} className="absolute flex items-center justify-center overflow-hidden border border-dashed border-[#ff5a8a]/80"
             style={{
               left: z.x * k, top: z.y * k, width: w, height: h,
               background: 'repeating-linear-gradient(135deg, rgba(255,64,120,0.30) 0 1.5px, rgba(255,64,120,0.10) 1.5px 6px)',
             }}>
-            {show && <span className="max-w-full truncate rounded-sm bg-[#1b1a1f]/85 px-1 text-[8.5px] font-medium leading-[13px] text-[#ffc1d3]">{z.label}</span>}
+            {show && (upright
+              ? <span className="max-h-full truncate rounded-sm bg-[#1b1a1f]/85 py-1 text-[8.5px] font-medium leading-[13px] text-[#ffc1d3]" style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}>{z.label}</span>
+              : <span className="max-w-full truncate rounded-sm bg-[#1b1a1f]/85 px-1 text-[8.5px] font-medium leading-[13px] text-[#ffc1d3]">{z.label}</span>)}
           </div>
         );
       })}
