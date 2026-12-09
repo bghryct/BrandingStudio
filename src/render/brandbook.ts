@@ -1,5 +1,5 @@
 /**
- * The brand book: guideline pages generated from the project (cover, contents, brand story, logo
+ * The brand book: guideline pages generated from the project (cover, contents, brand story, strategy, logo
  * and its variations, clear space and minimum size, misuse, colour, typography, graphic elements,
  * icons, photography and illustration direction, applications, social, stationery and a back cover), as display-list primitives, so the same
  * pages show on screen and export as PDF and PNG.
@@ -20,6 +20,7 @@ import { applicationPages, applicationProducts, colourPages, graphicsPages, icon
 import { cachedMockups, renderMockups, staleMockups } from './book/mockups';
 import { photographyPages } from './book/photography';
 import { illustrationPages } from './book/illustration';
+import { strategyPages } from './book/strategy';
 
 export type { BookFormat, BookSectionId };
 export { BOOK_SECTIONS, resolveBook };
@@ -78,6 +79,7 @@ const SECTIONS: Record<BookSectionId, SectionDef> = {
   cover: { numbered: false, deps: imprint, build: (b) => coverPages(b) },
   contents: { numbered: false, build: () => [] }, // built last, once the page numbers are known
   story: { numbered: true, deps: story, build: (b, no) => storyPages(b, no) },
+  strategy: { numbered: true, deps: (p) => [p.strategy, p.brand, p.products, p.book?.tone, p.naming?.what], build: (b, no) => strategyPages(b, no) },
   logo: { numbered: true, build: (b, no) => logoPages(b, no) },
   variations: { numbered: true, build: (b, no) => variationPages(b, no) },
   clearspace: { numbered: true, build: (b, no) => clearSpacePages(b, no) },

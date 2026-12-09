@@ -12,6 +12,7 @@ export const BOOK_SECTIONS: SectionInfo[] = [
   { id: 'cover', title: 'Cover', note: 'Logo, title and edition' },
   { id: 'contents', title: 'Contents', note: 'Sections and page numbers' },
   { id: 'story', title: 'Brand story', note: 'Mission, vision, values, voice' },
+  { id: 'strategy', title: 'Strategy', note: 'Who it is for and where it stands among the competition' },
   { id: 'logo', title: 'Logo', note: 'Primary lockup, light and reversed' },
   { id: 'variations', title: 'Logo variations', note: 'All six arrangements' },
   { id: 'clearspace', title: 'Clear space & size', note: 'Exclusion zone, minimum sizes' },

@@ -448,7 +448,7 @@ export interface Guides { x: number[]; y: number[] }
 export type BookFormat = 'a4' | 'letter' | 'slides';
 
 export type BookSectionId =
-  | 'cover' | 'contents' | 'story' | 'logo' | 'variations' | 'clearspace' | 'misuse'
+  | 'cover' | 'contents' | 'story' | 'strategy' | 'logo' | 'variations' | 'clearspace' | 'misuse'
   | 'colour' | 'typography' | 'graphics' | 'icons' | 'photography' | 'illustration' | 'applications' | 'social' | 'stationery' | 'contact';
 
 /** How the brand draws (the brand book's illustration direction). */
@@ -509,6 +509,49 @@ export interface Project {
   book?: BrandBookSettings;
   /** The naming brief and shortlist (Identity › Naming; absent until first used). */
   naming?: NamingBrief;
+  /** Personas and positioning (Identity › Strategy; absent until first edited: suggestions show). */
+  strategy?: BrandStrategy;
+}
+
+/** Someone the brand is made for. */
+export interface Persona {
+  name: string;
+  age: string;
+  /** What they do and how they live, in a line. */
+  role: string;
+  /** Something they would say. */
+  quote: string;
+  needs: string;
+  frustrations: string;
+  /** Where they would come across the brand. */
+  where: string;
+}
+
+/** A competitor (or a kind of competitor) on the positioning map. */
+export interface Competitor {
+  name: string;
+  /** Their main colour. */
+  colour: string;
+  /** On the map, −1 (low end) … 1 (high end) each way. */
+  x: number;
+  y: number;
+  /** What they stand for, in a line. */
+  note: string;
+}
+
+export interface BrandStrategy {
+  /** The category the suggestions are for (absent: the naming brief's, or the one the products point to). */
+  category?: string;
+  personas?: Persona[];
+  competitors?: Competitor[];
+  /** The map's axes: the low end and the high end. */
+  axisX?: [string, string];
+  axisY?: [string, string];
+  /** Where the brand stands on the map, −1 … 1 each way. */
+  x?: number;
+  y?: number;
+  /** The positioning statement (empty: written from the rest). */
+  statement?: string;
 }
 
 /** The brief name ideas are drawn from, and the names the user starred. */

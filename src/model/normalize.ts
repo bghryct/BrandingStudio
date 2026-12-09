@@ -113,6 +113,11 @@ export function normalizeProject(input: unknown, repairs: Repairs = { count: 0 }
     }
   }
 
+  if (p.strategy != null) {
+    if (!isObj(p.strategy)) { delete p.strategy; fix(); }
+    else repairStrategy(p.strategy as unknown as Obj, fix);
+  }
+
   // Products, their surfaces and items
   if (!Array.isArray(p.products)) { p.products = []; fix(); }
   const ids = new Set<string>();
@@ -142,8 +147,46 @@ export function normalizeProject(input: unknown, repairs: Repairs = { count: 0 }
 }
 
 const BOOK_FORMATS: BookFormat[] = ['a4', 'letter', 'slides'];
-const BOOK_SECTIONS: BookSectionId[] = ['cover', 'contents', 'story', 'logo', 'variations', 'clearspace', 'misuse', 'colour', 'typography', 'graphics', 'icons', 'photography', 'illustration', 'applications', 'social', 'stationery', 'contact'];
+const BOOK_SECTIONS: BookSectionId[] = ['cover', 'contents', 'story', 'strategy', 'logo', 'variations', 'clearspace', 'misuse', 'colour', 'typography', 'graphics', 'icons', 'photography', 'illustration', 'applications', 'social', 'stationery', 'contact'];
 const ILLUSTRATION_STYLES = ['flat', 'soft', 'line', 'geometric', 'cut-paper'];
+
+const PERSONA_FIELDS = ['name', 'age', 'role', 'quote', 'needs', 'frustrations', 'where'];
+const HEX = /^#[0-9a-f]{6}$/i;
+const unit = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0);
+
+/** Personas and competitors keep their text fields as strings; positions stay on the map. */
+function repairStrategy(st: Obj, fix: () => void) {
+  if (st.personas != null) {
+    if (!Array.isArray(st.personas)) { delete st.personas; fix(); }
+    else {
+      const ok = (st.personas as unknown[]).filter(isObj).slice(0, 4).map((raw) => {
+        const o = raw as Obj;
+        return Object.fromEntries(PERSONA_FIELDS.map((k) => [k, typeof o[k] === 'string' ? o[k] : ''])) as Obj;
+      });
+      if (ok.length !== (st.personas as unknown[]).length) fix();
+      st.personas = ok;
+    }
+  }
+  if (st.competitors != null) {
+    if (!Array.isArray(st.competitors)) { delete st.competitors; fix(); }
+    else {
+      const ok = (st.competitors as unknown[]).filter(isObj).slice(0, 6).map((raw) => {
+        const o = raw as Obj;
+        return { name: typeof o.name === 'string' ? o.name : '', colour: typeof o.colour === 'string' && HEX.test(o.colour) ? o.colour : '#888888', x: unit(o.x), y: unit(o.y), note: typeof o.note === 'string' ? o.note : '' };
+      });
+      if (ok.length !== (st.competitors as unknown[]).length) fix();
+      st.competitors = ok;
+    }
+  }
+  for (const k of ['axisX', 'axisY']) {
+    if (st[k] == null) continue;
+    const a = st[k];
+    if (!Array.isArray(a) || a.length !== 2 || a.some((v) => typeof v !== 'string')) { delete st[k]; fix(); }
+  }
+  for (const k of ['x', 'y']) if (st[k] != null && (typeof st[k] !== 'number' || !Number.isFinite(st[k] as number))) { delete st[k]; fix(); }
+  if (st.statement != null && typeof st.statement !== 'string') { delete st.statement; fix(); }
+  if (st.category != null && typeof st.category !== 'string') { delete st.category; fix(); }
+}
 
 /**
  * Brand book settings: every field is optional (unset copy follows the brand), so anything of the
