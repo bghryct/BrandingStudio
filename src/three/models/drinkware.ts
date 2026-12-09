@@ -3,7 +3,9 @@
  * snap-on lid, optional kraft sleeve) and a ceramic mug (glazed body, sublimation wrap that stops
  * short of the handle, coloured interior and handle).
  */
-import { CatmullRomCurve3, Color, DoubleSide, FrontSide, Group, MeshPhysicalMaterial, TubeGeometry, Vector3 } from 'three';
+import { CanvasTexture, CatmullRomCurve3, CircleGeometry, Color, DoubleSide, FrontSide, Group, MeshPhysicalMaterial, SRGBColorSpace, TubeGeometry, Vector3 } from 'three';
+import { createCanvas, context2d } from '../texutil';
+import { rng } from '../../lib/random';
 import { cupGeometry, mugGeometry } from '../../products/drinkware';
 import { mm, wrapToFlat } from '../../products/geom';
 import { bool, str } from '../../products/types';
@@ -69,6 +71,52 @@ export function buildCup(input: ModelInput): ProductModel {
   };
 }
 
+/**
+ * The top of a drink as a disc texture (canvas top = far side of the mug). Coffee: near-black,
+ * browner at the rim, a crema ring where it meets the cup. Latte: mottled crema, and a heart of
+ * milk foam with its lobes away from you. Tea: amber, darker in the middle.
+ */
+function drinkTexture(kind: 'coffee' | 'latte' | 'tea'): CanvasTexture {
+  const N = 512, c = createCanvas(N, N), x = context2d(c), mid = N / 2, rand = rng(23);
+  const disc = (stops: [number, string][]) => {
+    const g = x.createRadialGradient(mid, mid, 0, mid, mid, mid);
+    for (const [t, col] of stops) g.addColorStop(t, col);
+    x.fillStyle = g; x.fillRect(0, 0, N, N);
+  };
+  if (kind === 'coffee') disc([[0, '#1d0e06'], [0.8, '#2a1409'], [0.93, '#5b321a'], [0.985, '#a7744a'], [1, '#c9a27a']]);
+  else if (kind === 'tea') disc([[0, '#5c2408'], [0.75, '#7a360e'], [0.95, '#a2571c'], [1, '#c98a45']]);
+  else {
+    disc([[0, '#b07842'], [0.7, '#a36a37'], [0.9, '#7e4a22'], [1, '#c79a6c']]);
+    // Mottled crema: soft, marbled patches (sharp-edged dots read as bubbles).
+    x.save(); x.filter = 'blur(6px)';
+    for (let i = 0; i < 520; i++) {
+      const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * mid * 0.9, s = 6 + rand() * 16;
+      x.fillStyle = rand() < 0.5 ? 'rgba(90,45,15,0.09)' : 'rgba(225,180,125,0.10)';
+      x.beginPath(); x.ellipse(mid + r * Math.cos(a), mid + r * Math.sin(a), s * 1.6, s, a, 0, Math.PI * 2); x.fill();
+    }
+    x.restore();
+    // The heart: two lobes and a point, soft-edged milk foam, with the pour's line through it.
+    x.save(); x.translate(mid, mid + N * 0.02); x.filter = 'blur(3px)';
+    const hs = N * 0.25;
+    x.fillStyle = '#f4ead9';
+    x.beginPath();
+    x.moveTo(0, hs * 0.95);
+    x.bezierCurveTo(-hs * 1.15, hs * 0.25, -hs * 1.05, -hs * 0.95, -hs * 0.45, -hs * 0.95);
+    x.bezierCurveTo(-hs * 0.12, -hs * 0.95, 0, -hs * 0.7, 0, -hs * 0.5);
+    x.bezierCurveTo(0, -hs * 0.7, hs * 0.12, -hs * 0.95, hs * 0.45, -hs * 0.95);
+    x.bezierCurveTo(hs * 1.05, -hs * 0.95, hs * 1.15, hs * 0.25, 0, hs * 0.95);
+    x.fill();
+    x.filter = 'blur(1.5px)';
+    x.strokeStyle = 'rgba(176,120,66,0.55)'; x.lineWidth = 5;
+    x.beginPath(); x.moveTo(0, -hs * 0.55); x.lineTo(0, hs * 1.15); x.stroke();
+    x.restore();
+  }
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
 export function buildMug(input: ModelInput): ProductModel {
   const o = input.options;
   const g = mugGeometry(o);
@@ -90,6 +138,15 @@ export function buildMug(input: ModelInput): ProductModel {
   bag.mesh(revolve(outer, 128), glaze, group);
   const inner: [number, number][] = [[H - mm(2), R - wall], [mm(14), R - wall], [mm(9), R - wall - mm(4)], [mm(8.5), 0]];
   bag.mesh(revolve(inner, 96, undefined, -Math.PI, Math.PI, true), insideMat, group);
+  // A drink a finger below the rim: black coffee, a latte with a heart poured in its foam, or tea.
+  const drink = str(o, 'drink', 'none');
+  if (drink === 'coffee' || drink === 'latte' || drink === 'tea') {
+    const surf = new CircleGeometry(R - wall - mm(0.15), 96);
+    surf.rotateX(-Math.PI / 2).translate(0, H - mm(14), 0);
+    const map = bag.add(drinkTexture(drink));
+    const liquid = new MeshPhysicalMaterial({ map, roughness: drink === 'latte' ? 0.45 : 0.04, clearcoat: drink === 'latte' ? 0.2 : 1, clearcoatRoughness: 0.03 });
+    bag.mesh(surf, liquid, group, false);
+  }
   // Sublimation print: wraps from just behind the handle (at +x) round to just in front of it.
   const gap = (g.C - g.pw) / 2 / R;
   const phi0 = Math.PI / 2 + gap, phi1 = Math.PI / 2 + 2 * Math.PI - gap;

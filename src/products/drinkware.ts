@@ -95,6 +95,7 @@ export const MUG_TEMPLATE: ProductTemplate = {
     { key: 'glaze', label: 'Body colour', group: 'Material', kind: 'color', default: '#f7f6f2' },
     { key: 'inside', label: 'Inside & handle', group: 'Material', kind: 'color', default: '#f7f6f2' },
     { key: 'finish', label: 'Glaze', group: 'Material', kind: 'select', default: 'gloss', choices: [{ value: 'gloss', label: 'Gloss' }, { value: 'matte', label: 'Matte' }] },
+    { key: 'drink', label: 'Drink', group: 'Contents', kind: 'select', default: 'none', choices: [{ value: 'none', label: 'Empty' }, { value: 'coffee', label: 'Black coffee' }, { value: 'latte', label: 'Latte with a heart' }, { value: 'tea', label: 'Tea' }] },
   ],
   dieline: mug,
   animations: ['turntable', 'hero', 'float', 'reveal'],

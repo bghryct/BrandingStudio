@@ -322,6 +322,8 @@ export const useStore = create<State>((set, get) => ({
       const fill = guessJarFill(`${brand.name} ${brandCopy(brand).descriptor} ${brand.tagline}`);
       if (fill) options = { ...options, fillKind: fill };
     }
+    // A roaster's mug is poured: a latte with a heart.
+    if (templateId === 'mug' && options.drink === undefined && guessJarFill(`${get().project.brand.name} ${brandCopy(get().project.brand).descriptor} ${get().project.brand.tagline}`) === 'beans') options = { ...options, drink: 'latte' };
     // A roaster's pouch gets the one-way valve fresh beans need.
     if (templateId === 'pouch' && options.valve === undefined && guessJarFill(`${get().project.brand.name} ${brandCopy(get().project.brand).descriptor} ${get().project.brand.tagline}`) === 'beans') options = { ...options, valve: true };
     const p = makeProduct(templateId, undefined, options);
