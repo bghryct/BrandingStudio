@@ -229,7 +229,14 @@ export function glowCove(state: ResolvedBackdrop, span: number, dim: number, cen
   // As bright at its centre as the live view's pool: the glow's share of the warm light, in linear
   // terms. Paler than the live tint, which the dark backdrop greys as it mixes: a pure tint glowing
   // on its own came out amber after tone mapping, where the live pool reads as warm grey.
-  const m = new MeshStandardMaterial({ color: base, roughness: 0.95, metalness: 0, emissive: new Color(mix(GLOW_TINT, '#ffffff', 0.4)), emissiveMap: map, emissiveIntensity: 1.3 * Math.pow(GLOW_SHARE * state.glow, 2.2) });
+  // The live pool mixes the tint into the backdrop's own colour, so a coloured set (Neon night's
+  // purple) glows in its hue: the glow leans to it as far as the colour is saturated, while a
+  // near-neutral set keeps the warm grey.
+  const hue = new Color(state.color), top = Math.max(hue.r, hue.g, hue.b);
+  const sat = top > 1e-4 ? (top - Math.min(hue.r, hue.g, hue.b)) / top : 0;
+  if (top > 1e-4) hue.multiplyScalar(1 / top);
+  const tint = new Color(mix(GLOW_TINT, '#ffffff', 0.4)).lerp(hue, 0.6 * sat);
+  const m = new MeshStandardMaterial({ color: base, roughness: 0.95, metalness: 0, emissive: tint, emissiveMap: map, emissiveIntensity: 1.3 * Math.pow(GLOW_SHARE * state.glow, 2.2) });
   return new Mesh(g, m);
 }
 

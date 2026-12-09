@@ -1160,11 +1160,12 @@ export class ProductScene {
     // keeps the backdrop's plain colour and, with a glow, sets the product in a cove whose wall
     // gives off the pool where the live view paints it.
     let cove: ReturnType<typeof glowCove> | null = null;
-    if (this.backdropState.preset === 'solid' && !(this.scene.background instanceof Color) && this.scene.background) {
+    // The set as staged (a dark gradient behind glass is staged as a solid with a glow).
+    const stage = this.stage;
+    if (stage.preset === 'solid' && !(this.scene.background instanceof Color) && this.scene.background) {
       const bgLive = this.scene.background;
-      this.scene.background = new Color(this.backdropState.color).multiplyScalar(Math.max(0, Math.min(1, this.lighting.backdrop)));
+      this.scene.background = new Color(stage.color).multiplyScalar(Math.max(0, Math.min(1, this.lighting.backdrop)));
       restore.push(() => { this.scene.background = bgLive; });
-      const stage = this.stage;
       if (stage.glow > 0 && stage.showGround) {
         const cam = this.camera.position, c = this.center;
         const turn = Math.atan2(cam.x - c.x, cam.z - c.z);
@@ -1237,8 +1238,8 @@ export class ProductScene {
     // came out black in the photo, so the floor is a real matte surface, its colour set so that
     // under this photo's environment and lamps it shows the backdrop's colour where it meets it:
     // seamless at the horizon, with the shadows and reflections falling on it.
-    if (this.backdropState.showGround && !this.backdrop.group.children.length && !cove) {
-      const b = this.backdropState;
+    if (stage.showGround && !this.backdrop.group.children.length && !cove) {
+      const b = stage;
       // The tracer wraps a gradient round the set, so the horizon shows its middle.
       const seen = (this.scene.background instanceof Color ? this.scene.background.clone() : new Color(b.preset === 'gradient' ? mix(b.color, b.color2, 0.5) : '#dddddd')).multiplyScalar(this.scene.backgroundIntensity);
       const sky = eq ? floorIrradiance(eq) : null;
