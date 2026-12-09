@@ -168,7 +168,7 @@ export default function FilmView() {
     if (!r) return;
     const i = r.clips.findIndex((c) => c.id === id);
     if (i < 0) return;
-    player.current?.seek(clipStarts(r)[i] + Math.min(r.clips[i].seconds * 0.5, 1.2));
+    player.current?.seek(posterAt(r, i));
   }, []);
   const select = (id: string | null) => { setSel(id); if (id) seekTo(id); };
 
@@ -176,7 +176,8 @@ export default function FilmView() {
     const r = autoReel(s().project, reel.frame);
     editReel((d) => { d.frame = r.frame; d.clips = r.clips; d.volume = d.volume ?? 0.8; });
     setSel(r.clips[0]?.id ?? null);
-    player.current?.seek(0);
+    // On the first clip's still, not its first frame (a logo sting starts from an empty ground).
+    requestAnimationFrame(() => { if (r.clips[0]) seekTo(r.clips[0].id); });
     s().notify(`A ${Math.round(reelSeconds(r))}-second brand film from your logo, products and posts. Edit any clip below. ⌘Z to undo.`);
   };
 
@@ -403,6 +404,11 @@ function EmptyFilm({ project, onMake, onFiles }: { project: Project; onMake: () 
 
 interface PlayerApi { seek(t: number): void; pause(): void; time(): number }
 
+/** Where a clip shows what it is: a little way in, once a sting or a title has come in. */
+function posterAt(reel: Reel, i: number): number {
+  return clipStarts(reel)[i] + Math.min(reel.clips[i].seconds * 0.5, 1.2);
+}
+
 const Player = React.forwardRef<PlayerApi, { project: Project; reel: Reel; paused: boolean }>(function Player({ project, reel, paused }, ref) {
   const box = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
@@ -412,9 +418,10 @@ const Player = React.forwardRef<PlayerApi, { project: Project; reel: Reel; pause
   const [scene, setScene] = useState<ReelScene | null>(null);
   const [size, setSize] = useState({ w: 270, h: 480 });
   const [playing, setPlaying] = useState(false);
-  const [shown, setShown] = useState(0);
+  // Opened on the first clip's still: the film's first frame is often an empty ground.
+  const [shown, setShown] = useState(() => (reel.clips.length ? posterAt(reel, 0) : 0));
   const [loading, setLoading] = useState(true);
-  const t = useRef(0);
+  const t = useRef(shown);
   const dirty = useRef(true);
   const playingRef = useRef(false);
   const total = reelSeconds(reel);
@@ -698,7 +705,8 @@ function ClipThumb({ project, clip, still }: { project: Project; clip: ReelClip;
   if (clip.kind === 'logo') return <LogoThumb project={project} ground={ground} colourway={clip.ground === 'dark' ? 'white' : clip.ground === 'light' ? 'full-colour' : 'on-primary'} className={cls} />;
   const text = clip.kind === 'title' ? (clip.title || project.brand.tagline || project.brand.name) : project.brand.name;
   return (
-    <div className={clsx(cls, 'flex items-center justify-center px-2 text-center leading-tight')} style={{ background: ground, color: onColor(ground), fontFamily: cssFamily(project.brand.fonts.headline) }}>
+    // Wide side padding: the transition chips sit over both ends of a clip in the strip.
+    <div className={clsx(cls, 'flex items-center justify-center px-5 text-center leading-tight')} style={{ background: ground, color: onColor(ground), fontFamily: cssFamily(project.brand.fonts.headline) }}>
       <span className="line-clamp-3 text-[10.5px] font-semibold">{text}</span>
     </div>
   );
