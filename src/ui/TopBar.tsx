@@ -9,12 +9,13 @@ import { importFiles } from './importFiles';
 import { BrandChecklist } from './BrandChecklist';
 
 /** Views in three groups: create (design, 3D), present (board, book, social, film), deliver. */
-export const VIEWS: { id: View; label: string; icon: React.ReactNode; title: string; group: 0 | 1 | 2 }[] = [
+/** `short`: the label on a laptop-width window, where the full one would wrap. */
+export const VIEWS: { id: View; label: string; short?: string; icon: React.ReactNode; title: string; group: 0 | 1 | 2 }[] = [
   { id: 'identity', label: 'Identity', icon: <Fingerprint size={14} />, title: 'Name, logo, colour and type (⌘1)', group: 0 },
   { id: 'design', label: 'Design', icon: <PenTool size={14} />, title: 'Flat artwork on the dieline (⌘2)', group: 0 },
-  { id: '3d', label: '3D Mockup', icon: <Box size={14} />, title: 'Photoreal 3D mockup, stills and video (⌘3)', group: 0 },
+  { id: '3d', label: '3D Mockup', short: '3D', icon: <Box size={14} />, title: 'Photoreal 3D mockup, stills and video (⌘3)', group: 0 },
   { id: 'board', label: 'Board', icon: <LayoutDashboard size={14} />, title: 'The brand and every product on one board (⌘4)', group: 1 },
-  { id: 'book', label: 'Brand book', icon: <BookOpen size={14} />, title: 'Brand guidelines: logo, colour, type, voice and applications, as a PDF book (⌘5)', group: 1 },
+  { id: 'book', label: 'Brand book', short: 'Book', icon: <BookOpen size={14} />, title: 'Brand guidelines: logo, colour, type, voice and applications, as a PDF book (⌘5)', group: 1 },
   { id: 'social', label: 'Social', icon: <Megaphone size={14} />, title: 'Posts, stories, covers, banners and ads for every platform (⌘6)', group: 1 },
   { id: 'film', label: 'Film', icon: <Clapperboard size={14} />, title: 'Cut a brand film from the logo, 3D products, posts, photos and videos, with music (⌘7)', group: 1 },
   { id: 'deliver', label: 'Deliver', icon: <PackageCheck size={14} />, title: 'Package logos, colours, artwork, 3D stills and videos into one download (⌘8)', group: 2 },
@@ -35,15 +36,15 @@ export function TopBar({ onToggleLeft, onToggleRight, leftOpen, rightOpen }: { o
       <div className="flex items-center gap-2 pr-1">
         <Logo />
         <div className="hidden leading-none sm:block">
-          <div className="text-[14px] font-bold tracking-[-0.01em] text-ink-100" style={{ fontFamily: '"BRS Syne", "BRS Inter", ui-sans-serif' }}>Branding Studio</div>
+          <div className="whitespace-nowrap text-[14px] font-bold tracking-[-0.01em] text-ink-100" style={{ fontFamily: '"BRS Syne", "BRS Inter", ui-sans-serif' }}>Branding Studio</div>
         </div>
       </div>
       <FileMenu />
-      <button type="button" onClick={() => s().setGalleryOpen(true)} title="Add a product from the template gallery" className="hidden h-7 items-center gap-1 rounded px-2 text-[12px] text-ink-300 hover:bg-ink-700 hover:text-ink-100 md:inline-flex">
+      <button type="button" onClick={() => s().setGalleryOpen(true)} title="Add a product from the template gallery" className="hidden h-7 items-center gap-1 whitespace-nowrap rounded px-2 text-[12px] text-ink-300 hover:bg-ink-700 hover:text-ink-100 md:inline-flex">
         <Plus size={13} /> Product
       </button>
       <input
-        className="hidden h-7 w-44 min-w-0 rounded border border-transparent bg-transparent px-2 text-[12px] text-ink-200 outline-none hover:border-ink-700 focus:border-ink-500 lg:block"
+        className="hidden h-7 w-28 min-w-0 rounded border 2xl:w-44 border-transparent bg-transparent px-2 text-[12px] text-ink-200 outline-none hover:border-ink-700 focus:border-ink-500 lg:block"
         value={name}
         onChange={(e) => s().update((d) => { d.name = e.target.value; }, { history: false })}
         title="Project name"
@@ -59,7 +60,9 @@ export function TopBar({ onToggleLeft, onToggleRight, leftOpen, rightOpen }: { o
               className={clsx('flex h-7 items-center gap-1.5 rounded-[5px] px-2.5 text-[12px] transition-colors', view === v.id ? (v.group === 2 ? 'bg-rubric text-white' : 'bg-ink-600 text-ink-100') : v.group === 2 ? 'text-rubric hover:bg-rubric/15' : 'text-ink-400 hover:text-ink-100')}
             >
               {v.icon}
-              <span className="hidden xl:inline">{v.label}</span>
+              {/* Full labels need about 1430 px of bar; below 1536 two of them shorten rather than wrap. */}
+              <span className="hidden whitespace-nowrap xl:inline 2xl:hidden">{v.short ?? v.label}</span>
+              <span className="hidden whitespace-nowrap 2xl:inline">{v.label}</span>
             </button>
           </React.Fragment>
         ))}
