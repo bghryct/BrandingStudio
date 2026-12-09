@@ -1,7 +1,7 @@
 /**
  * Pillow box, paper tube, stand-up pouch and jar.
  */
-import { CanvasTexture, CircleGeometry, Color, CylinderGeometry, DoubleSide, FrontSide, Group, MeshPhysicalMaterial, MeshStandardMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Vector2, type BufferGeometry, type Texture } from 'three';
+import { CanvasTexture, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, DoubleSide, FrontSide, Group, MeshPhysicalMaterial, MeshStandardMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, TubeGeometry, Vector2, Vector3, type BufferGeometry, type Texture } from 'three';
 import { createCanvas, context2d, tileFbm } from '../texutil';
 import { tiledNormal } from '../assets';
 import { pillowGeometry, boardOf } from '../../products/cartons';
@@ -350,7 +350,7 @@ function pouchFinish(bag: Bag, s: { w: number; h: number; holes?: { x: number; y
 /* Jar                                                                          */
 /* -------------------------------------------------------------------------- */
 
-type JarFill = 'honey' | 'jam' | 'beans' | 'granules' | 'cream';
+type JarFill = 'honey' | 'jam' | 'beans' | 'granules' | 'cream' | 'wax';
 
 /**
  * What a jar holds, as a surface: a colour map and a bump (both seamless tiles of `tile` scene units),
@@ -361,6 +361,8 @@ function jarFillTexture(kind: JarFill, colour: string): { map: Texture | null; b
   const plain = { map: null, bump: null, bumpScale: 0, tile: mm(40) };
   if (kind === 'honey') return { ...plain, look: { roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.08 } };
   if (kind === 'cream') return { ...plain, look: { roughness: 0.55, clearcoat: 0.25, clearcoatRoughness: 0.5, sheen: 0.4, sheenRoughness: 0.6, sheenColor: new Color('#ffffff') } };
+  // Poured candle wax: soft satin with a waxy sheen (the wick is the model's).
+  if (kind === 'wax') return { ...plain, look: { roughness: 0.48, clearcoat: 0.35, clearcoatRoughness: 0.35, sheen: 0.5, sheenRoughness: 0.4, sheenColor: new Color('#fffaf0') } };
   const N = kind === 'granules' ? 256 : 512;
   const tile = kind === 'beans' ? mm(48) : kind === 'granules' ? mm(14) : mm(50);
   const cm = createCanvas(N, N), cb = createCanvas(N, N);
@@ -477,6 +479,15 @@ export function buildJar(input: ModelInput): ProductModel {
     if (tex.map) contents.map = bag.add(tex.map);
     if (tex.bump) { contents.bumpMap = bag.add(tex.bump); contents.bumpScale = tex.bumpScale; }
     bag.mesh(geo, contents, group);
+    if (kind === 'wax') {
+      // The wick: braided cotton standing from the wax, curling a little, its tip charred.
+      const wy = fillH + mm(0.5), wl = mm(10);
+      const wick = new CatmullRomCurve3([new Vector3(0, wy - mm(2), 0), new Vector3(0, wy + wl * 0.5, mm(0.3)), new Vector3(mm(0.8), wy + wl * 0.85, mm(0.9)), new Vector3(mm(1.6), wy + wl, mm(1.4))]);
+      const cotton = new MeshPhysicalMaterial({ color: new Color('#e9e2d2'), roughness: 0.95 });
+      bag.mesh(new TubeGeometry(wick, 24, mm(0.85), 8, false), cotton, group);
+      const tip = new CatmullRomCurve3([new Vector3(mm(0.95), wy + wl * 0.88, mm(0.95)), new Vector3(mm(1.6), wy + wl, mm(1.4)), new Vector3(mm(2.1), wy + wl * 1.05, mm(1.6))]);
+      bag.mesh(new TubeGeometry(tip, 12, mm(0.95), 8, false), new MeshPhysicalMaterial({ color: new Color('#161210'), roughness: 0.85 }), group);
+    }
   }
   // Lid with a knurled skirt and a printed top.
   const lidKind = str(o, 'lid', 'gold');
@@ -491,7 +502,9 @@ export function buildJar(input: ModelInput): ProductModel {
   skirt.computeVertexNormals();
   skirt.translate(0, g.H - g.lidH * 0.55 + g.lidH / 2, 0);
   const lidMat = lidKind === 'wood' ? new MeshPhysicalMaterial({ color: new Color(lc.color), roughness: 0.65, clearcoat: 0.3 }) : metalMaterial(lc.color, lc.rough + 0.08, lc.metal);
-  bag.mesh(skirt, lidMat, group);
+  // No lid: an open jar (a candle ready to light).
+  const hasLid = lidKind !== 'none';
+  if (hasLid) bag.mesh(skirt, lidMat, group);
   const lidS = input.dieline.surfaces.find((s) => s.id === 'lid');
   const topMat = printMaterial({ side: FrontSide, bumpScale: 0.6 });
   const top = new CircleGeometry(lidR - mm(2.2), 72);
@@ -502,7 +515,7 @@ export function buildJar(input: ModelInput): ProductModel {
     for (let i = 0; i < uv.count; i++) { const [u, v] = surfaceUV(tb, d / 2 + (p.getX(i) * d) / 2 / r0, d / 2 - (p.getY(i) * d) / 2 / r0); uv.setXY(i, u, v); }
   }
   top.rotateX(-Math.PI / 2).translate(0, g.H + g.lidH * 0.45 + mm(0.15), 0);
-  bag.mesh(top, topMat, group);
+  if (hasLid) bag.mesh(top, topMat, group);
   // Label.
   const labelS = input.dieline.surfaces.find((s) => s.id === 'label')!;
   const { mat: labelMat } = labelMeshes(bag, labelPatch([[0, R], [g.H, R]], g.lw, g.ly, g.lh, 0, labelS, mm(0.3)), group, str(o, 'stock', 'white'), labelS);

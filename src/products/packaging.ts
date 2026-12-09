@@ -184,7 +184,7 @@ function jar(o: Opts): Dieline {
     zones: [], dims: [dim(0, g.lh, g.lw, g.lh, mm(7), fmtMm(g.lw)), dim(g.lw, 0, g.lw, g.lh, mm(7), fmtMm(g.lh))],
     substrate, ...(stock === 'clear' ? { clearOn: '#e3e8ea' } : {}), defaultGround: null, notes: [`Wraps ${Math.round((g.lw / g.C) * 360)}° of the ${fmtMm(g.D)} jar.`],
   }];
-  if (bool(o, 'lidLabel', true)) {
+  if (bool(o, 'lidLabel', true) && str(o, 'lid', 'gold') !== 'none') {
     const d = g.lidD - mm(6);
     surfaces.push({
       id: 'lid', label: 'Lid top', w: d, h: d, bleed: mm(1.5), cut: [ellipsePoly(d / 2, d / 2, d / 2, d / 2)], cutKind: 'die', folds: [],
@@ -208,8 +208,8 @@ export const JAR_TEMPLATE: ProductTemplate = {
     { key: 'labelY', label: 'Label from base', group: 'Size', kind: 'length', default: mm(14), min: 0, max: mm(150) },
     { key: 'lidLabel', label: 'Lid label', group: 'Size', kind: 'toggle', default: true },
     { key: 'stock', label: 'Label stock', group: 'Material', kind: 'select', default: 'white', choices: [{ value: 'white', label: 'White paper' }, { value: 'kraft', label: 'Kraft' }, { value: 'clear', label: 'Clear film' }] },
-    { key: 'lid', label: 'Lid', group: 'Closure', kind: 'select', default: 'gold', choices: [{ value: 'gold', label: 'Gold metal' }, { value: 'silver', label: 'Silver metal' }, { value: 'black', label: 'Black metal' }, { value: 'white', label: 'White metal' }, { value: 'wood', label: 'Wood' }] },
-    { key: 'fillKind', label: 'Contents', group: 'Contents', kind: 'select', default: 'honey', choices: [{ value: 'honey', label: 'Honey or syrup' }, { value: 'jam', label: 'Jam or sauce' }, { value: 'beans', label: 'Coffee beans' }, { value: 'granules', label: 'Granules or powder' }, { value: 'cream', label: 'Cream or balm' }] },
+    { key: 'lid', label: 'Lid', group: 'Closure', kind: 'select', default: 'gold', choices: [{ value: 'gold', label: 'Gold metal' }, { value: 'silver', label: 'Silver metal' }, { value: 'black', label: 'Black metal' }, { value: 'white', label: 'White metal' }, { value: 'wood', label: 'Wood' }, { value: 'none', label: 'No lid' }] },
+    { key: 'fillKind', label: 'Contents', group: 'Contents', kind: 'select', default: 'honey', choices: [{ value: 'honey', label: 'Honey or syrup' }, { value: 'jam', label: 'Jam or sauce' }, { value: 'beans', label: 'Coffee beans' }, { value: 'granules', label: 'Granules or powder' }, { value: 'cream', label: 'Cream or balm' }, { value: 'wax', label: 'Candle (wax and wick)' }] },
     { key: 'contents', label: 'Contents colour', group: 'Contents', kind: 'color', default: '#d9921c', when: (o) => o.fillKind !== 'beans' },
     { key: 'fill', label: 'Fill level', group: 'Contents', kind: 'slider', default: 0.88, min: 0, max: 0.98, step: 0.01, format: (v) => `${Math.round(v * 100)}%` },
   ],
@@ -221,8 +221,9 @@ export const JAR_TEMPLATE: ProductTemplate = {
  * What a new jar most likely holds, from the brand's own words: a roaster's jar starts as coffee
  * beans, a skincare brand's as cream. Null when nothing says (the jar keeps honey).
  */
-export function guessJarFill(words: string): 'honey' | 'jam' | 'beans' | 'granules' | 'cream' | null {
+export function guessJarFill(words: string): 'honey' | 'jam' | 'beans' | 'granules' | 'cream' | 'wax' | null {
   const w = words.toLowerCase();
+  if (/candle|wax|\bwick|home fragrance/.test(w)) return 'wax';
   if (/coffee|espresso|roast/.test(w)) return 'beans';
   if (/\bjams?\b|preserve|marmalade|conserve|chutney|compote|\bsauces?\b|ketchup|salsa/.test(w)) return 'jam';
   if (/skin|balm|\bcreams?\b|lotion|salve|butter|beauty|cosmetic|apothecary/.test(w)) return 'cream';
