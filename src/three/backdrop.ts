@@ -183,6 +183,13 @@ function coveGeometry(span: number): BufferGeometry {
 }
 
 /**
+ * The glow's warm light, and how much of the pool's centre it makes at full glow. Bright enough
+ * that glass in front of it glows (a perfume's juice reads amber, not near-black), dark enough at
+ * its edge for the set to stay low-key.
+ */
+const GLOW_TINT = '#d6c29c', GLOW_SHARE = 0.78;
+
+/**
  * A solid backdrop's glow for a path-traced photo, built as a studio would: a cove in the backdrop
  * colour (floor curving up into a wall) whose wall gives off the warm pool where it stands behind
  * the product. The live view paints the glow as the background; the tracer needs something there
@@ -222,7 +229,7 @@ export function glowCove(state: ResolvedBackdrop, span: number, dim: number, cen
   // As bright at its centre as the live view's pool: the glow's share of the warm light, in linear
   // terms. Paler than the live tint, which the dark backdrop greys as it mixes: a pure tint glowing
   // on its own came out amber after tone mapping, where the live pool reads as warm grey.
-  const m = new MeshStandardMaterial({ color: base, roughness: 0.95, metalness: 0, emissive: new Color(mix('#c8b38c', '#ffffff', 0.4)), emissiveMap: map, emissiveIntensity: 1.3 * Math.pow(0.5 * state.glow, 2.2) });
+  const m = new MeshStandardMaterial({ color: base, roughness: 0.95, metalness: 0, emissive: new Color(mix(GLOW_TINT, '#ffffff', 0.4)), emissiveMap: map, emissiveIntensity: 1.3 * Math.pow(GLOW_SHARE * state.glow, 2.2) });
   return new Mesh(g, m);
 }
 
@@ -317,12 +324,14 @@ export class Backdrop {
       this.gradient.colorSpace = SRGBColorSpace;
       this.owned.push(this.gradient);
     } else if (p === 'solid' && state.glow > 0) {
-      // A background light: a warm pool on the wall behind the product, a little above its middle,
-      // falling off to the darker edge colour. The glass of a bottle shows it through the liquid.
+      // A background light: a warm pool on the wall behind the product, centred on its middle and
+      // wide enough to sit behind all of it, falling off to the darker edge colour. The glass of a
+      // bottle shows it through the liquid: centred higher (behind a perfume's cap) and narrower,
+      // the body of the flacon stood in front of near-black and looked murky.
       const c = createCanvas(512, 512);
       const ctx = context2d(c);
-      const centre = mix(state.color, '#c8b38c', 0.5 * state.glow), edge = mix(state.color, state.color2, 0.7);
-      const g = ctx.createRadialGradient(256, 236, 0, 256, 236, 266);
+      const centre = mix(state.color, GLOW_TINT, GLOW_SHARE * state.glow), edge = mix(state.color, state.color2, 0.7);
+      const g = ctx.createRadialGradient(256, 266, 0, 256, 266, 300);
       for (let i = 0; i <= POOL_STOPS; i++) g.addColorStop(i / POOL_STOPS, mix(edge, centre, pool(i / POOL_STOPS)));
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, 512, 512);

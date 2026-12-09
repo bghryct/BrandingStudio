@@ -1125,16 +1125,16 @@ export class ProductScene {
       if (this.backdropState.glow > 0 && this.backdropState.showGround) {
         const cam = this.camera.position, c = this.center;
         const turn = Math.atan2(cam.x - c.x, cam.z - c.z);
-        // The live pool's centre is a little above the middle of the frame and reaches about half
+        // The live pool's centre is just below the middle of the frame and reaches about 0.59 of
         // the frame's width: find where that ray meets the wall, and the frame's width there.
         const wallZ = -this.span * 2.2;
         const toLocal = (v: Vector3) => v.clone().sub(c).applyAxisAngle(new Vector3(0, 1, 0), -turn);
-        const eye = toLocal(cam), aim = toLocal(new Vector3(0, 0.08, 0.5).unproject(this.camera));
+        const eye = toLocal(cam), aim = toLocal(new Vector3(0, -0.04, 0.5).unproject(this.camera));
         const d = aim.sub(eye);
         const t = d.z < -1e-6 ? (wallZ - eye.z) / d.z : 0;
         const centreY = Math.max(this.span * 0.3, c.y + eye.y + d.y * t);
         const width = 2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect * Math.max(1, eye.z - wallZ);
-        cove = glowCove(this.backdropState, this.span, this.lighting.backdrop, centreY, width * 0.52);
+        cove = glowCove(this.backdropState, this.span, this.lighting.backdrop, centreY, width * 0.586);
         cove.position.set(c.x, -0.004, c.z);
         cove.rotation.y = turn;
         this.scene.add(cove);
