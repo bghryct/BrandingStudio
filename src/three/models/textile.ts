@@ -18,7 +18,7 @@ import { compose, applyComposite, installDetailBump, detailUniforms, dataTexture
 import { createCanvas, context2d } from '../texutil';
 import { Bag, type ModelInput, type ProductModel } from './common';
 import { assetMeshes, tiledNormal, type DetailMap } from '../assets';
-import { Vector2, type BufferGeometry, type Mesh } from 'three';
+import { BufferGeometry, CylinderGeometry, Float32BufferAttribute, LatheGeometry, Vector2, type Mesh } from 'three';
 import type { FinishKey, SurfaceTexture, SurfaceTextures } from '../types';
 
 type Method = 'screen' | 'dtg' | 'embroidery';
@@ -263,6 +263,75 @@ function maskCanvas(polys: P2[][], x0: number, y0: number, W: number, H: number,
 /* Tote bag                                                                     */
 /* -------------------------------------------------------------------------- */
 
+const smooth = (t: number) => t * t * (3 - 2 * t);
+
+/**
+ * A strap under load: straight from one end up to a round bar (centre `c`, radius `r`, its axis
+ * along z), over the top of it and straight down to the other end, in the XY plane.
+ */
+function strapPath(a: Vector2, b: Vector2, c: Vector2, r: number): Vector2[] {
+  // Where a line from a point outside the circle touches it, on the upper side.
+  const touch = (p: Vector2) => {
+    const d = p.clone().sub(c), len = d.length();
+    const phi = Math.atan2(d.y, d.x), off = Math.acos(Math.min(1, r / len));
+    const t1 = phi + off, t2 = phi - off;
+    return Math.sin(t1) > Math.sin(t2) ? t1 : t2;
+  };
+  const ta = touch(a), tb = touch(b);
+  const at = (th: number) => new Vector2(c.x + Math.cos(th) * r, c.y + Math.sin(th) * r);
+  const out: Vector2[] = [];
+  const N = 36, M = 18;
+  for (let i = 0; i < N; i++) out.push(a.clone().lerp(at(ta), i / N));
+  // Over the top, from the left touch point (angle > π/2) round to the right one (angle < π/2).
+  const ta2 = ta < 0 ? ta + Math.PI * 2 : ta, tb2 = tb > ta2 ? tb - Math.PI * 2 : tb;
+  for (let i = 0; i <= M; i++) out.push(at(ta2 + ((tb2 - ta2) * i) / M));
+  for (let i = 1; i <= N; i++) out.push(at(tb).lerp(b, i / N));
+  return out;
+}
+
+/**
+ * A flat strap along `path` (XY, z from `zAt(t)`), `hw` half wide and `ht` half thick. Its width
+ * lies across the path in the XY plane at the ends (flat against the bag) and turns to run along
+ * z where it rests over the bar (t = ½). UVs: u across, v along.
+ */
+function strapRibbon(path: Vector2[], zAt: (t: number) => number, hw: number, ht: number): BufferGeometry {
+  const n = path.length;
+  const P = path.map((p, i) => new Vector3(p.x, p.y, zAt(i / (n - 1))));
+  const pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [];
+  const Z = new Vector3(0, 0, 1);
+  const frames = P.map((p, i) => {
+    const T = P[Math.min(n - 1, i + 1)].clone().sub(P[Math.max(0, i - 1)]).normalize();
+    const N = new Vector3(-T.y, T.x, 0).normalize();
+    const k = smooth(Math.max(0, 1 - Math.abs(i / (n - 1) - 0.5) / 0.22));
+    const W = N.clone().multiplyScalar(Math.cos((k * Math.PI) / 2)).addScaledVector(Z, Math.sin((k * Math.PI) / 2)).normalize();
+    const Th = new Vector3().crossVectors(T, W).normalize();
+    return { p, W, Th };
+  });
+  // Four faces round the section, each its own strip (crisp edges).
+  for (const [sw, st, nW, nT] of [[1, 1, 0, 1], [-1, -1, 0, -1], [1, -1, 1, 0], [-1, 1, -1, 0]] as const) {
+    const start = pos.length / 3;
+    frames.forEach((f, i) => {
+      const e = (s1: number, s2: number) => f.p.clone().addScaledVector(f.W, s1 * hw).addScaledVector(f.Th, s2 * ht);
+      const nrm = f.W.clone().multiplyScalar(nW).addScaledVector(f.Th, nT).normalize();
+      const [a, b] = nT !== 0 ? [e(-1, st), e(1, st)] : [e(sw, -1), e(sw, 1)];
+      pos.push(a.x, a.y, a.z, b.x, b.y, b.z);
+      nor.push(nrm.x, nrm.y, nrm.z, nrm.x, nrm.y, nrm.z);
+      uv.push(0, i / (n - 1), 1, i / (n - 1));
+    });
+    for (let i = 0; i < n - 1; i++) {
+      const v = start + i * 2;
+      if (sw * st > 0) idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3);
+      else idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
+    }
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new Float32BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  return geo;
+}
+
 export function buildTote(input: ModelInput): ProductModel {
   const o = input.options;
   const g = toteGeometry(o);
@@ -305,28 +374,53 @@ export function buildTote(input: ModelInput): ProductModel {
     mats[side] = mat;
     bag.mesh(geo, mat, group);
   }
-  // Handles: flat straps sewn inside the top hem, one per side.
-  const strapShape = new Shape();
-  strapShape.moveTo(-g.handleW / 2, -mm(1));
-  strapShape.lineTo(g.handleW / 2, -mm(1));
-  strapShape.lineTo(g.handleW / 2, mm(1));
-  strapShape.lineTo(-g.handleW / 2, mm(1));
-  strapShape.closePath();
-  const drop = Math.min(g.handleL / 2 - mm(40), mm(330));
+  // Handles: webbing straps sewn inside the top hem. The bag hangs from them on a display stand's
+  // hook, so each strap pulls straight from its stitching up to the hook, turning a quarter twist
+  // as it goes to lie flat over the hook's arm beside the other one.
   const strapMat = fabricMaterial(fabric, 0.5);
   strapMat.color.set(mix(fabric, '#000000', 0.04));
   strapMat.roughness = 0.9; strapMat.metalness = 0;
+  strapMat.side = DoubleSide;
   detail(bag, strapMat, 'canvas', 2, 40, 0.8, input.anisotropy, 'tote-strap');
+  const body = new Box3().setFromObject(group);
+  const half = Math.max(mm(20), Math.abs(body.min.z), Math.abs(body.max.z));
+  const sewn = mm(40);
+  const ax = g.W * 0.25, ay = g.H - mm(35);
+  const reach = Math.max(mm(90), (g.handleL - 2 * sewn) / 2);
+  const apexY = ay + Math.sqrt(Math.max(mm(70) ** 2, reach * reach - ax * ax));
+  const hookR = mm(9), thick = mm(1.6);
+  const hung = new Group();
   for (const sign of [1, -1]) {
-    const z = sign * mm(3);
-    const x1 = -g.W * 0.25, x2 = g.W * 0.25;
-    const curve = new CatmullRomCurve3([
-      new Vector3(x1, g.H - mm(35), z), new Vector3(x1 - mm(6), g.H + drop * 0.35, z + sign * mm(8)), new Vector3(x1 * 0.55, g.H + drop * 0.85, z + sign * mm(14)),
-      new Vector3(0, g.H + drop, z + sign * mm(16)), new Vector3(x2 * 0.55, g.H + drop * 0.85, z + sign * mm(14)), new Vector3(x2 + mm(6), g.H + drop * 0.35, z + sign * mm(8)), new Vector3(x2, g.H - mm(35), z),
-    ]);
-    const geo = new ExtrudeGeometry(strapShape, { steps: 120, extrudePath: curve, bevelEnabled: false });
-    bag.mesh(geo, strapMat, group);
+    const path = strapPath(new Vector2(-ax, ay - sewn * 0.5), new Vector2(ax, ay - sewn * 0.5), new Vector2(0, apexY), hookR + thick / 2 + mm(1.2));
+    const zAt = (t: number) => { const k = smooth(Math.min(1, Math.abs(t - 0.5) / 0.5)); return sign * (mm(3) * k + g.handleW * 0.52 * (1 - k)); };
+    bag.mesh(strapRibbon(path, zAt, g.handleW / 2, thick / 2), strapMat, hung);
   }
+  // Lift the bag (and its straps) clear of the floor, hanging.
+  const lift = mm(110) - body.min.y;
+  for (const m of [...group.children]) hung.add(m);
+  hung.position.y = lift;
+  group.add(hung);
+  // The stand: a weighted round base, a slim upright behind the bag and an arm out over it.
+  const steel = new MeshPhysicalMaterial({ color: new Color('#1d1e20'), roughness: 0.48, metalness: 0.6, clearcoat: 0.25, clearcoatRoughness: 0.4 });
+  bag.add(steel);
+  const poleZ = -(half + mm(80)), topY = apexY + lift;
+  const base = bag.mesh(new LatheGeometry([new Vector2(0, 0), new Vector2(mm(168), 0), new Vector2(mm(172), mm(3)), new Vector2(mm(172), mm(9)), new Vector2(mm(166), mm(13)), new Vector2(0, mm(13))], 72), steel, group);
+  base.position.set(0, 0, poleZ);
+  const pole = bag.mesh(new CylinderGeometry(mm(11), mm(11), topY - mm(13), 24), steel, group);
+  pole.position.set(0, mm(13) + (topY - mm(13)) / 2, poleZ);
+  const armLen = -poleZ + mm(70);
+  const arm = bag.mesh(new CylinderGeometry(hookR, hookR, armLen, 20), steel, group);
+  arm.rotation.x = Math.PI / 2;
+  arm.position.set(0, topY, poleZ + armLen / 2);
+  const elbow = bag.mesh(new SphereGeometry(mm(13), 20, 12), steel, group);
+  elbow.position.set(0, topY, poleZ);
+  // The arm's end turns up so the straps can't slide off, finished with a ball.
+  const up = bag.mesh(new CylinderGeometry(hookR, hookR, mm(34), 16), steel, group);
+  up.position.set(0, topY + mm(17), poleZ + armLen);
+  const knob = bag.mesh(new SphereGeometry(hookR * 1.35, 20, 12), steel, group);
+  knob.position.set(0, topY + mm(36), poleZ + armLen);
+  const bend = bag.mesh(new SphereGeometry(hookR, 16, 10), steel, group);
+  bend.position.set(0, topY, poleZ + armLen);
   return {
     group,
     info: {},
