@@ -243,13 +243,14 @@ export function shownAs(products: Product[], copy: BrandCopy): Map<string, { tit
     const onPack = nameOnPack(p, copy.variants);
     const i = onPack ? copy.variants.indexOf(onPack) : -1;
     const said = (i >= 0 ? copy.variantDescriptors?.[i] : '') || copy.descriptor;
-    out.set(p.id, onPack ? { title: onPack, sub: (said ? packDescriptor(p, said) : '') || kind } : { title: p.name, sub: kind });
+    // A product named for its kind ("Tote bag") gets no second line saying it again.
+    out.set(p.id, onPack ? { title: onPack, sub: (said ? packDescriptor(p, said) : '') || kind } : { title: p.name, sub: p.name.trim().toLowerCase() === kind.toLowerCase() ? '' : kind });
   }
   const seen = new Map<string, number>();
   for (const v of out.values()) seen.set(v.title, (seen.get(v.title) ?? 0) + 1);
   for (const p of products) {
     const v = out.get(p.id)!;
-    if ((seen.get(v.title) ?? 0) > 1 && v.sub !== getTemplate(p.template).name) v.sub = `${v.sub} · ${getTemplate(p.template).name}`;
+    if ((seen.get(v.title) ?? 0) > 1 && v.sub !== getTemplate(p.template).name) v.sub = v.sub ? `${v.sub} · ${getTemplate(p.template).name}` : getTemplate(p.template).name;
   }
   return out;
 }

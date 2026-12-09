@@ -9,7 +9,7 @@
  * (assets as blob URLs, the stylesheet inline).
  */
 import type { Product, Project } from '../model/types';
-import { brandCopy } from '../model/brands';
+import { brandCopy, genericCopy } from '../model/brands';
 import { brandColors } from '../engine/generators/logo';
 import { capsLabels, ensureFamily, getFace, getFamily } from '../engine/fonts';
 import { luminance } from '../lib/color';
@@ -38,8 +38,9 @@ export interface WebsiteOptions {
 const SOLD = new Set(['Cans', 'Bottles', 'Beauty', 'Boxes', 'Packaging', 'Bags', 'Apparel', 'Drinkware']);
 const MAX_PRODUCTS = 8;
 
+/** A mailer is the box an order ships in, not something on the shop page. */
 export const siteProducts = (project: Project): Product[] =>
-  project.products.filter((p) => SOLD.has(getTemplate(p.template).category)).slice(0, MAX_PRODUCTS);
+  project.products.filter((p) => SOLD.has(getTemplate(p.template).category) && p.template !== 'mailer').slice(0, MAX_PRODUCTS);
 
 /** Files the site will have (for the package estimate): page, styles, logos, fonts and licences, shots. */
 export function siteFileCount(project: Project, shots: boolean): number {
@@ -361,7 +362,7 @@ ${styles}
   <div class="band" aria-hidden="true"><div class="track">${band}</div></div>
 ${m.products.length ? `  <section id="range">
     <div class="wrap">
-      <div class="intro"><div class="eyebrow">The range</div><h2>${esc(tagline || `Made by ${name}`)}</h2></div>
+      <div class="intro"><div class="eyebrow">The range</div><h2>${esc(tagline && tagline !== claim ? tagline : `Made by ${name}`)}</h2></div>
       <div class="grid" style="--cols: ${m.products.length <= 3 ? 3 : m.products.length === 4 ? 4 : m.products.length <= 6 ? 3 : 4}">
 ${cards}
       </div>
@@ -381,7 +382,7 @@ ${values}
   <section class="contact" id="contact">
     <div class="wrap">
       <div class="panel">
-        <div><div class="eyebrow" style="color: var(--accent)">Say hello</div><h2>${esc(ct.name ? `Talk to ${ct.name.split(' ')[0]}` : `Talk to ${name}`)}</h2><p class="lead">${esc(ct.title ? `${ct.title} at ${name.replace(/\.+$/, '')}. ` : '')}Questions, wholesale, collaborations: we read everything.</p>${ct.email ? `<div class="actions"><a class="btn" href="mailto:${esc(ct.email)}">Write to us</a></div>` : ''}</div>
+        <div><div class="eyebrow" style="color: var(--accent)">Say hello</div><h2>${esc(ct.name && ct.name !== genericCopy(kit).contact.name ? `Talk to ${ct.name.split(' ')[0]}` : `Talk to ${name}`)}</h2><p class="lead">${esc(ct.title ? `${ct.title} at ${name.replace(/\.+$/, '')}. ` : '')}Questions, wholesale, collaborations: we read everything.</p>${ct.email ? `<div class="actions"><a class="btn" href="mailto:${esc(ct.email)}">Write to us</a></div>` : ''}</div>
         <dl>
           ${contactRows}
         </dl>
