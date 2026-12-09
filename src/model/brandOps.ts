@@ -3,7 +3,8 @@
  * with it; applying another kit maps colours by palette role and typefaces by slot.
  */
 import type { Draft } from 'immer';
-import type { BrandKit, Project, Swatch } from './types';
+import type { BrandCopy, BrandKit, Project, Swatch } from './types';
+import { presetOfKit } from './brands';
 import { useStore } from '../store/store';
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -84,9 +85,36 @@ export function applyKit(kit: BrandKit, opts: { keepName?: boolean } = {}) {
   s.update((d) => {
     recolorAll(d, map);
     refontAll(d, fonts);
-    const name = d.brand.name, tagline = d.brand.tagline, asset = d.brand.logo.assetId;
+    const name = d.brand.name, tagline = d.brand.tagline, asset = d.brand.logo.assetId, copy = d.brand.copy;
     d.brand = JSON.parse(JSON.stringify(kit));
-    if (opts.keepName) { d.brand.name = name; d.brand.tagline = tagline; }
+    // Keeping the name keeps the brand's own words too.
+    if (opts.keepName) { d.brand.name = name; d.brand.tagline = tagline; if (copy) d.brand.copy = copy; }
     d.brand.logo.assetId = asset;
   });
+}
+
+const initial = (name: string) => (Array.from(name.trim())[0] ?? '').toUpperCase();
+
+const filled = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
+
+/**
+ * Rename the brand; a monogram that was the old name's initial follows the new name. A starter
+ * brand's copy is found by its name, so renaming one keeps that copy as the brand's own (the web
+ * address and email are left to follow the new name).
+ */
+export function renameKit(k: BrandKit, name: string) {
+  if (!k.logo.monogram || k.logo.monogram === initial(k.name)) k.logo.monogram = initial(name) || k.logo.monogram;
+  const preset = presetOfKit(k);
+  if (preset && preset.kit.name.trim().toLowerCase() !== name.trim().toLowerCase()) {
+    const c = preset.copy, own = k.copy ?? {};
+    const copy: Partial<BrandCopy> = {
+      variants: own.variants?.some(filled) ? own.variants : [...c.variants],
+      descriptor: c.descriptor, blurb: c.blurb, ingredients: c.ingredients, claim: c.claim,
+      contact: { ...c.contact, email: '' },
+    };
+    for (const f of ['descriptor', 'blurb', 'ingredients', 'claim', 'web'] as const) if (filled(own[f])) copy[f] = own[f];
+    if (own.contact) for (const f of ['name', 'title', 'phone', 'email', 'address'] as const) if (filled(own.contact[f])) copy.contact![f] = own.contact[f];
+    k.copy = copy;
+  }
+  k.name = name;
 }

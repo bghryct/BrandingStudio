@@ -10,13 +10,13 @@ import { primsToSvg } from '../../render/svgString';
 import { makeLogo } from '../../model/factory';
 import { getFamily, useFontStore, cssFamily, ensureFamily, familyOptions, familyValue } from '../../engine/fonts';
 import { importFiles } from '../importFiles';
-import { applyKit, setKitFont, setPaletteColor } from '../../model/brandOps';
+import { applyKit, renameKit, setKitFont, setPaletteColor } from '../../model/brandOps';
 import { nearestSpot } from '../../lib/spots';
 import { cmykToHex, rgbToCmyk } from '../../lib/color';
 import { uid } from '../../lib/random';
 import { BRAND_PRESETS } from '../../model/brands';
 import { createStarterProject } from '../../model/defaults';
-import { designProduct } from '../../engine/designer';
+import { redesignAllProducts } from '../redesign';
 import { useDesignStyle } from './ProductPanel';
 
 const ROLES: { value: ColorRole; label: string }[] = [
@@ -56,7 +56,7 @@ export function BrandPanel() {
   return (
     <div>
       <Section title="Identity" id="brand-id">
-        <TextInput label="Brand name" value={kit.name} onChange={(v) => setKit((k) => { k.name = v; }, false)} />
+        <TextInput label="Brand name" value={kit.name} onChange={(v) => setKit((k) => { renameKit(k, v); }, false)} />
         <TextInput label="Tagline" value={kit.tagline} onChange={(v) => setKit((k) => { k.tagline = v; }, false)} />
         <Hint>Logos follow the name; text frames can use {'{brand}'} and {'{tagline}'}.</Hint>
       </Section>
@@ -133,15 +133,7 @@ export function BrandPanel() {
             </div>
           </div>
         ))}
-        <Button className="w-full" onClick={() => {
-          const style = BRAND_PRESETS.find((b) => b.id === useDesignStyle.getState().style) ?? BRAND_PRESETS[0];
-          const p = s().project;
-          s().update((d) => {
-            d.products.forEach((prod, i) => { prod.surfaces = designProduct(p.products[i], { kit: p.brand, copy: style.copy, look: style.look, variant: i }) as typeof prod.surfaces; });
-          });
-          s().select([]);
-          s().notify('Every product redesigned from the kit — ⌘Z to undo.');
-        }}><Wand2 size={12} /> Redesign every product from the kit</Button>
+        <Button className="w-full" onClick={() => { void redesignAllProducts().then(() => s().notify('Every product redesigned from the kit — ⌘Z to undo.')); }}><Wand2 size={12} /> Redesign every product from the kit</Button>
       </Section>
     </div>
   );
@@ -155,7 +147,7 @@ function SwatchRow({ sw }: { sw: Swatch }) {
   return (
     <div className="space-y-1.5 rounded-md border border-ink-700 p-2">
       <div className="flex items-end gap-1.5">
-        <div className="w-[88px] shrink-0"><ColorField value={sw.hex} onChange={(v) => v && setPaletteColor(sw.id, v)} /></div>
+        <div className="w-[88px] shrink-0"><ColorField hex value={sw.hex} onChange={(v) => v && setPaletteColor(sw.id, v)} /></div>
         <div className="min-w-0 flex-1"><TextInput value={sw.name} onChange={(v) => set((x) => { x.name = v; }, false)} /></div>
         <button type="button" title="Remove colour" className="mb-1 inline-flex h-6 w-6 items-center justify-center rounded text-ink-400 hover:bg-ink-700 hover:text-ink-100" onClick={() => s().update((d) => { d.brand.palette = d.brand.palette.filter((q) => q.id !== sw.id); })}><Trash size={12} /></button>
       </div>

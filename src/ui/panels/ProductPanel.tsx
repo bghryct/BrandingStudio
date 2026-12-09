@@ -1,14 +1,20 @@
-import React from 'react';
-import { Copy, Trash, Wand2 } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { ArrowRight, Copy, Eye, SwatchBook, Trash, Wand2 } from 'lucide-react';
 import { useStore } from '../../store/store';
 import { productOf } from '../../model/surfaces';
 import { dielineOf, getTemplate, optionsOf } from '../../products';
 import type { OptionSpec } from '../../products/types';
 import type { OptionValue, Product, Unit } from '../../model/types';
 import { Section, NumberField, Slider, Select, Toggle, ColorField, TextInput, Button, Hint, Row, Segmented } from '../controls';
-import { BRAND_PRESETS } from '../../model/brands';
+import { BRAND_PRESETS, brandCopy, lookLabel } from '../../model/brands';
+import { resolveBook } from '../../render/book/settings';
 import { designProduct } from '../../engine/designer';
 import { create } from 'zustand';
+import { rangeable, rangeNoun } from '../../engine/flavours';
+import { RangeDialog } from '../RangeDialog';
+import { faintInk, fixFaintInk } from '../../engine/inkCheck';
+import { Palette } from '../../engine/designer';
+import type { Project } from '../../model/types';
 
 const GROUP_ORDER: OptionSpec['group'][] = ['Size', 'Construction', 'Material', 'Print', 'Contents', 'Closure'];
 
@@ -31,10 +37,15 @@ function ProductControls({ product, unit }: { product: Product; unit: Unit }) {
   const set = (key: string, v: OptionValue, history = true) => s().setOption(product.id, key, v, { history });
   const groups = GROUP_ORDER.map((g) => ({ g, items: t.options.filter((x) => x.group === g && (!x.when || x.when(o))) })).filter((x) => x.items.length);
   const style = useDesignStyle();
+  const [ranging, setRanging] = useState(false);
+  const canRange = rangeable(product.template);
+  const noun = rangeNoun(product.template);
   return (
     <div>
+      {ranging && <RangeDialog productId={product.id} onClose={() => setRanging(false)} />}
       <Section title={t.name} id="prod-head" right={
         <div className="flex">
+          {canRange && <button type="button" title={`Make a range: this design in several ${noun.many}`} className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-300 hover:bg-ink-700" onClick={() => setRanging(true)}><SwatchBook size={13} /></button>}
           <button type="button" title="Duplicate product" className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-300 hover:bg-ink-700" onClick={() => s().duplicateProduct(product.id)}><Copy size={13} /></button>
           <button type="button" title="Delete product" className="inline-flex h-6 w-6 items-center justify-center rounded text-ink-300 hover:bg-ink-700" onClick={() => { if (confirm(`Delete “${product.name}” and its artwork?`)) s().deleteProduct(product.id); }}><Trash size={13} /></button>
         </div>
@@ -49,6 +60,7 @@ function ProductControls({ product, unit }: { product: Product; unit: Unit }) {
             </React.Fragment>
           ))}
         </div>
+        <FaintInkNotice product={product} />
       </Section>
       {groups.map(({ g, items }) => (
         <Section key={g} title={g === 'Size' ? 'Size & dieline' : g} id={`prod-${g}`}>
@@ -67,9 +79,15 @@ function ProductControls({ product, unit }: { product: Product; unit: Unit }) {
           </div>
         )}
       </Section>
+      {canRange && (
+        <Section title="Range" id="prod-range">
+          <p className="text-[10.5px] leading-snug text-ink-400">This design in several {noun.many}, each with its own name and colour: the colour of the pack, with its tints and mixes, changes; the layout stays. Previewed flat and as a 3D line-up first.</p>
+          <Button className="w-full" onClick={() => setRanging(true)}><SwatchBook size={12} /> Make a range of {noun.many}…</Button>
+        </Section>
+      )}
       <Section title="Starter design" id="prod-design" defaultOpen={false}>
         <p className="text-[10.5px] leading-snug text-ink-400">Lay this product out again from the brand kit: hero front, back panel copy and barcode, side wordmarks, logos on lids. Undo restores your artwork.</p>
-        <Select label="Look" value={style.style} options={BRAND_PRESETS.map((b) => ({ value: b.id, label: `${b.label} look` }))} onChange={(v) => useDesignStyle.setState({ style: v })} />
+        <Select label="Look" value={style.style} options={BRAND_PRESETS.map((b) => ({ value: b.id, label: lookLabel(b.id) }))} onChange={(v) => useDesignStyle.setState({ style: v })} />
         <Row>
           <Segmented value={String(style.variant % 4)} onChange={(v) => useDesignStyle.setState({ variant: Number(v) })} options={[0, 1, 2, 3].map((i) => ({ value: String(i), label: `Var ${i + 1}` }))} />
         </Row>
@@ -77,12 +95,51 @@ function ProductControls({ product, unit }: { product: Product; unit: Unit }) {
           const preset = BRAND_PRESETS.find((b) => b.id === style.style) ?? BRAND_PRESETS[0];
           const p = s().project.products.find((x) => x.id === product.id);
           if (!p) return;
-          const art = designProduct(p, { kit: s().project.brand, copy: preset.copy, look: preset.look, variant: style.variant });
+          const art = designProduct(p, { kit: s().project.brand, copy: brandCopy(s().project.brand), look: preset.look, variant: style.variant, story: resolveBook(s().project) });
           s().update((d) => { const q = d.products.find((x) => x.id === product.id); if (q) q.surfaces = art; });
           s().select([]);
           s().notify('Starter design applied — ⌘Z to undo.');
         }}><Wand2 size={12} /> Redesign this product</Button>
       </Section>
+    </div>
+  );
+}
+
+/**
+ * Type or logos that vanish into what they're printed on (usually after the fabric, board or can
+ * finish changed), with a one-click re-ink in the brand colour that reads on it.
+ */
+function FaintInkNotice({ product }: { product: Product }) {
+  const brand = useStore((st) => st.project.brand);
+  const items = useMemo(() => faintInk({ ...useStore.getState().project, brand }, product), [product, brand]);
+  if (!items.length) return null;
+  const ink = new Palette(brand).ink(items[0].ground);
+  const names = items.slice(0, 4).map((it) => `${it.name} (${it.surface.toLowerCase()})`);
+  const more = items.length - names.length;
+  const ground = items[0].ground;
+  const chip = (color: string, label: string) => (
+    <span title={label} className="inline-flex h-7 w-10 items-center justify-center rounded border border-ink-600 text-[13px] font-semibold" style={{ background: ground, color }}>Aa</span>
+  );
+  return (
+    <div className="space-y-2 rounded-md border border-[#d8b04a]/40 bg-[#d8b04a]/10 p-2.5" role="status">
+      <div className="flex items-start gap-2 text-[11px] leading-snug text-ink-100">
+        <Eye size={13} className="mt-px shrink-0 text-gold" />
+        <span>
+          {items.length === 1 ? 'One item barely shows' : `${items.length} items barely show`} on what {items.length === 1 ? 'it’s' : 'they’re'} printed on:{' '}
+          <span className="text-ink-300">{names.join(', ')}{more > 0 ? ` and ${more} more` : ''}.</span>
+        </span>
+      </div>
+      <div className="flex items-center gap-2">
+        {chip(items[0].color, `Now: ${items[0].color} on ${ground}`)}
+        <ArrowRight size={12} className="text-ink-400" />
+        {chip(ink, `Re-inked: ${ink} on ${ground}`)}
+        <Button className="ml-auto" onClick={() => {
+          const s = useStore.getState();
+          let n = 0;
+          s.update((d) => { const p = d.products.find((x) => x.id === product.id); if (p) n = fixFaintInk(d as Project, p, items); });
+          s.notify(`Re-inked ${n} item${n === 1 ? '' : 's'} so ${n === 1 ? 'it shows' : 'they show'} — ⌘Z to undo.`);
+        }}>Re-ink</Button>
+      </div>
     </div>
   );
 }

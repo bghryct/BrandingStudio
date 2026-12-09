@@ -18,7 +18,11 @@ export interface LogoContext extends GenContext {
 export const LOGO_MARKS: { value: LogoMark; label: string }[] = [
   { value: 'circle', label: 'Monogram circle' }, { value: 'arch', label: 'Arch' }, { value: 'leaf', label: 'Leaf' },
   { value: 'wave', label: 'Waves' }, { value: 'sun', label: 'Sun' }, { value: 'star', label: 'Sparkle' },
-  { value: 'drop', label: 'Drop' }, { value: 'bolt', label: 'Bolt' }, { value: 'diamond', label: 'Diamond' }, { value: 'none', label: 'No mark' },
+  { value: 'drop', label: 'Drop' }, { value: 'bolt', label: 'Bolt' }, { value: 'diamond', label: 'Diamond' },
+  { value: 'square', label: 'Monogram square' }, { value: 'hexagon', label: 'Hexagon' }, { value: 'shield', label: 'Shield' },
+  { value: 'mountain', label: 'Mountain' }, { value: 'flower', label: 'Flower' }, { value: 'flame', label: 'Flame' },
+  { value: 'crown', label: 'Crown' }, { value: 'heart', label: 'Heart' }, { value: 'ring', label: 'Orbit' }, { value: 'spark', label: 'Spark' },
+  { value: 'none', label: 'No mark' },
 ];
 
 const f = (n: number) => +n.toFixed(2);
@@ -114,10 +118,87 @@ function markPrims(mark: LogoMark, x: number, y: number, s: number, color: strin
       out.push({ t: 'path', d: d(1), fill: color }, { t: 'path', d: d(0.55), fill: null, stroke: knock, strokeWidth: s * 0.04 });
       break;
     }
+    case 'square': {
+      // A rounded square with the monogram knocked out.
+      const k = s * 0.92, rr = k * 0.22, x0 = cx - k / 2, y0 = cy - k / 2;
+      out.push({ t: 'path', d: `M${f(x0 + rr)} ${f(y0)}H${f(x0 + k - rr)}Q${f(x0 + k)} ${f(y0)} ${f(x0 + k)} ${f(y0 + rr)}V${f(y0 + k - rr)}Q${f(x0 + k)} ${f(y0 + k)} ${f(x0 + k - rr)} ${f(y0 + k)}H${f(x0 + rr)}Q${f(x0)} ${f(y0 + k)} ${f(x0)} ${f(y0 + k - rr)}V${f(y0 + rr)}Q${f(x0)} ${f(y0)} ${f(x0 + rr)} ${f(y0)}Z`, fill: color });
+      const g = glyph(s * 0.54, knock);
+      if (g) out.push(g);
+      break;
+    }
+    case 'hexagon': {
+      let d = '';
+      for (let k = 0; k < 6; k++) { const a = -Math.PI / 2 + (k / 6) * Math.PI * 2; d += `${k ? 'L' : 'M'}${f(cx + Math.cos(a) * r)} ${f(cy + Math.sin(a) * r)}`; }
+      out.push({ t: 'path', d: d + 'Z', fill: color });
+      const g = glyph(s * 0.48, knock);
+      if (g) out.push(g);
+      break;
+    }
+    case 'shield': {
+      const w = s * 0.82, x0 = cx - w / 2;
+      out.push({ t: 'path', d: `M${f(x0)} ${f(y + s * 0.06)}H${f(x0 + w)}V${f(y + s * 0.5)}C${f(x0 + w)} ${f(y + s * 0.76)} ${f(cx + w * 0.18)} ${f(y + s * 0.9)} ${f(cx)} ${f(y + s)}C${f(cx - w * 0.18)} ${f(y + s * 0.9)} ${f(x0)} ${f(y + s * 0.76)} ${f(x0)} ${f(y + s * 0.5)}Z`, fill: color });
+      const g = glyph(s * 0.46, knock, -s * 0.04);
+      if (g) out.push(g);
+      break;
+    }
+    case 'mountain': {
+      out.push({ t: 'path', d: `M${f(x)} ${f(y + s * 0.88)}L${f(x + s * 0.36)} ${f(y + s * 0.2)}L${f(x + s * 0.56)} ${f(y + s * 0.56)}L${f(x + s * 0.7)} ${f(y + s * 0.36)}L${f(x + s)} ${f(y + s * 0.88)}Z`, fill: color });
+      // Snow cap knocked out of the high peak.
+      out.push({ t: 'path', d: `M${f(x + s * 0.27)} ${f(y + s * 0.37)}L${f(x + s * 0.36)} ${f(y + s * 0.2)}L${f(x + s * 0.45)} ${f(y + s * 0.37)}L${f(x + s * 0.4)} ${f(y + s * 0.33)}L${f(x + s * 0.36)} ${f(y + s * 0.39)}L${f(x + s * 0.32)} ${f(y + s * 0.33)}Z`, fill: knock });
+      break;
+    }
+    case 'flower': {
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        out.push({ t: 'path', d: ellipsePath(cx + Math.cos(a) * r * 0.5, cy + Math.sin(a) * r * 0.5, r * 0.36, r * 0.36), fill: color });
+      }
+      out.push({ t: 'path', d: circlePath(cx, cy, r * 0.26), fill: knock });
+      break;
+    }
+    case 'flame': {
+      out.push({ t: 'path', d: `M${f(cx)} ${f(y)}C${f(cx + r * 0.3)} ${f(y + s * 0.22)} ${f(cx + r * 0.85)} ${f(y + s * 0.42)} ${f(cx + r * 0.8)} ${f(y + s * 0.68)}C${f(cx + r * 0.76)} ${f(y + s * 0.9)} ${f(cx + r * 0.38)} ${f(y + s)} ${f(cx)} ${f(y + s)}C${f(cx - r * 0.38)} ${f(y + s)} ${f(cx - r * 0.76)} ${f(y + s * 0.9)} ${f(cx - r * 0.8)} ${f(y + s * 0.68)}C${f(cx - r * 0.82)} ${f(y + s * 0.5)} ${f(cx - r * 0.5)} ${f(y + s * 0.42)} ${f(cx - r * 0.3)} ${f(y + s * 0.28)}C${f(cx - r * 0.2)} ${f(y + s * 0.42)} ${f(cx - r * 0.05)} ${f(y + s * 0.46)} ${f(cx + r * 0.04)} ${f(y + s * 0.4)}C${f(cx + r * 0.16)} ${f(y + s * 0.3)} ${f(cx + r * 0.08)} ${f(y + s * 0.14)} ${f(cx)} ${f(y)}Z`, fill: color });
+      out.push({ t: 'path', d: `M${f(cx)} ${f(y + s * 0.6)}C${f(cx + r * 0.3)} ${f(y + s * 0.72)} ${f(cx + r * 0.34)} ${f(y + s * 0.86)} ${f(cx)} ${f(y + s * 0.92)}C${f(cx - r * 0.34)} ${f(y + s * 0.86)} ${f(cx - r * 0.3)} ${f(y + s * 0.72)} ${f(cx)} ${f(y + s * 0.6)}Z`, fill: knock });
+      break;
+    }
+    case 'crown': {
+      out.push({ t: 'path', d: `M${f(x + s * 0.06)} ${f(y + s * 0.3)}L${f(x + s * 0.3)} ${f(y + s * 0.55)}L${f(cx)} ${f(y + s * 0.18)}L${f(x + s * 0.7)} ${f(y + s * 0.55)}L${f(x + s * 0.94)} ${f(y + s * 0.3)}L${f(x + s * 0.84)} ${f(y + s * 0.78)}H${f(x + s * 0.16)}Z`, fill: color });
+      out.push({ t: 'path', d: rectPath(x + s * 0.16, y + s * 0.83, s * 0.68, s * 0.09), fill: color });
+      for (const px of [0.06, 0.5, 0.94]) out.push({ t: 'path', d: circlePath(x + s * px, y + s * (px === 0.5 ? 0.14 : 0.26), s * 0.055), fill: color });
+      break;
+    }
+    case 'heart': {
+      out.push({ t: 'path', d: `M${f(cx)} ${f(y + s * 0.92)}C${f(x + s * 0.2)} ${f(y + s * 0.66)} ${f(x)} ${f(y + s * 0.48)} ${f(x)} ${f(y + s * 0.3)}C${f(x)} ${f(y + s * 0.12)} ${f(x + s * 0.14)} ${f(y + s * 0.04)} ${f(x + s * 0.28)} ${f(y + s * 0.04)}C${f(x + s * 0.39)} ${f(y + s * 0.04)} ${f(x + s * 0.46)} ${f(y + s * 0.1)} ${f(cx)} ${f(y + s * 0.2)}C${f(x + s * 0.54)} ${f(y + s * 0.1)} ${f(x + s * 0.61)} ${f(y + s * 0.04)} ${f(x + s * 0.72)} ${f(y + s * 0.04)}C${f(x + s * 0.86)} ${f(y + s * 0.04)} ${f(x + s)} ${f(y + s * 0.12)} ${f(x + s)} ${f(y + s * 0.3)}C${f(x + s)} ${f(y + s * 0.48)} ${f(x + s * 0.8)} ${f(y + s * 0.66)} ${f(cx)} ${f(y + s * 0.92)}Z`, fill: color });
+      break;
+    }
+    case 'ring': {
+      // An orbit: a ring with a planet on it.
+      out.push({ t: 'path', d: circlePath(cx, cy, r * 0.78), fill: null, stroke: color, strokeWidth: s * 0.13 });
+      out.push({ t: 'path', d: circlePath(cx + r * 0.55, cy - r * 0.55, r * 0.24), fill: color });
+      out.push({ t: 'path', d: circlePath(cx + r * 0.55, cy - r * 0.55, r * 0.24), fill: null, stroke: knock, strokeWidth: s * 0.035 });
+      break;
+    }
+    case 'spark': {
+      for (let k = 0; k < 4; k++) {
+        const a = (k / 4) * Math.PI;
+        out.push({ t: 'path', d: `M${f(cx - Math.cos(a) * r)} ${f(cy - Math.sin(a) * r)}L${f(cx + Math.cos(a) * r)} ${f(cy + Math.sin(a) * r)}`, fill: null, stroke: color, strokeWidth: s * 0.15, cap: 'round' });
+      }
+      break;
+    }
     case 'none':
       break;
   }
   return out;
+}
+
+/**
+ * The brand's mark alone in the square (0, 0, s), in one colour with its details in `knock`
+ * (for the mark-repeat pattern). A brand without a mark repeats its monogram circle.
+ */
+export function brandMarkPrims(brand: BrandKit, s: number, color: string, knock: string, ctx: GenContext): Prim[] {
+  const name = brand.name.trim() || 'Brand';
+  const font = ctx.font(brand.fonts.headline, brand.logo.weight, false);
+  const letter = (brand.logo.monogram || name[0] || 'B').slice(0, 2);
+  return markPrims(brand.logo.mark === 'none' ? 'circle' : brand.logo.mark, 0, 0, s, color, knock, letter, font, ctx);
 }
 
 /** A line of type fitted into a box (shrinks to fit width and height). */

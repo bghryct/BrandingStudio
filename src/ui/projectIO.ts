@@ -3,14 +3,16 @@ import { useStore } from '../store/store';
 import { normalizeProject } from '../model/normalize';
 import { idbGet, idbKeys } from '../lib/idb';
 import { faceBytes, restoreUploadedFont, getFace, hasFamily, familiesUsed, aliasLegacyFamily } from '../engine/fonts';
+import { mediaBlob, putMedia } from '../engine/media';
 
-/** Portable project file: the project (images embedded as data URLs) plus uploaded font bytes. */
+/** Portable project file: the project (images embedded as data URLs) plus uploaded font bytes and the film's video and music. */
 interface ProjectFile {
   format: 'branding-studio';
   version: 1;
   savedAt: string;
   project: Project;
   fonts: { id: string; fileName: string; data: string }[];
+  media?: { id: string; mime: string; data: string }[];
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -48,22 +50,39 @@ export function saveProjectFile(project: Project): Promise<void> {
   });
 }
 
-async function writeProjectFile(project: Project) {
+/**
+ * The project file (.brand.json) as a Blob: the project with its uploaded fonts. Fonts that aren't
+ * in this browser are left out and their names pushed to `missing` when given.
+ */
+export async function projectFileBlob(project: Project, missing?: string[]): Promise<Blob> {
   // Font bytes come from memory, or from this browser's storage for a face not loaded yet (a save
   // right after opening used to leave those fonts out without a word).
   const fonts: ProjectFile['fonts'] = [];
-  const left: string[] = [];
   for (const f of Array.isArray(project.fonts) ? project.fonts : []) {
     let bytes = faceBytes(f.id);
     if (!bytes) bytes = (await idbGet<{ bytes: Uint8Array }>('fonts', f.id).catch(() => undefined))?.bytes ?? null;
     if (bytes) fonts.push({ id: f.id, fileName: f.fileName, data: toBase64(new Uint8Array(bytes)) });
-    else left.push(f.family || f.fileName);
+    else missing?.push(f.family || f.fileName);
   }
-  const file: ProjectFile = { format: 'branding-studio', version: 1, savedAt: new Date().toISOString(), project, fonts };
+  // Uploaded videos and music (the film's and the library's) that this browser has; others are left out of the file.
+  const media: NonNullable<ProjectFile['media']> = [];
+  for (const m of project.media ?? []) {
+    const blob = await mediaBlob(m.id).catch(() => null);
+    if (blob) media.push({ id: m.id, mime: blob.type || m.mime, data: toBase64(new Uint8Array(await blob.arrayBuffer())) });
+    else missing?.push(m.name);
+  }
+  const kept = new Set(media.map((m) => m.id));
+  const saved = project.media ? { ...project, media: project.media.filter((m) => kept.has(m.id)) } : project;
+  const file: ProjectFile = { format: 'branding-studio', version: 1, savedAt: new Date().toISOString(), project: saved, fonts, media };
   let json: string;
   try { json = JSON.stringify(file); } catch { throw new Error('the project is too large to write as one file'); }
-  downloadBlob(new Blob([json], { type: 'application/json' }), `${safeName(project.name)}.brand.json`);
-  if (left.length) useStore.getState().notify(`Saved, but without ${left.join(', ')}: ${left.length === 1 ? 'that font isn’t' : 'those fonts aren’t'} in this browser. Upload ${left.length === 1 ? 'it' : 'them'} again to include ${left.length === 1 ? 'it' : 'them'}.`, 'error');
+  return new Blob([json], { type: 'application/json' });
+}
+
+async function writeProjectFile(project: Project) {
+  const left: string[] = [];
+  downloadBlob(await projectFileBlob(project, left), `${safeName(project.name)}.brand.json`);
+  if (left.length) useStore.getState().notify(`Saved, but without ${left.join(', ')}: ${left.length === 1 ? 'it isn’t' : 'they aren’t'} in this browser. Upload ${left.length === 1 ? 'it' : 'them'} again to include ${left.length === 1 ? 'it' : 'them'}.`, 'error');
 }
 
 export async function loadProjectFile(file: File) {
@@ -89,6 +108,10 @@ export async function openProjectData(data: unknown, label = 'the project') {
     if (!f || typeof f.id !== 'string' || typeof f.data !== 'string') continue;
     try { await restoreUploadedFont(f.id, { bytes: fromBase64(f.data), fileName: f.fileName }); } catch { bad.push(f.fileName || f.id); }
   }
+  for (const m of Array.isArray(pf.media) ? pf.media : []) {
+    if (!m || typeof m.id !== 'string' || typeof m.data !== 'string') continue;
+    try { await putMedia(m.id, new Blob([fromBase64(m.data).buffer as ArrayBuffer], { type: typeof m.mime === 'string' ? m.mime : '' })); } catch { /* the clip shows what's missing */ }
+  }
   useStore.getState().replaceProject(project, { undoable: true });
   if (repairs.count) useStore.getState().notify(`Repaired ${repairs.count} problem${repairs.count === 1 ? '' : 's'} in ${label}.`);
   await restoreProjectFonts(project, bad);
@@ -98,30 +121,42 @@ export async function openProjectData(data: unknown, label = 'the project') {
  * Re-register the uploaded fonts a project references (bytes from IndexedDB), and say which are
  * missing in this browser (a project opened on another machine without its project file).
  */
+/** Style words a face key's middle part is made of (`up-<family>-<style>-<random>`). */
+const STYLE_KEY = new RegExp(`^(?:(?:regular|italic|oblique|bold|semibold|demibold|extrabold|ultrabold|black|heavy|medium|light|extralight|ultralight|thin|hairline|book|normal|roman|condensed|narrow|compressed|expanded|extended|wide|semi|extra|ultra|demi|display|text|caption|subhead|font|\\d{3}|[^\\x00-\\x7f]+)-)+[a-z0-9]{5}$`);
+
 export async function restoreProjectFonts(project: Project, alreadyBad: string[] = []) {
-  const missing = [...alreadyBad];
+  const missing = new Set(alreadyBad);
   for (const f of Array.isArray(project.fonts) ? project.fonts : []) {
     if (!f || getFace(f.id)?.status === 'ready') continue;
     const r = await restoreUploadedFont(f.id).catch(() => null);
-    if (!r && getFace(f.id)?.status !== 'ready' && !missing.includes(f.fileName)) missing.push(f.family || f.fileName || f.id);
+    if (!r && getFace(f.id)?.status !== 'ready') missing.add(f.family || f.fileName || f.id);
   }
-  // Old ids of uploaded families (from earlier versions) keep working.
   const used = familiesUsed(project);
   // A family the designs use but the font list lacks (applied after being uploaded in another
-  // project): its faces are in this browser's storage under keys that start with its id.
+  // project): its faces are in this browser's storage under keys that start with its id and go
+  // on with style words only ("up-noto-sans-" must not pick up "up-noto-sans-kr-…").
   const lacking = [...used].filter((f) => f.startsWith('up-') && !hasFamily(f));
   if (lacking.length) {
     const keys = ((await idbKeys('fonts').catch(() => [])) as IDBValidKey[]).map(String);
     for (const fam of lacking) {
-      for (const key of keys.filter((k) => k.startsWith(`${fam}-`))) await restoreUploadedFont(key).catch(() => null);
+      for (const key of keys) {
+        if (key.startsWith(`${fam}-`) && STYLE_KEY.test(key.slice(fam.length + 1))) await restoreUploadedFont(key).catch(() => null);
+      }
     }
   }
+  // Old ids of uploaded families (from earlier versions) keep working.
   for (const f of Array.isArray(project.fonts) ? project.fonts : []) {
     if (f && typeof f.family === 'string' && getFace(f.id)?.status === 'ready') aliasLegacyFamily(f.family, f.id);
   }
-  // Families named in the designs that no uploaded font provides (e.g. a font removed from storage).
-  for (const fam of used) if (!hasFamily(fam) && !missing.includes(fam)) missing.push(fam.replace(/^up-/, ''));
-  if (missing.length) {
-    useStore.getState().notify(`${missing.length === 1 ? 'A font is' : `${missing.length} fonts are`} missing in this browser (${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}): its text uses a stand-in. Upload the font again in the Fonts tab.`, 'error');
+  // Families named in the designs that no uploaded font provides (e.g. a font removed from
+  // storage), by the name the project recorded for them when it has one.
+  const recorded = new Map((Array.isArray(project.fonts) ? project.fonts : []).filter((f) => f?.family).map((f) => [`up-${legacySlugOf(f.family)}`, f.family]));
+  for (const fam of used) if (!hasFamily(fam)) missing.add(recorded.get(fam) ?? fam.replace(/^up-/, ''));
+  if (missing.size) {
+    const names = [...missing];
+    useStore.getState().notify(`${names.length === 1 ? 'A font is' : `${names.length} fonts are`} missing in this browser (${names.slice(0, 3).join(', ')}${names.length > 3 ? '…' : ''}): ${names.length === 1 ? 'its' : 'their'} text uses a stand-in. Upload ${names.length === 1 ? 'it' : 'them'} again in the Fonts tab.`, 'error');
   }
 }
+
+/** The id rule of earlier versions for uploaded families (ASCII letters and digits). */
+const legacySlugOf = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');

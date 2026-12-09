@@ -285,7 +285,7 @@ export function ColorPicker({ value, onChange, swatches, compact }: {
           onFocus={(e) => { setEditing(true); e.target.select(); }}
           onBlur={() => { setEditing(false); applyText(text, true); }}
           onChange={(e) => { setText(e.target.value); applyText(e.target.value, false); }}
-          onKeyDown={(e) => { if (e.key === 'Enter') { applyText(text, true); (e.target as HTMLInputElement).blur(); } }}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { applyText(text, true); (e.target as HTMLInputElement).blur(); } }}
         />
         {ED && (
           <button

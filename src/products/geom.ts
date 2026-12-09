@@ -126,6 +126,19 @@ export const fold = (x1: number, y1: number, x2: number, y2: number, kind: FoldL
 
 export const dim = (x1: number, y1: number, x2: number, y2: number, offset: number, label?: string): Dimension => ({ a: { x: x1, y: y1 }, b: { x: x2, y: y2 }, offset, label });
 
+/**
+ * The unit direction a dimension is pushed off its edge by its offset: a negative offset goes up
+ * for a dimension that runs across and left for one that runs down, whichever way its ends are
+ * listed. (The plain perpendicular turned with the line, so every height dimension, offset
+ * negative to sit left of the dieline, was drawn inside the artwork, over the copy.)
+ */
+export function dimNormal(d: Dimension): { x: number; y: number } {
+  const dx = d.b.x - d.a.x, dy = d.b.y - d.a.y, len = Math.hypot(dx, dy) || 1;
+  const n = { x: -dy / len, y: dx / len };
+  const flip = Math.abs(dx) >= Math.abs(dy) ? n.y < 0 : n.x < 0;
+  return flip ? { x: -n.x, y: -n.y } : n;
+}
+
 export function panel(id: string, label: string, x: number, y: number, w: number, h: number, role: DielinePanel['role'], safe = mm(3), extra: Partial<DielinePanel> = {}): DielinePanel {
   return { id, label, x, y, w, h, role, safe, ...extra };
 }

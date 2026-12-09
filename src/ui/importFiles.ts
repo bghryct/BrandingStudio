@@ -13,6 +13,8 @@ export interface ImportOptions {
   replaceImageId?: string;
   /** Use the (single) image as the brand logo. */
   asLogo?: boolean;
+  /** Only add the images to the project (the caller uses the returned asset ids). */
+  assetOnly?: boolean;
 }
 
 const readAsDataUrl = (f: Blob) => new Promise<string>((res, rej) => {
@@ -42,7 +44,7 @@ const FONT_EXT = /\.(ttf|otf|woff2?|ttc|otc)$/i;
  * Record uploaded faces in the project (a face already in it is not listed twice; a revised file
  * of a face takes its place) and say what happened.
  */
-function fontMessage(results: UploadResult[], fileName: string): string {
+function fontMessage(results: UploadResult[] & { skipped?: number }, fileName: string): string {
   const s = useStore.getState();
   const fonts = s.project.fonts;
   const added: UploadResult[] = [];
@@ -61,9 +63,10 @@ function fontMessage(results: UploadResult[], fileName: string): string {
   const variable = results.some((r) => r.variable) ? ' (variable)' : '';
   const styles = added.length > 1 ? ` · ${added.length} styles` : '';
   const browser = results.some((r) => r.browserOnly) ? ' The browser sets it (this app can’t shape it), and PDFs print it as an image.' : '';
+  const skipped = results.skipped ? ` ${results.skipped} more style${results.skipped === 1 ? '' : 's'} in this very large collection were left out: upload the styles you need as separate fonts.` : '';
   if (!added.length && !updated.length) return `Font ${name} is already in this project.`;
-  if (!added.length) return `Font ${name} updated from ${fileName}.${browser}`;
-  return `Font ${name}${variable}${styles} added.${browser}`;
+  if (!added.length) return `Font ${name} updated from ${fileName}.${browser}${skipped}`;
+  return `Font ${name}${variable}${styles} added.${browser}${skipped}`;
 }
 
 /** The middle of the surface being edited, in surface coordinates. */
@@ -125,6 +128,7 @@ export async function importFiles(files: File[], opts: ImportOptions = {}): Prom
       s.update((d) => { d.assets[asset.id] = asset; if (opts.asLogo) d.brand.logo.assetId = asset.id; });
       assetIds.push(asset.id);
       if (opts.asLogo) { messages.push('Logo uploaded — every logo item now shows it.'); continue; }
+      if (opts.assetOnly) continue;
       if (opts.replaceImageId) {
         const loc = findElement(useStore.getState().project, opts.replaceImageId);
         if (loc && loc.el.type === 'image') s.updateElement(loc.el.id, { assetId: asset.id, placeholder: false } as Partial<ImageElement>);

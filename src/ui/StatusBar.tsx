@@ -15,14 +15,17 @@ export function StatusBar() {
   const selection = useStore((s) => s.selection.length);
   const cursor = useCursor();
   const loading = useFontStore((s) => s.loading);
-  const f = (v: number) => (+fromPt(v, unit).toFixed(unit === 'in' ? 3 : 1)).toString();
+  // Digital formats are measured in pixels (1 px = 1 pt), whatever the project's unit.
+  const px = product?.template === 'social';
+  const u = px ? 'px' : unit;
+  const f = (v: number) => (px ? String(Math.round(v)) : (+fromPt(v, unit).toFixed(unit === 'in' ? 3 : 1)).toString());
   const surface = product ? surfaceOf(product, surfaceId) : undefined;
   return (
     <footer className="flex h-7 shrink-0 items-center gap-4 overflow-hidden whitespace-nowrap border-t border-ink-700 bg-ink-900 px-3 text-[11px] tabular-nums text-ink-400">
       {view === 'design' && <button type="button" className="hover:text-ink-100" title="Fit (⌘0)" onClick={() => useStore.getState().requestFit()}>{Math.round(zoom * 100)}%</button>}
-      {view === 'design' && <span className="hidden sm:inline">{cursor.surface ? `${cursor.surface} · ` : ''}x {f(cursor.x)} y {f(cursor.y)} {unit}</span>}
+      {view === 'design' && <span className="hidden sm:inline">{cursor.surface ? `${cursor.surface} · ` : ''}x {f(cursor.x)} y {f(cursor.y)} {u}</span>}
       {product && <span className="hidden md:inline text-ink-300">{product.name}</span>}
-      {surface && <span className="hidden md:inline">{surface.label} · {f(surface.w)} × {f(surface.h)} {unit}{surface.bleed ? ` · bleed ${f(surface.bleed)}` : ''}</span>}
+      {surface && <span className="hidden md:inline">{surface.label} · {f(surface.w)} × {f(surface.h)} {u}{surface.bleed ? ` · bleed ${f(surface.bleed)}` : ''}</span>}
       {selection > 0 && <span>{selection} selected</span>}
       <span className="ml-auto flex items-center gap-2">
         {loading > 0 && <span className="text-gold">Loading fonts…</span>}

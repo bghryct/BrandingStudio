@@ -3,13 +3,15 @@ import clsx from 'clsx';
 import { Plus, Trash, Copy, Eye, EyeOff, Lock, LockOpen, ChevronUp, ChevronDown, Upload, Image as ImageIcon, Stamp } from 'lucide-react';
 import { useStore, type LeftTab, activeSurfaceKey } from '../../store/store';
 import { productOf } from '../../model/surfaces';
-import { dielineOf, getTemplate, surfaceOf } from '../../products';
+import { CATEGORIES, dielineOf, getTemplate, surfaceOf } from '../../products';
 import { Button, Hint, ColorField } from '../controls';
 import { SurfaceThumb } from '../thumbs';
 import { BrandPanel } from './BrandPanel';
 import { importFiles } from '../importFiles';
+import { importMedia, isAudioFile, isVideoFile } from '../../engine/media';
+import { MediaTile } from '../mediaLibrary';
 import { makeImage, makeSvg } from '../../model/factory';
-import type { Element } from '../../model/types';
+import type { Element, Project } from '../../model/types';
 
 const TABS: { id: LeftTab; label: string }[] = [
   { id: 'products', label: 'Products' },
@@ -44,47 +46,41 @@ export function LeftPanel() {
 /* Products                                                                     */
 /* -------------------------------------------------------------------------- */
 
+/** Collapsed product groups, remembered per browser. */
+function useCollapsed(): [Set<string>, (cat: string) => void] {
+  const [set, setSet] = React.useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem('brs.collapsedGroups') ?? '[]') as string[]); } catch { return new Set(); } });
+  const toggle = (cat: string) => setSet((cur) => {
+    const next = new Set(cur);
+    if (next.has(cat)) next.delete(cat); else next.add(cat);
+    try { localStorage.setItem('brs.collapsedGroups', JSON.stringify([...next])); } catch { /* storage blocked */ }
+    return next;
+  });
+  return [set, toggle];
+}
+
 function ProductsTab() {
   const project = useStore((s) => s.project);
   const active = useStore((s) => s.product);
   const activeSurface = useStore((s) => s.surface);
   const s = useStore.getState;
+  const [collapsed, toggle] = useCollapsed();
+  // Products grouped by category (cans, boxes, apparel, social …), in the gallery's order.
+  const groups = CATEGORIES.map((cat) => ({ cat, items: project.products.filter((p) => getTemplate(p.template).category === cat) })).filter((g) => g.items.length);
+  const many = project.products.length > 6;
   return (
     <div className="p-2">
       <Button variant="primary" className="mb-2 w-full" onClick={() => s().setGalleryOpen(true)}><Plus size={13} /> Add a product</Button>
       <div className="space-y-1.5">
-        {project.products.map((p) => {
-          const t = getTemplate(p.template);
-          const surfaces = dielineOf(p).surfaces;
-          const isActive = p.id === active;
+        {groups.map(({ cat, items }) => {
+          const shut = many && collapsed.has(cat) && !items.some((p) => p.id === active);
           return (
-            <div key={p.id} className={clsx('rounded-md border p-1.5', isActive ? 'border-rubric/70 bg-ink-800' : 'border-ink-700 hover:border-ink-600')}>
-              <button type="button" className="flex w-full items-center gap-2 text-left" onClick={() => { s().setProduct(p.id); s().requestFit(); }}>
-                <div className="flex h-14 w-20 shrink-0 items-center justify-center overflow-hidden rounded bg-[#2f2e34]">
-                  <SurfaceThumb project={project} product={p} width={80} height={56} withCut />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[12px] font-medium text-ink-100">{p.name}</div>
-                  <div className="truncate text-[10.5px] text-ink-400">{t.name}</div>
-                  <div className="text-[10px] text-ink-500">{surfaces.length} surface{surfaces.length === 1 ? '' : 's'}</div>
-                </div>
-              </button>
-              {isActive && (
-                <div className="mt-1.5 space-y-0.5 border-t border-ink-700 pt-1.5">
-                  {surfaces.map((sf) => (
-                    <button key={sf.id} type="button" onClick={() => s().setSurface(sf.id)}
-                      className={clsx('flex w-full items-center gap-2 rounded px-1.5 py-1 text-left text-[11px]', activeSurface === sf.id ? 'bg-ink-700 text-ink-100' : 'text-ink-300 hover:bg-ink-750')}>
-                      <SurfaceThumb project={project} product={p} surfaceId={sf.id} width={28} height={20} />
-                      <span className="truncate">{sf.label}</span>
-                      <span className="ml-auto shrink-0 text-[9.5px] text-ink-500">{(p.surfaces[sf.id]?.elements.length ?? 0)} items</span>
-                    </button>
-                  ))}
-                  <div className="flex justify-end gap-1 pt-1">
-                    <Button onClick={() => s().duplicateProduct(p.id)}><Copy size={12} /> Duplicate</Button>
-                    <Button variant="danger" onClick={() => { if (confirm(`Delete “${p.name}” and its artwork?`)) s().deleteProduct(p.id); }}><Trash size={12} /></Button>
-                  </div>
-                </div>
+            <div key={cat} className="space-y-1.5">
+              {many && (
+                <button type="button" onClick={() => toggle(cat)} className="flex w-full items-center gap-1.5 px-1 pt-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-500 hover:text-ink-300">
+                  <ChevronDown size={11} className={clsx('transition-transform', shut && '-rotate-90')} />{cat}<span className="ml-auto font-normal tracking-normal">{items.length}</span>
+                </button>
               )}
+              {!shut && items.map((p) => <ProductCard key={p.id} p={p} project={project} active={p.id === active} activeSurface={activeSurface} />)}
             </div>
           );
         })}
@@ -94,12 +90,48 @@ function ProductsTab() {
   );
 }
 
+function ProductCard({ p, project, active: isActive, activeSurface }: { p: Project['products'][number]; project: Project; active: boolean; activeSurface: string }) {
+  const s = useStore.getState;
+  const t = getTemplate(p.template);
+  const surfaces = dielineOf(p).surfaces;
+  return (
+    <div className={clsx('rounded-md border p-1.5', isActive ? 'border-rubric/70 bg-ink-800' : 'border-ink-700 hover:border-ink-600')}>
+      <button type="button" className="flex w-full items-center gap-2 text-left" onClick={() => { s().setProduct(p.id); s().requestFit(); }}>
+        <div className="flex h-14 w-20 shrink-0 items-center justify-center overflow-hidden rounded bg-[#2f2e34]">
+          <SurfaceThumb project={project} product={p} width={80} height={56} withCut />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[12px] font-medium text-ink-100">{p.name}</div>
+          <div className="truncate text-[10.5px] text-ink-400">{t.name}</div>
+          <div className="text-[10px] text-ink-500">{surfaces.length} surface{surfaces.length === 1 ? '' : 's'}</div>
+        </div>
+      </button>
+      {isActive && (
+        <div className="mt-1.5 space-y-0.5 border-t border-ink-700 pt-1.5">
+          {surfaces.map((sf) => (
+            <button key={sf.id} type="button" onClick={() => s().setSurface(sf.id)}
+              className={clsx('flex w-full items-center gap-2 rounded px-1.5 py-1 text-left text-[11px]', activeSurface === sf.id ? 'bg-ink-700 text-ink-100' : 'text-ink-300 hover:bg-ink-750')}>
+              <SurfaceThumb project={project} product={p} surfaceId={sf.id} width={28} height={20} />
+              <span className="truncate">{sf.label}</span>
+              <span className="ml-auto shrink-0 text-[9.5px] text-ink-500">{(p.surfaces[sf.id]?.elements.length ?? 0)} items</span>
+            </button>
+          ))}
+          <div className="flex justify-end gap-1 pt-1">
+            <Button onClick={() => s().duplicateProduct(p.id)}><Copy size={12} /> Duplicate</Button>
+            <Button variant="danger" onClick={() => { if (confirm(`Delete “${p.name}” and its artwork?`)) s().deleteProduct(p.id); }}><Trash size={12} /></Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 /* Layers                                                                       */
 /* -------------------------------------------------------------------------- */
 
 const TYPE_LABEL: Record<Element['type'], string> = {
-  text: 'T', image: 'Img', shape: '◼', rule: '—', path: '✎', svg: 'Svg', gradient: 'Grad', pattern: 'Ptn', drawing: 'Draw', logo: 'Logo', barcode: 'EAN',
+  text: 'T', image: 'Img', shape: '◼', rule: '—', path: '✎', svg: 'Svg', gradient: 'Grad', pattern: 'Ptn', drawing: 'Draw', logo: 'Logo', barcode: 'EAN', qr: 'QR', nutrition: 'Nutr',
 };
 
 function LayersTab() {
@@ -168,9 +200,12 @@ function AssetsTab() {
   const assets = useStore((s) => s.project.assets);
   const logoId = useStore((s) => s.project.brand.logo.assetId);
   const products = useStore((s) => s.project.products);
+  const media = useStore((s) => s.project.media) ?? [];
+  const reel = useStore((s) => s.project.reel);
   const s = useStore.getState;
   const ref = useRef<HTMLInputElement>(null);
   const list = Object.values(assets);
+  const inFilm = new Set<string>([...(reel?.clips ?? []).map((c) => c.mediaId ?? ''), reel?.music ?? ''].filter(Boolean));
   const used = new Set<string>();
   for (const p of products) for (const a of Object.values(p.surfaces)) for (const el of a.elements) if ((el.type === 'image' || el.type === 'svg') && el.assetId) used.add(el.assetId);
   if (logoId) used.add(logoId);
@@ -185,11 +220,18 @@ function AssetsTab() {
   };
   return (
     <div className="p-2">
-      <Button className="mb-2 w-full" onClick={() => ref.current?.click()}><Upload size={12} /> Upload images or SVG…</Button>
-      <input ref={ref} type="file" multiple accept="image/*,.svg" className="hidden" onChange={async (e) => {
-        const r = await importFiles(e.target.files ? [...e.target.files] : []);
-        s().notify(r.errors[0] ?? `${r.assetIds.length} asset${r.assetIds.length === 1 ? '' : 's'} added.`, r.errors.length ? 'error' : 'info');
+      <Button className="mb-2 w-full" onClick={() => ref.current?.click()}><Upload size={12} /> Upload images, video or music…</Button>
+      <input ref={ref} type="file" multiple accept="image/*,.svg,video/*,audio/*" className="hidden" onChange={async (e) => {
+        const files = e.target.files ? [...e.target.files] : [];
         e.target.value = '';
+        // Videos and sounds go to the film's library; images and SVGs to the artwork's.
+        const av = files.filter((f) => isVideoFile(f) || isAudioFile(f));
+        const r = await importFiles(files.filter((f) => !av.includes(f)));
+        const m = av.length ? await importMedia(av) : { metas: [], errors: [] };
+        if (m.metas.length) s().update((d) => { d.media = [...(d.media ?? []), ...m.metas]; });
+        const n = r.assetIds.length + m.metas.length;
+        const errors = [...r.errors, ...m.errors];
+        s().notify(errors[0] ?? `${n} file${n === 1 ? '' : 's'} added.`, errors.length ? 'error' : 'info');
       }} />
       <div className="grid grid-cols-2 gap-1.5">
         {list.map((a) => (
@@ -205,7 +247,16 @@ function AssetsTab() {
           </div>
         ))}
       </div>
-      {!list.length && <div className="mt-3 flex flex-col items-center gap-2 text-center text-ink-500"><ImageIcon size={22} /><Hint>Photos, illustrations and logos you upload or drop on the canvas appear here. They are saved inside the project file.</Hint></div>}
+      {media.length > 0 && (
+        <>
+          <div className="mb-1.5 mt-3 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-ink-400">Video & music</div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {media.map((m) => <MediaTile key={m.id} m={m} used={inFilm.has(m.id)} />)}
+          </div>
+          <Hint>Click a video to add it to the end of the brand film, or a track to make it the film’s music.</Hint>
+        </>
+      )}
+      {!list.length && !media.length && <div className="mt-3 flex flex-col items-center gap-2 text-center text-ink-500"><ImageIcon size={22} /><Hint>Photos, illustrations, logos, video and music you upload appear here, saved with the project. Images go on any artwork; video and music go in the brand film.</Hint></div>}
     </div>
   );
 }

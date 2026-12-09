@@ -1,16 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { Undo2, Redo2, Download, PanelLeft, PanelRight, FolderOpen, Save, FilePlus, Box, PenTool, ChevronDown, Sparkles, Upload, LayoutDashboard, Plus, LifeBuoy } from 'lucide-react';
+import { Undo2, Redo2, Download, PanelLeft, PanelRight, FolderOpen, Save, FilePlus, Box, PenTool, ChevronDown, Sparkles, Upload, LayoutDashboard, Plus, LifeBuoy, BookOpen, Megaphone, PackageCheck, Keyboard, Fingerprint, Clapperboard } from 'lucide-react';
 import { useStore, recoveredAutosave, type View } from '../store/store';
 import { createBlankProject, createStarterProject } from '../model/defaults';
 import { BRAND_PRESETS } from '../model/brands';
 import { saveProjectFile, loadProjectFile, openProjectData } from './projectIO';
 import { importFiles } from './importFiles';
+import { BrandChecklist } from './BrandChecklist';
 
-const VIEWS: { id: View; label: string; icon: React.ReactNode; title: string }[] = [
-  { id: 'design', label: 'Design', icon: <PenTool size={14} />, title: 'Flat artwork on the dieline' },
-  { id: '3d', label: '3D Mockup', icon: <Box size={14} />, title: 'Photoreal 3D mockup, stills and video' },
-  { id: 'board', label: 'Brand board', icon: <LayoutDashboard size={14} />, title: 'The brand and every product on one board' },
+/** Views in three groups: create (design, 3D), present (board, book, social, film), deliver. */
+/** `short`: the label on a laptop-width window, where the full one would wrap. */
+export const VIEWS: { id: View; label: string; short?: string; icon: React.ReactNode; title: string; group: 0 | 1 | 2 }[] = [
+  { id: 'identity', label: 'Identity', icon: <Fingerprint size={14} />, title: 'Name, logo, colour and type (⌘1)', group: 0 },
+  { id: 'design', label: 'Design', icon: <PenTool size={14} />, title: 'Flat artwork on the dieline (⌘2)', group: 0 },
+  { id: '3d', label: '3D Mockup', short: '3D', icon: <Box size={14} />, title: 'Photoreal 3D mockup, stills and video (⌘3)', group: 0 },
+  { id: 'board', label: 'Board', icon: <LayoutDashboard size={14} />, title: 'The brand and every product on one board (⌘4)', group: 1 },
+  { id: 'book', label: 'Brand book', short: 'Book', icon: <BookOpen size={14} />, title: 'Brand guidelines: logo, colour, type, voice and applications, as a PDF book (⌘5)', group: 1 },
+  { id: 'social', label: 'Social', icon: <Megaphone size={14} />, title: 'Posts, stories, covers, banners and ads for every platform (⌘6)', group: 1 },
+  { id: 'film', label: 'Film', icon: <Clapperboard size={14} />, title: 'Cut a brand film from the logo, 3D products, posts, photos and videos, with music (⌘7)', group: 1 },
+  { id: 'deliver', label: 'Deliver', icon: <PackageCheck size={14} />, title: 'Package logos, colours, artwork, 3D stills and videos into one download (⌘8)', group: 2 },
 ];
 
 export function TopBar({ onToggleLeft, onToggleRight, leftOpen, rightOpen }: { onToggleLeft: () => void; onToggleRight: () => void; leftOpen: boolean; rightOpen: boolean }) {
@@ -28,34 +36,39 @@ export function TopBar({ onToggleLeft, onToggleRight, leftOpen, rightOpen }: { o
       <div className="flex items-center gap-2 pr-1">
         <Logo />
         <div className="hidden leading-none sm:block">
-          <div className="text-[14px] font-bold tracking-[-0.01em] text-ink-100" style={{ fontFamily: '"BRS Syne", "BRS Inter", ui-sans-serif' }}>Branding Studio</div>
+          <div className="whitespace-nowrap text-[14px] font-bold tracking-[-0.01em] text-ink-100" style={{ fontFamily: '"BRS Syne", "BRS Inter", ui-sans-serif' }}>Branding Studio</div>
         </div>
       </div>
       <FileMenu />
-      <button type="button" onClick={() => s().setGalleryOpen(true)} title="Add a product from the template gallery" className="hidden h-7 items-center gap-1 rounded px-2 text-[12px] text-ink-300 hover:bg-ink-700 hover:text-ink-100 md:inline-flex">
+      <button type="button" onClick={() => s().setGalleryOpen(true)} title="Add a product from the template gallery" className="hidden h-7 items-center gap-1 whitespace-nowrap rounded px-2 text-[12px] text-ink-300 hover:bg-ink-700 hover:text-ink-100 md:inline-flex">
         <Plus size={13} /> Product
       </button>
       <input
-        className="hidden h-7 w-44 min-w-0 rounded border border-transparent bg-transparent px-2 text-[12px] text-ink-200 outline-none hover:border-ink-700 focus:border-ink-500 lg:block"
+        className="hidden h-7 w-28 min-w-0 rounded border 2xl:w-44 border-transparent bg-transparent px-2 text-[12px] text-ink-200 outline-none hover:border-ink-700 focus:border-ink-500 lg:block"
         value={name}
         onChange={(e) => s().update((d) => { d.name = e.target.value; }, { history: false })}
         title="Project name"
       />
       <div className="mx-auto flex rounded-[7px] border border-ink-700 bg-ink-850 p-[2px]">
-        {VIEWS.map((v) => (
-          <button
-            key={v.id}
-            type="button"
-            title={v.title}
-            onClick={() => s().setView(v.id)}
-            className={clsx('flex h-7 items-center gap-1.5 rounded-[5px] px-2.5 text-[12px] transition-colors', view === v.id ? 'bg-ink-600 text-ink-100' : 'text-ink-400 hover:text-ink-100')}
-          >
-            {v.icon}
-            <span className="hidden lg:inline">{v.label}</span>
-          </button>
+        {VIEWS.map((v, i) => (
+          <React.Fragment key={v.id}>
+            {i > 0 && VIEWS[i - 1].group !== v.group && <span className="mx-1 my-1.5 w-px bg-ink-700" />}
+            <button
+              type="button"
+              title={v.title}
+              onClick={() => s().setView(v.id)}
+              className={clsx('flex h-7 items-center gap-1.5 rounded-[5px] px-2.5 text-[12px] transition-colors', view === v.id ? (v.group === 2 ? 'bg-rubric text-white' : 'bg-ink-600 text-ink-100') : v.group === 2 ? 'text-rubric hover:bg-rubric/15' : 'text-ink-400 hover:text-ink-100')}
+            >
+              {v.icon}
+              {/* Full labels need about 1430 px of bar; below 1536 two of them shorten rather than wrap. */}
+              <span className="hidden whitespace-nowrap xl:inline 2xl:hidden">{v.short ?? v.label}</span>
+              <span className="hidden whitespace-nowrap 2xl:inline">{v.label}</span>
+            </button>
+          </React.Fragment>
         ))}
       </div>
       <div className="flex items-center gap-1">
+        <BrandChecklist />
         <button type="button" title="Undo (⌘Z)" disabled={!canUndo} onClick={() => s().undo()} className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-300 hover:bg-ink-700 disabled:opacity-30"><Undo2 size={15} /></button>
         <button type="button" title="Redo (⇧⌘Z)" disabled={!canRedo} onClick={() => s().redo()} className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-300 hover:bg-ink-700 disabled:opacity-30"><Redo2 size={15} /></button>
         <button type="button" onClick={() => s().setExportOpen(true)} className="ml-1 inline-flex h-7 items-center gap-1.5 rounded-[5px] bg-rubric px-3 text-[12px] font-medium text-white hover:brightness-110">
@@ -104,6 +117,7 @@ function FileMenu() {
       </button>
       {open && (
         <div className="absolute left-0 top-full z-50 mt-1 w-64 rounded-md border border-ink-600 bg-ink-800 p-1 shadow-2xl">
+          <button type="button" className={item} onClick={() => { s().setStartOpen(true); setOpen(false); }}><Sparkles size={14} /> Start screen…</button>
           <button type="button" className={item} onClick={() => {
             if (confirm('Start a new, blank brand? It replaces the current project — Undo brings it back.')) s().replaceProject(createBlankProject(), { undoable: true });
             setOpen(false);
@@ -146,6 +160,7 @@ function FileMenu() {
             e.target.value = '';
           }} />
           <div className="my-1 border-t border-ink-700" />
+          <button type="button" className={item} onClick={() => { window.dispatchEvent(new Event('brs:shortcuts')); setOpen(false); }}><Keyboard size={14} /> Keyboard shortcuts <span className="ml-auto text-[10px] text-ink-500">?</span></button>
           <p className="px-2 py-1 text-[10.5px] leading-snug text-ink-500">Everything runs in your browser. Projects autosave locally; save a project file to move it between machines.</p>
         </div>
       )}

@@ -1,6 +1,7 @@
 /**
  * Drinkware: a paper coffee cup, whose wrap is a conical frustum that develops into an arc
- * (annular sector), and a ceramic mug with a sublimation wrap that stops short of the handle.
+ * (annular sector), a ceramic mug with a sublimation wrap that stops short of the handle, and a
+ * pint glass, screen-printed or etched on its cone.
  */
 import type { Dieline, Opts, ProductTemplate } from './types';
 import { num, str } from './types';
@@ -95,7 +96,67 @@ export const MUG_TEMPLATE: ProductTemplate = {
     { key: 'glaze', label: 'Body colour', group: 'Material', kind: 'color', default: '#f7f6f2' },
     { key: 'inside', label: 'Inside & handle', group: 'Material', kind: 'color', default: '#f7f6f2' },
     { key: 'finish', label: 'Glaze', group: 'Material', kind: 'select', default: 'gloss', choices: [{ value: 'gloss', label: 'Gloss' }, { value: 'matte', label: 'Matte' }] },
+    { key: 'drink', label: 'Drink', group: 'Contents', kind: 'select', default: 'none', choices: [{ value: 'none', label: 'Empty' }, { value: 'coffee', label: 'Black coffee' }, { value: 'latte', label: 'Latte with a heart' }, { value: 'tea', label: 'Tea' }] },
   ],
   dieline: mug,
+  animations: ['turntable', 'hero', 'float', 'reveal'],
+  // The inside and the handle in the brand's colour, round a plain body.
+  branded: (c) => ({ inside: c.primary }),
+};
+
+/* -------------------------------------------------------------------------- */
+/* Pint glass                                                                   */
+/* -------------------------------------------------------------------------- */
+
+export const PINT_SHAPES = [
+  // US shaker pint: a straight cone. Nonic: the British pint with its bulge under the rim.
+  { value: 'shaker', label: 'Shaker pint (16 oz)', h: 147, top: 86, bottom: 60, base: 10, bulge: 0 },
+  { value: 'nonic', label: 'Nonic pint (20 oz)', h: 158, top: 82, bottom: 62, base: 11, bulge: 3 },
+];
+
+export function pintGeometry(o: Opts) {
+  const s = PINT_SHAPES.find((x) => x.value === str(o, 'shape')) ?? PINT_SHAPES[0];
+  const H = mm(s.h), rTop = mm(s.top / 2), rBottom = mm(s.bottom / 2), base = mm(s.base), wall = mm(2.6);
+  // The nonic's cone runs to a little under its rim, the bulge sits on top of it.
+  const coneTo = s.bulge ? H - mm(45) : H;
+  const bulgeY = H - mm(28);
+  const rAt = (y: number) => rBottom + (rTop - rBottom) * Math.min(1, Math.max(0, y) / coneTo) + mm(s.bulge) * Math.exp(-Math.pow((y - bulgeY) / mm(8), 2));
+  // The print sits on the cone, clear of the heavy base and (on a nonic) of the bulge.
+  const y0 = base + mm(28), y1 = Math.min(coneTo - mm(4), H - mm(34));
+  const wrap = makeWrap(rAt(y0), rAt(y1), y1 - y0, 0);
+  return { shape: s, H, rTop, rBottom, base, wall, rAt, y0, y1, wrap, bulgeY };
+}
+
+function pint(o: Opts): Dieline {
+  const g = pintGeometry(o);
+  const w = g.wrap;
+  const mid = wrapToFlat(w, 0.5, 0.5);
+  const etched = str(o, 'deco', 'screen') === 'etched';
+  return {
+    surfaces: [{
+      id: 'print', label: etched ? 'Etched decoration' : 'Glass print', w: w.w, h: w.h, bleed: 0, cut: [wrapOutline(w)], cutKind: 'none', folds: [],
+      panels: [panel('front', 'Front (faces out)', mid.x - w.w * 0.18, 0, w.w * 0.36, w.h, 'face', mm(3))],
+      zones: [], dims: [dim(0, 0, w.w, 0, -mm(8), `${fmtMm(w.w)} round`), dim(0, 0, 0, w.h, -mm(8), fmtMm(w.h))],
+      // Clear glass: nothing prints where there's no art.
+      substrate: '#00000000', clearOn: '#e3e8ea', defaultGround: null,
+      notes: [etched
+        ? 'Etched (or sandblasted) into the glass: one frosted tone, whatever the artwork’s colours. Fine lines under 0.3 mm fill in.'
+        : `Screen-printed onto the cone (Ø${fmtMm(2 * g.rAt(g.y0))} → Ø${fmtMm(2 * g.rAt(g.y1))}): a few solid inks, no gradients; type set straight on the arc curves on the glass.`],
+    }],
+    specs: [{ label: 'Glass', value: g.shape.label }, { label: 'Rim / base Ø', value: `${fmtMm(2 * g.rTop)} / ${fmtMm(2 * g.rBottom)}` }, { label: 'Height', value: fmtMm(g.H) }],
+  };
+}
+
+export const PINT_TEMPLATE: ProductTemplate = {
+  id: 'pint',
+  name: 'Pint glass',
+  category: 'Drinkware',
+  description: 'Shaker or nonic pint, screen-printed or etched, poured or empty.',
+  options: [
+    { key: 'shape', label: 'Glass', group: 'Size', kind: 'select', default: 'shaker', choices: PINT_SHAPES.map((s) => ({ value: s.value, label: s.label })) },
+    { key: 'deco', label: 'Decoration', group: 'Material', kind: 'select', default: 'screen', choices: [{ value: 'screen', label: 'Screen print' }, { value: 'etched', label: 'Etched (frosted)' }] },
+    { key: 'beer', label: 'Poured', group: 'Contents', kind: 'select', default: 'lager', choices: [{ value: 'none', label: 'Empty' }, { value: 'lager', label: 'Lager' }, { value: 'ipa', label: 'Hazy IPA' }, { value: 'amber', label: 'Amber ale' }, { value: 'stout', label: 'Stout' }] },
+  ],
+  dieline: pint,
   animations: ['turntable', 'hero', 'float', 'reveal'],
 };

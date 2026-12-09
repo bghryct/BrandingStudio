@@ -3,7 +3,8 @@
  * logo mark), product copy, a visual "look" for the generative designer, and the product range
  * the brand would typically launch with.
  */
-import type { BrandKit, OptionValue, PatternKind, Swatch } from './types';
+import { splitNames } from './variants';
+import type { BrandCopy, BrandKit, OptionValue, PatternKind, Swatch } from './types';
 import { mm } from './units';
 
 export interface BrandLook {
@@ -20,14 +21,25 @@ export interface BrandLook {
   foil: 'gold-foil' | 'silver-foil' | null;
 }
 
-export interface BrandCopy {
-  variants: string[];
-  descriptor: string;
-  blurb: string;
-  ingredients: string;
-  web: string;
-  claim: string;
-  contact: { name: string; title: string; phone: string; email: string; address: string };
+export type { BrandCopy } from './types';
+
+/**
+ * A starter's layout style, named for what it looks like: it designs any brand's products in that
+ * brand's own colours and type ("Playful", not "Citrus & Co." on a hot sauce).
+ */
+const LOOK_NAMES: Record<string, string> = {
+  citrus: 'Playful', roastery: 'Crafted', lumiere: 'Luxe', botanics: 'Natural', hopline: 'Bold', kollektiv: 'Street',
+};
+
+/** "Playful": the style alone, where room is short (a toolbar). */
+export function lookName(id: string): string {
+  return LOOK_NAMES[id] ?? BRAND_PRESETS.find((b) => b.id === id)?.label ?? id;
+}
+
+/** "Playful (as Citrus & Co.)": the style, then the starter it comes from. */
+export function lookLabel(id: string): string {
+  const p = BRAND_PRESETS.find((b) => b.id === id);
+  return LOOK_NAMES[id] ? `${LOOK_NAMES[id]} (as ${p?.label ?? id})` : p?.label ?? id;
 }
 
 export interface BrandPreset {
@@ -97,8 +109,8 @@ export const BRAND_PRESETS: BrandPreset[] = [
       propagate: true,
     },
     copy: {
-      variants: ['Harbour Blend', 'Ethiopia Guji', 'Colombia Huila', 'Night Shift'],
-      descriptor: 'Whole bean · medium roast',
+      variants: ['Harbour Blend — Whole bean · medium roast', 'Ethiopia Guji — Whole bean · light roast', 'Colombia Huila — Whole bean · medium roast', 'Night Shift — Whole bean · dark roast'],
+      descriptor: 'Whole bean coffee',
       blurb: 'Roasted in small batches on the harbour front. Notes of stone fruit, cocoa and toasted almond. Brew it slowly.',
       ingredients: '100% arabica coffee. Roasted on 14.10. Best before 14.04. Store cool and dry; reseal after opening. Net wt 250 g.',
       web: 'nordhavn.example', claim: 'Roasted to order',
@@ -106,9 +118,9 @@ export const BRAND_PRESETS: BrandPreset[] = [
     },
     look: { ground: 'background', pattern: 'waves', patternScale: 14, patternOpacity: 0.12, layout: 'frame', caps: false, foil: null },
     products: [
-      { template: 'pouch', name: 'Coffee pouch 250 g', options: { film: 'kraft', width: mm(130), height: mm(220), gusset: mm(45) } },
+      { template: 'pouch', name: 'Coffee pouch 250 g', options: { film: 'kraft', width: mm(130), height: mm(220), gusset: mm(45), valve: true } },
       { template: 'cup', name: 'Take-away cup', options: { size: '12oz', paper: 'kraft', lid: 'black' } },
-      { template: 'mug', name: 'Café mug', options: { glaze: '#f3ede3', inside: '#1f2a2e' } },
+      { template: 'mug', name: 'Café mug', options: { glaze: '#f3ede3', inside: '#1f2a2e', drink: 'latte' } },
       { template: 'tube', name: 'Gift tube', options: { material: 'kraft' } },
       { template: 'tote', name: 'Bean tote', options: { fabric: 'natural' } },
       { template: 'card', name: 'Business card', options: { stock: 'kraft' } },
@@ -135,7 +147,7 @@ export const BRAND_PRESETS: BrandPreset[] = [
       variants: ['Nuit Dorée', 'Jardin Blanc', 'Ambre Noir', 'Soie'],
       descriptor: 'Eau de parfum · 50 ml',
       blurb: 'An evening composition of bergamot, iris and warm amber, finished with a trace of smoked vanilla.',
-      ingredients: 'Alcohol denat., parfum (fragrance), aqua, limonene, linalool, citral, coumarin. 50 ml e 1.7 fl oz.',
+      ingredients: 'Alcohol denat., parfum (fragrance), aqua, limonene, linalool, citral, coumarin. 50 ml, 1.7 fl oz.',
       web: 'maisonlumiere.example', claim: 'Composed in Grasse',
       contact: { name: 'Céleste Marchand', title: 'Directrice de Création', phone: '+33 1 55 01 22 33', email: 'celeste@maisonlumiere.example', address: '8 rue Cambon, 75001 Paris' },
     },
@@ -143,6 +155,7 @@ export const BRAND_PRESETS: BrandPreset[] = [
     products: [
       { template: 'perfume', name: 'Eau de parfum', options: { shape: 'rect', deco: 'screen', glass: 'flint', capMaterial: 'gold', liquidColor: '#e8c67f' } },
       { template: 'tuck-straight', name: 'Perfume carton', options: { length: mm(66), width: mm(40), depth: mm(110), board: 'black', finish: 'soft-touch' } },
+      { template: 'jar', name: 'Scented candle', options: { diameter: mm(80), height: mm(92), labelH: mm(46), labelY: mm(20), fillKind: 'wax', contents: '#f1ebe0', fill: 0.82, lid: 'none' } },
       { template: 'card', name: 'Business card', options: { stock: 'black', finish: 'soft-touch', corners: 'round' } },
       { template: 'letterhead', name: 'Letterhead', options: { stock: 'cotton' } },
       { template: 'tote', name: 'Boutique tote', options: { fabric: 'black', weave: 'canvas' } },
@@ -166,8 +179,8 @@ export const BRAND_PRESETS: BrandPreset[] = [
       propagate: true,
     },
     copy: {
-      variants: ['Rosehip Night Balm', 'Calendula Cleanser', 'Sea Fennel Serum', 'Oat Body Butter'],
-      descriptor: 'Restoring face balm',
+      variants: ['Rosehip Night Balm — Restoring face balm', 'Calendula Cleanser — Gentle cream cleanser', 'Sea Fennel Serum — Brightening face serum', 'Rosehip Face Oil — Nourishing face oil'],
+      descriptor: 'Small-batch skincare',
       blurb: 'A rich balm of cold-pressed rosehip, calendula and shea that melts into the skin overnight. Free from synthetic fragrance.',
       ingredients: 'Butyrospermum parkii butter, Rosa canina fruit oil, Calendula officinalis flower extract, tocopherol, Helianthus annuus seed oil. 60 ml.',
       web: 'verdant.example', claim: 'Vegan · cruelty free',
@@ -175,11 +188,13 @@ export const BRAND_PRESETS: BrandPreset[] = [
     },
     look: { ground: 'background', pattern: 'terrazzo', patternScale: 18, patternOpacity: 0.2, layout: 'stack', caps: false, foil: null },
     products: [
-      { template: 'jar', name: 'Balm jar', options: { lid: 'wood', contents: '#e9d6b8', stock: 'white' } },
-      { template: 'tuck-reverse', name: 'Serum carton', options: { length: mm(45), width: mm(45), depth: mm(120), board: 'sbs' } },
+      { template: 'jar', name: 'Balm jar', options: { lid: 'wood', fillKind: 'cream', contents: '#e9d6b8', stock: 'white' } },
+      { template: 'squeeze-tube', name: 'Cleanser tube', options: { size: '100', finish: 'soft', cap: 'flip', capColor: 'white' } },
+      { template: 'bottle', name: 'Face serum', options: { shape: 'boston', glass: 'amber', liquidColor: '#e2b45c', closure: 'dropper', closureColor: '#c9a456', closureFinish: 'metallic', bulbColor: '#1d1d1f', frontW: mm(40), frontH: mm(34), frontY: mm(9), backW: mm(34), backH: mm(30), backY: mm(11), neckLabel: false } },
       { template: 'bottle', name: 'Apothecary oil', options: { shape: 'apothecary', glass: 'amber', liquidColor: '#c8862a', frontW: mm(84), frontH: mm(62), frontY: mm(18), backW: mm(70), backH: mm(50), backY: mm(24), neckLabel: false } },
       { template: 'tube', name: 'Gift tube', options: { material: 'white' } },
       { template: 'tote', name: 'Linen tote', options: { fabric: 'natural' } },
+      { template: 'tuck-reverse', name: 'Serum carton', options: { length: mm(45), width: mm(45), depth: mm(120), board: 'sbs' } },
     ],
   },
   {
@@ -200,8 +215,8 @@ export const BRAND_PRESETS: BrandPreset[] = [
       propagate: true,
     },
     copy: {
-      variants: ['West Coast IPA', 'Hazy Pale', 'Night Porter', 'Pils'],
-      descriptor: 'India pale ale · 6.4% abv',
+      variants: ['West Coast IPA — India pale ale · 6.4% abv', 'Hazy Pale — Hazy pale ale · 5.2% abv', 'Night Porter — Robust porter · 5.8% abv', 'Pils — Czech-style pilsner · 4.8% abv'],
+      descriptor: 'Independent craft beer',
       blurb: 'Brewed with Citra, Mosaic and Simcoe, dry hopped twice. Big pine and grapefruit, clean bitter finish.',
       ingredients: 'Water, barley malt, oats, hops, yeast. Contains gluten (barley, oats). 6.4% vol. 473 ml.',
       web: 'hopline.example', claim: 'Independent & local',
@@ -211,6 +226,7 @@ export const BRAND_PRESETS: BrandPreset[] = [
     products: [
       { template: 'can', name: 'Tallboy 473 ml', options: { size: 'tall-473', varnish: 'matte', lid: 'black' } },
       { template: 'bottle', name: 'Longneck', options: { shape: 'longneck', glass: 'amber', liquidColor: '#c9851c', frontW: mm(84), frontH: mm(80), frontY: mm(20), backW: mm(70), backH: mm(64), backY: mm(26) } },
+      { template: 'pint', name: 'Taproom pint', options: { shape: 'nonic', beer: 'lager' } },
       { template: 'tee', name: 'Brewery tee', options: { fabric: 'black' } },
       { template: 'cap', name: 'Trucker cap', options: { fabric: 'black', brim: '#1c1c1c' } },
       { template: 'tote', name: 'Growler tote', options: { fabric: 'natural', weave: 'canvas' } },
@@ -253,3 +269,70 @@ export const BRAND_PRESETS: BrandPreset[] = [
 ];
 
 export const getBrandPreset = (id: string) => BRAND_PRESETS.find((b) => b.id === id) ?? BRAND_PRESETS[0];
+
+/** The starter brand a kit is (matched by name), if any. */
+export function presetOfKit(kit: BrandKit): BrandPreset | null {
+  const n = kit.name.trim().toLowerCase();
+  return BRAND_PRESETS.find((p) => p.kit.name.toLowerCase() === n) ?? null;
+}
+
+const domain = (name: string) => `${name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '').slice(0, 24) || 'yourbrand'}.com`;
+
+/** Copy written from the brand's name, for a brand that has none of its own yet. */
+export function genericCopy(kit: BrandKit): BrandCopy {
+  const name = kit.name.trim() || 'Your Brand';
+  const web = domain(name);
+  // What the brand said it is ("Small-batch hot sauce") makes the line about it its own.
+  const what = (kit.copy?.descriptor ?? '').trim().replace(/[.!]+$/, '');
+  const thing = what ? (/^[A-Z]{2}/.test(what) ? what : what[0].toLowerCase() + what.slice(1)) : '';
+  return {
+    // Stand-in names that read as names: "Meet Reserve", where "Meet Limited edition" did not.
+    variants: ['Original', 'Signature', 'Classic', 'Reserve'],
+    descriptor: 'Thoughtfully made',
+    blurb: thing
+      ? `${name} makes ${thing}: carefully made, honestly described and worth coming back to.`
+      : `${name} makes everyday things a little better: carefully made, honestly described and worth coming back to.`,
+    ingredients: 'Ingredients: list the ingredients or materials here, largest first. Net quantity, allergens and care instructions follow.',
+    web,
+    claim: kit.tagline.trim() || 'Made with care',
+    contact: { name: 'Your Name', title: 'Founder', phone: '+1 555 0100', email: `hello@${web}`, address: '1 Market Street, Your City' },
+  };
+}
+
+/** The copy a brand gets where it has written none: the starter brand's, else a default from its name. */
+export function suggestedBrandCopy(kit: BrandKit): BrandCopy {
+  return presetOfKit(kit)?.copy ?? genericCopy(kit);
+}
+
+const filled = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
+
+/** The brand's copy: its own words over the suggested copy, field by field. */
+export function brandCopy(kit: BrandKit): BrandCopy {
+  const base = suggestedBrandCopy(kit);
+  const own = kit.copy;
+  if (!own) return splitNames(base);
+  const variants = Array.isArray(own.variants) ? own.variants.filter(filled).map((v) => v.trim()) : [];
+  const ct = own.contact;
+  const pick = (k: 'descriptor' | 'blurb' | 'ingredients' | 'web' | 'claim') => (filled(own[k]) ? own[k]!.trim() : base[k]);
+  const contact = { ...base.contact };
+  if (ct) for (const k of ['name', 'title', 'phone', 'email', 'address'] as const) if (filled(ct[k])) contact[k] = ct[k].trim();
+  // A name's own descriptor ("Pils — Czech-style lager") goes alongside it: each design of that
+  // product takes it (designProduct); everything that lists the names gets just the names.
+  return splitNames({
+    variants: variants.length ? variants : base.variants,
+    descriptor: pick('descriptor'), blurb: pick('blurb'), ingredients: pick('ingredients'), web: pick('web'), claim: pick('claim'),
+    contact,
+  });
+}
+
+/** Only the copy that is really the brand's (its own words, or a starter brand's): no defaults. */
+export function ownCopy(kit: BrandKit): Partial<BrandCopy> {
+  const c = brandCopy(kit);
+  if (presetOfKit(kit)) return c;
+  const own = kit.copy ?? {};
+  const out: Partial<BrandCopy> = {};
+  for (const k of ['descriptor', 'blurb', 'ingredients', 'web', 'claim'] as const) if (filled(own[k])) out[k] = c[k];
+  if (own.variants?.some(filled)) out.variants = c.variants;
+  if (own.contact && Object.values(own.contact).some(filled)) out.contact = c.contact;
+  return out;
+}

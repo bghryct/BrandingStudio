@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import clsx from 'clsx';
-import { useStore, loadAutosave, startAutosave, rawAutosave, startInSafeMode, markOpening, keepRecoveredAutosave } from './store/store';
-import { ensureFamily } from './engine/fonts';
+import { useStore, type View, loadAutosave, startAutosave, rawAutosave, startInSafeMode, markOpening, keepRecoveredAutosave, recoveredAutosave } from './store/store';
+import { ensureFamily, preferFallbacks } from './engine/fonts';
 import { ensureHyphenation } from './engine/hyphenate';
 import { TopBar } from './ui/TopBar';
 import { Toolbar } from './ui/Toolbar';
@@ -12,6 +12,8 @@ import { RightPanel } from './ui/panels/RightPanel';
 import { Editor } from './ui/canvas/Editor';
 import { restoreProjectFonts, saveProjectFile, downloadBlob } from './ui/projectIO';
 import { Toast } from './ui/Toast';
+import { StartScreen } from './ui/StartScreen';
+import { ShortcutsHelp } from './ui/ShortcutsHelp';
 import { BrushPanel } from './ui/brush';
 import { useScene3D } from './ui/scene3d';
 import { createBlankProject } from './model/defaults';
@@ -23,9 +25,28 @@ const Viewer3D = lazy(() => import('./ui/Viewer3D'));
 const BrandBoard = lazy(() => import('./ui/BrandBoard'));
 const ExportDialog = lazy(() => import('./ui/ExportDialog'));
 const TemplateGallery = lazy(() => import('./ui/TemplateGallery'));
+const BrandBook = lazy(() => import('./ui/BrandBook'));
+const IdentityView = lazy(() => import('./ui/IdentityView'));
+const SocialView = lazy(() => import('./ui/SocialView'));
+const DeliverView = lazy(() => import('./ui/DeliverView'));
+const FilmView = lazy(() => import('./ui/FilmView'));
 
 /** The whole app sits inside a last-resort boundary, so no render error ever leaves a blank screen. */
 export default function App() {
+  // ⌘1 … ⌘8 switch views (outside text fields).
+  useEffect(() => {
+    const order: View[] = ['identity', 'design', '3d', 'board', 'book', 'social', 'film', 'deliver'];
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      const n = Number(e.key);
+      if (n >= 1 && n <= order.length) { e.preventDefault(); useStore.getState().setView(order[n - 1]); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   // Load the autosave once, outside the boundary: recovering from a crash must not reload it.
   useEffect(() => {
     let cancelled = false;
@@ -41,6 +62,10 @@ export default function App() {
             useStore.getState().replaceProject(saved);
             await restoreProjectFonts(saved);
           }
+          // A first visit opens on the start screen (starter brands, blank, open a file).
+          let started = false;
+          try { started = !!localStorage.getItem('brs.started'); } catch { /* storage blocked */ }
+          if (!saved && !started) useStore.getState().setStartOpen(true);
         }
       } catch (e) {
         console.error('Branding Studio could not open the autosaved project:', e);
@@ -53,11 +78,15 @@ export default function App() {
       // background tab, and a project opened there would look like one that never finished.)
       setTimeout(() => markOpening(false), 1000);
     })();
+    // Characters a face lacks are filled in from the brand kit's typefaces first.
+    const prefer = () => { const f = useStore.getState().project.brand.fonts; preferFallbacks([f.body, f.headline, f.accent]); };
+    prefer();
+    const unsub = useStore.subscribe((st, prev) => { if (st.project.brand.fonts !== prev.project.brand.fonts) prefer(); });
     // Warm the faces the starter brand uses and the hyphenation patterns.
     const kit = useStore.getState().project.brand;
     for (const f of [kit.fonts.headline, kit.fonts.body, kit.fonts.accent, 'inter']) void ensureFamily(f);
     void ensureHyphenation('en-us');
-    return () => { cancelled = true; };
+    return () => { cancelled = true; unsub(); };
   }, []);
 
   return (
@@ -76,7 +105,9 @@ export default function App() {
 async function openInSafeMode(setAutosave: (on: boolean) => void) {
   const raw = await rawAutosave();
   if (!raw) return;
-  const kept = await keepRecoveredAutosave(raw);
+  // Asked for by the address (?safe) with a project already kept aside: that one stays (reloading
+  // the address would otherwise replace it with whatever was autosaved in safe mode since).
+  const kept = SAFE_MODE === 'forced' && (await recoveredAutosave()) ? true : await keepRecoveredAutosave(raw);
   let json: string | null = null;
   try { json = JSON.stringify({ format: 'branding-studio', version: 1, savedAt: new Date().toISOString(), project: raw, fonts: [] }); } catch { /* too large for one string */ }
   // Downloaded once per project and tab (an address ending in ?safe would otherwise download it on
@@ -118,7 +149,7 @@ function Workspace() {
         <TopBar onToggleLeft={toggleLeft} onToggleRight={() => setRight(!right)} leftOpen={leftShown} rightOpen={right} />
       </Guard>
       <div className="relative flex min-h-0 flex-1">
-        {left && view !== '3d' && <Guard label="left panel" className="w-[248px] border-r border-ink-700"><LeftPanel /></Guard>}
+        {left && (view === 'design' || view === 'board' || view === 'social') && <Guard label="left panel" className="w-[248px] border-r border-ink-700"><LeftPanel /></Guard>}
         <main className="relative flex min-w-0 flex-1 flex-col">
           <Recover>
             {editing && (tool === 'brush' || tool === 'eraser') && <BrushBar />}
@@ -130,10 +161,15 @@ function Workspace() {
                 <Suspense fallback={<Loading />}>
                   {view === '3d' && <Viewer3D />}
                   {view === 'board' && <BrandBoard />}
+                  {view === 'identity' && <IdentityView />}
+                  {view === 'book' && <BrandBook />}
+                  {view === 'social' && <SocialView />}
+                  {view === 'film' && <FilmView />}
+                  {view === 'deliver' && <DeliverView />}
                 </Suspense>
               </div>
             </div>
-            <StatusBar />
+            {(editing || view === '3d') && <StatusBar />}
           </Recover>
           {/* Until the autosave is in, edits would be lost when it replaces the starter project. */}
           {!ready && <div className="absolute inset-0 z-[70] flex items-center justify-center bg-ink-950/80 text-[12px] text-ink-300">Opening your project…</div>}
@@ -146,6 +182,8 @@ function Workspace() {
       <Guard label="template gallery" className="fixed bottom-10 left-1/2 z-[90] -translate-x-1/2 rounded-md border border-ink-600 shadow-2xl" onReset={() => useStore.getState().setGalleryOpen(false)}>
         <Suspense fallback={null}>{galleryOpen && <TemplateGallery />}</Suspense>
       </Guard>
+      <StartScreen />
+      <ShortcutsHelp />
       <Toast />
     </div>
   );

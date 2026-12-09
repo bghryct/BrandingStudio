@@ -13,34 +13,58 @@ export type Seg =
 
 const NUM = /-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g;
 
+const NUM_AT = /[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/y;
+
 export function parsePath(d: string): Seg[] {
   const out: Seg[] = [];
-  const tokens = d.match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) ?? [];
-  let i = 0;
+  const n = d.length;
+  let p = 0;
   let cmd = '';
   let cx = 0, cy = 0, sx = 0, sy = 0;
   let lastC: { x: number; y: number } | null = null; // last cubic control point (for S)
   let lastQ: { x: number; y: number } | null = null; // last quadratic control point (for T)
-  const num = () => parseFloat(tokens[i++]);
-  while (i < tokens.length) {
-    if (/[a-zA-Z]/.test(tokens[i])) cmd = tokens[i++];
-    else if (!cmd) { i++; continue; }
+  let bad = false;
+  const skip = () => { while (p < n && (d[p] === ',' || d[p] === ' ' || d[p] === '\n' || d[p] === '\t' || d[p] === '\r')) p++; };
+  const num = (): number => {
+    skip();
+    NUM_AT.lastIndex = p;
+    const m = NUM_AT.exec(d);
+    if (!m) { bad = true; return 0; }
+    p = NUM_AT.lastIndex;
+    return parseFloat(m[0]);
+  };
+  // Arc flags are single digits and may run into what follows ("a1 1 0 01.5 2", as SVGO writes them).
+  const flag = (): number => {
+    skip();
+    if (d[p] === '0' || d[p] === '1') return +d[p++];
+    bad = true;
+    return 0;
+  };
+  while (!bad) {
+    skip();
+    if (p >= n) break;
+    const ch = d[p];
+    if (/[a-zA-Z]/.test(ch)) { cmd = ch; p++; }
+    else if (!cmd || !/[-+.\d]/.test(ch)) { p++; continue; }
     const rel = cmd === cmd.toLowerCase();
     const C = cmd.toUpperCase();
     const ox = rel ? cx : 0, oy = rel ? cy : 0;
     switch (C) {
       case 'M': {
-        cx = ox + num(); cy = oy + num(); sx = cx; sy = cy;
+        const x = ox + num(), y = oy + num();
+        if (bad) break;
+        cx = x; cy = y; sx = cx; sy = cy;
         out.push({ c: 'M', x: cx, y: cy });
         cmd = rel ? 'l' : 'L';
         lastC = lastQ = null;
         break;
       }
-      case 'L': cx = ox + num(); cy = oy + num(); out.push({ c: 'L', x: cx, y: cy }); lastC = lastQ = null; break;
-      case 'H': cx = ox + num(); out.push({ c: 'L', x: cx, y: cy }); lastC = lastQ = null; break;
-      case 'V': cy = oy + num(); out.push({ c: 'L', x: cx, y: cy }); lastC = lastQ = null; break;
+      case 'L': { const x = ox + num(), y = oy + num(); if (bad) break; cx = x; cy = y; out.push({ c: 'L', x: cx, y: cy }); lastC = lastQ = null; break; }
+      case 'H': { const x = ox + num(); if (bad) break; cx = x; out.push({ c: 'L', x: cx, y: cy }); lastC = lastQ = null; break; }
+      case 'V': { const y = oy + num(); if (bad) break; cy = y; out.push({ c: 'L', x: cx, y: cy }); lastC = lastQ = null; break; }
       case 'C': {
         const x1 = ox + num(), y1 = oy + num(), x2 = ox + num(), y2 = oy + num(), x = ox + num(), y = oy + num();
+        if (bad) break;
         out.push({ c: 'C', x1, y1, x2, y2, x, y });
         lastC = { x: x2, y: y2 }; lastQ = null; cx = x; cy = y;
         break;
@@ -48,12 +72,14 @@ export function parsePath(d: string): Seg[] {
       case 'S': {
         const x1 = lastC ? 2 * cx - lastC.x : cx, y1 = lastC ? 2 * cy - lastC.y : cy;
         const x2 = ox + num(), y2 = oy + num(), x = ox + num(), y = oy + num();
+        if (bad) break;
         out.push({ c: 'C', x1, y1, x2, y2, x, y });
         lastC = { x: x2, y: y2 }; lastQ = null; cx = x; cy = y;
         break;
       }
       case 'Q': {
         const qx = ox + num(), qy = oy + num(), x = ox + num(), y = oy + num();
+        if (bad) break;
         out.push(quadToCubic(cx, cy, qx, qy, x, y));
         lastQ = { x: qx, y: qy }; lastC = null; cx = x; cy = y;
         break;
@@ -61,18 +87,20 @@ export function parsePath(d: string): Seg[] {
       case 'T': {
         const qx: number = lastQ ? 2 * cx - lastQ.x : cx, qy: number = lastQ ? 2 * cy - lastQ.y : cy;
         const x = ox + num(), y = oy + num();
+        if (bad) break;
         out.push(quadToCubic(cx, cy, qx, qy, x, y));
         lastQ = { x: qx, y: qy }; lastC = null; cx = x; cy = y;
         break;
       }
       case 'A': {
-        const rx = num(), ry = num(), rot = num(), large = num(), sweep = num(), x = ox + num(), y = oy + num();
+        const rx = num(), ry = num(), rot = num(), large = flag(), sweep = flag(), x = ox + num(), y = oy + num();
+        if (bad) break;
         out.push(...arcToCubics(cx, cy, rx, ry, rot, !!large, !!sweep, x, y));
         cx = x; cy = y; lastC = lastQ = null;
         break;
       }
       case 'Z': out.push({ c: 'Z' }); cx = sx; cy = sy; lastC = lastQ = null; cmd = ''; break;
-      default: i++;
+      default: cmd = '';
     }
   }
   return out;

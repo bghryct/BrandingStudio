@@ -1,7 +1,7 @@
 import React from 'react';
 import clsx from 'clsx';
 import {
-  MousePointer2, Spline, Type, Square, Circle, Star, Minus, PenTool, Image, Brush, Eraser, Grid3x3, Sparkles, Hand, ZoomIn, BadgeCheck, Barcode, LayoutTemplate,
+  MousePointer2, Spline, Type, Square, Circle, Star, Minus, PenTool, Image, Brush, Eraser, Grid3x3, Sparkles, Hand, ZoomIn, BadgeCheck, Barcode, QrCode, ClipboardList, LayoutTemplate,
 } from 'lucide-react';
 import { useStore, type Tool } from '../store/store';
 
@@ -26,6 +26,8 @@ const GROUPS: ToolDef[][] = [
     { id: 'pattern', icon: <Grid3x3 size={16} />, label: 'Pattern', key: 'K', hint: 'Click a surface to cover it with a repeat; drag for a box' },
     { id: 'gradient', icon: <Sparkles size={16} />, label: 'Mesh gradient', key: 'G', hint: 'Click a surface to fill it; drag for a box' },
     { id: 'barcode', icon: <Barcode size={16} />, label: 'EAN / UPC barcode' },
+    { id: 'qr', icon: <QrCode size={16} />, label: 'QR code', hint: 'Links to the brand’s website; set the address, look and colours in the panel' },
+    { id: 'nutrition', icon: <ClipboardList size={16} />, label: 'Nutrition panel', hint: 'US Nutrition Facts or the EU / UK table, rounded to the rules' },
   ],
   [
     { id: 'brush', icon: <Brush size={16} />, label: 'Brushes — ink, marker, watercolour, crayon…', key: 'B', hint: '[ ] change size' },

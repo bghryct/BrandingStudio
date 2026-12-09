@@ -1,14 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { Draft } from 'immer';
-import {
-  FlipHorizontal2, FlipVertical2, ArrowUpToLine, ArrowDownToLine, Copy, Trash, Upload, Lock, LockOpen, Plus, X, Dices,
-  AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
-} from 'lucide-react';
+import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, ArrowDownToLine, ArrowUpToLine, BookOpen, Box, Clapperboard, Copy, Dices, Fingerprint, FlipHorizontal2, FlipVertical2, Lock, LockOpen, Megaphone, PackageCheck, Plus, Trash, Upload, X } from 'lucide-react';
 import { useStore } from '../../store/store';
 import { findElement, surfaceElementsDraft, productOf } from '../../model/surfaces';
 import type {
   BlendMode, Element, Finish, TextElement, ImageElement, ShapeElement, RuleElement, PathElement, SvgElement, GradientElement,
-  PatternElement, DrawingElement, LogoElement, BarcodeElement, Project, RuleKind, ShapeKind, GradientFill, PatternKind, LogoVariant,
+  PatternElement, DrawingElement, LogoElement, BarcodeElement, QrElement, NutritionElement, NutritionFacts, Project, RuleKind, ShapeKind, GradientFill, PatternKind, LogoVariant,
 } from '../../model/types';
 import { Section, Row, NumberField, Slider, Select, Toggle, ColorField, TextInput, Button, IconButton, Hint, Segmented } from '../controls';
 import { familyOptions, familyValue } from '../../engine/fonts';
@@ -17,6 +14,10 @@ import { surfaceOf, panelOrigin } from '../../products';
 import type { DielineSurface } from '../../products/types';
 import { PATTERN_KINDS } from '../../engine/generators/patterns';
 import { barcodeNumber } from '../../engine/generators/barcode';
+import { QUIET, qrCapacity, qrEcc, qrFor, qrWeb } from '../../engine/generators/qr';
+import { brandCopy } from '../../model/brands';
+import { luminance } from '../../lib/color';
+import { nutritionHeight, saltOf } from '../../engine/generators/nutrition';
 import { parsePath, pathBounds, serialize, transformSegs } from '../../lib/pathData';
 import { anchorOffsetOf } from '../../render/compile';
 
@@ -52,14 +53,34 @@ export function ElementPanel() {
   return <SinglePanel key={loc.el.id} el={loc.el} surface={surface} project={project} />;
 }
 
+/** Next steps for the whole brand, as one-click actions. */
+const NEXT: { view: 'identity' | '3d' | 'book' | 'social' | 'film' | 'deliver'; icon: React.ReactNode; title: string; text: string }[] = [
+  { view: 'identity', icon: <Fingerprint size={15} />, title: 'Refine the identity', text: 'Logo, colour and type, large' },
+  { view: '3d', icon: <Box size={15} />, title: 'See it in 3D', text: 'Photoreal mockups, stills, video' },
+  { view: 'social', icon: <Megaphone size={15} />, title: 'Make social posts', text: 'Every platform, every size' },
+  { view: 'film', icon: <Clapperboard size={15} />, title: 'Cut a brand film', text: 'Logo, 3D, posts and footage, with music' },
+  { view: 'book', icon: <BookOpen size={15} />, title: 'Write the brand book', text: 'Guidelines as a PDF' },
+  { view: 'deliver', icon: <PackageCheck size={15} />, title: 'Deliver the kit', text: 'Everything in one ZIP' },
+];
+
 function NothingSelected() {
+  const s = useStore.getState;
   return (
-    <div className="space-y-3 p-4 text-[11.5px] leading-relaxed text-ink-400">
-      <p>Select an item on the dieline, or pick a tool on the left to draw one.</p>
+    <div className="space-y-4 p-4 text-[11.5px] leading-relaxed text-ink-400">
+      <p>Select an item on the artwork, or pick a tool on the left to draw one. Double-click text to edit it.</p>
+      <div>
+        <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-500">Next steps</div>
+        <div className="space-y-1">
+          {NEXT.map((n) => (
+            <button key={n.view} type="button" onClick={() => s().setView(n.view)} className="flex w-full items-center gap-2.5 rounded-lg border border-ink-700 px-2.5 py-2 text-left transition hover:border-ink-500 hover:bg-ink-800">
+              <span className="text-rubric">{n.icon}</span>
+              <span className="min-w-0"><span className="block text-[11.5px] font-medium text-ink-100">{n.title}</span><span className="block text-[10.5px] text-ink-500">{n.text}</span></span>
+            </button>
+          ))}
+        </div>
+      </div>
       <p><span className="text-ink-200">Panels</span> — items drop onto the panel under them (front, side, lid, label…) and stay with it when the product's size changes.</p>
-      <p><span className="text-ink-200">Brand logo</span> items follow the brand kit: change the name, typeface or colours in the Brand tab and every logo updates.</p>
       <p><span className="text-ink-200">Finishes</span> — foils, emboss, deboss, spot UV and white base show in the 3D mockup and separate onto named spot plates in the PDF.</p>
-      <p>The <span className="text-ink-200">Product</span> tab sets dimensions, materials and print options.</p>
     </div>
   );
 }
@@ -110,7 +131,7 @@ function AlignButtons({ onAlign }: { onAlign: (m: 'l' | 'c' | 'r' | 't' | 'm' | 
 
 const TITLES: Record<Element['type'], string> = {
   text: 'Text', image: 'Image', shape: 'Shape', rule: 'Line', path: 'Path', svg: 'Graphic', gradient: 'Mesh gradient',
-  pattern: 'Pattern', drawing: 'Drawing', logo: 'Brand logo', barcode: 'Barcode',
+  pattern: 'Pattern', drawing: 'Drawing', logo: 'Brand logo', barcode: 'Barcode', qr: 'QR code', nutrition: 'Nutrition panel',
 };
 
 function SinglePanel({ el, surface, project }: { el: Element; surface: DielineSurface | undefined; project: Project }) {
@@ -445,6 +466,109 @@ function TypeSpecific({ el, project }: { el: Element; project: Project }) {
         </Section>
       );
     }
+    case 'qr': {
+      const e = el as QrElement;
+      const level = qrEcc(e);
+      const code = qrFor(e.data, level);
+      const copy = brandCopy(project.brand);
+      const web = copy.web.trim();
+      const fills: { label: string; data: string }[] = [
+        web && { label: 'Website', data: qrWeb(web) },
+        copy.contact.email.trim() && { label: 'Email', data: `mailto:${copy.contact.email.trim()}` },
+        copy.contact.phone.trim() && { label: 'Phone', data: `tel:${copy.contact.phone.replace(/[^\d+]/g, '')}` },
+      ].filter(Boolean) as { label: string; data: string }[];
+      // Print size: the code without its quiet zone, and one module.
+      const mm = 25.4 / 72;
+      const codeMm = code ? (Math.min(e.w, e.h) * mm * code.size) / (code.size + 2 * QUIET) : 0;
+      const moduleMm = code ? codeMm / code.size : 0;
+      const ground = e.background ?? '#ffffff';
+      const lc = luminance(e.color), lg = luminance(ground);
+      const ratio = (Math.max(lc, lg) + 0.05) / (Math.min(lc, lg) + 0.05);
+      const eyeLum = luminance(e.eyeColor ?? e.color);
+      const inverted = lc > lg || eyeLum > lg;
+      return (
+        <Section title="QR code" id="el-qr">
+          <TextInput label="Links to" value={e.data} placeholder="https://…" onChange={(v) => live({ data: v } as Partial<Element>)} mono />
+          {fills.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {fills.map((f) => (
+                <button key={f.label} type="button" title={f.data} onClick={() => set({ data: f.data } as Partial<Element>)}
+                  className={`rounded-full border px-2 py-0.5 text-[10.5px] ${e.data === f.data ? 'border-ink-400 bg-ink-700 text-ink-100' : 'border-ink-700 text-ink-300 hover:border-ink-500 hover:text-ink-100'}`}>
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {code
+            ? <p className="font-mono text-[11px] text-ink-300" title={code.ecc !== level ? `Raised from ${level}: the stronger level fits in the same size` : undefined}>Version {code.version} · {code.size} × {code.size} · {code.ecc} correction{code.ecc !== level ? ' (raised, same size)' : ''}</p>
+            : <p className="text-[11px] text-rubric">Too long for a QR code: at most {qrCapacity(level)} characters at {level} correction. Shorten it, or link to a page instead.</p>}
+          <Segmented value={e.style} onChange={(v) => set({ style: v } as Partial<Element>)}
+            options={[{ value: 'square', label: 'Square' }, { value: 'rounded', label: 'Rounded' }, { value: 'dots', label: 'Dots' }]} />
+          <Toggle label="Brand mark in the middle" checked={e.logo} onChange={(v) => set({ logo: v } as Partial<Element>)} hint="Encodes at H, which still reads with the middle covered" />
+          {!e.logo && (
+            <Segmented size="sm" value={e.ecc} onChange={(v) => set({ ecc: v } as Partial<Element>)} options={[
+              { value: 'L', label: 'L 7%', title: 'Smallest code; for clean screens' }, { value: 'M', label: 'M 15%', title: 'The usual choice for print' },
+              { value: 'Q', label: 'Q 25%', title: 'For rough or curved surfaces' }, { value: 'H', label: 'H 30%', title: 'Most robust; largest code' },
+            ]} />
+          )}
+          <Row>
+            <ColorField label="Code" value={e.color} onChange={(v) => v && set({ color: v } as Partial<Element>)} />
+            <ColorField label="Corners" value={e.eyeColor} allowNone onChange={(v) => set({ eyeColor: v } as Partial<Element>)} hint="None: the same as the code" />
+          </Row>
+          <ColorField label="Ground" value={e.background} allowNone onChange={(v) => set({ background: v } as Partial<Element>)} />
+          {(inverted || ratio < 4) && <p className="text-[11px] text-rubric">{inverted ? 'Light on dark: many phone cameras can’t read a code the wrong way round. Use a dark code on a light ground.' : 'Too little contrast to scan reliably: darken the code or lighten the ground.'}</p>}
+          {code && moduleMm < 0.4 && <p className="text-[11px] text-rubric">Too small to scan reliably in print: make it at least {Math.ceil((0.4 * code.size + 2 * QUIET * 0.4) / 0.5) * 0.5} mm wide, or shorten what it links to.</p>}
+          <Hint>{code ? `The code prints ${codeMm.toFixed(1)} mm wide, ${moduleMm.toFixed(2)} mm a module. ` : ''}Scan it with a phone before printing. A short address makes a smaller, sturdier code; keep the quiet zone around it clear.</Hint>
+        </Section>
+      );
+    }
+    case 'nutrition': {
+      const e = el as NutritionElement;
+      const us = e.format === 'us';
+      const fact = (k: keyof NutritionFacts, label: string, unit: string, decimals = 1) => (
+        <NumberField key={k} label={label} unit={unit} value={e.facts[k]} min={0} step={unit === 'mg' || unit === 'kcal' ? 5 : 0.5} decimals={decimals}
+          onScrubStart={begin} onChange={(v) => live(((d: Draft<Element>) => { (d as Draft<NutritionElement>).facts[k] = Math.max(0, v); }) as never)} />
+      );
+      return (
+        <Section title="Nutrition panel" id="el-nutrition">
+          <Segmented value={e.format} onChange={(v) => set({ format: v, h: nutritionHeight({ ...e, format: v }) } as Partial<Element>)}
+            options={[{ value: 'us', label: 'US Nutrition Facts', title: 'The FDA label, per serving, with % Daily Values' }, { value: 'eu', label: 'EU · UK table', title: 'Per 100 g or ml and per serving; energy in kJ and kcal; salt' }]} />
+          <TextInput label="One serving is" value={e.servingLabel} placeholder="1 can" onChange={(v) => live({ servingLabel: v } as Partial<Element>)} />
+          <Row>
+            <NumberField label="Serving size" value={e.servingSize} min={0} step={5} decimals={1} onScrubStart={begin} onChange={(v) => live({ servingSize: Math.max(0, v) } as Partial<Element>)} />
+            <Segmented size="sm" value={e.unit} onChange={(v) => set({ unit: v } as Partial<Element>)} options={[{ value: 'ml', label: 'ml' }, { value: 'g', label: 'g' }]} />
+          </Row>
+          {us && <NumberField label="Servings per container" value={e.servings} min={0} step={0.5} decimals={1} onScrubStart={begin} onChange={(v) => live({ servings: Math.max(0, v) } as Partial<Element>)} />}
+          <p className="pt-1 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-ink-400">Per serving</p>
+          <div className="grid grid-cols-2 gap-x-2 gap-y-1">
+            {fact('calories', 'Energy', 'kcal', 0)}
+            {fact('fat', 'Fat', 'g')}
+            {fact('saturated', 'Saturates', 'g')}
+            {us && fact('trans', 'Trans fat', 'g')}
+            {us && fact('cholesterol', 'Cholesterol', 'mg', 0)}
+            {fact('sodium', us ? 'Sodium' : 'Sodium (for salt)', 'mg', 0)}
+            {fact('carbs', 'Carbohydrate', 'g')}
+            {fact('sugars', 'Sugars', 'g')}
+            {us && fact('addedSugars', 'Added sugars', 'g')}
+            {fact('fibre', 'Fibre', 'g')}
+            {fact('protein', 'Protein', 'g')}
+            {us && fact('vitaminD', 'Vitamin D', 'mcg')}
+            {us && fact('calcium', 'Calcium', 'mg', 0)}
+            {us && fact('iron', 'Iron', 'mg')}
+            {us && fact('potassium', 'Potassium', 'mg', 0)}
+          </div>
+          {!us && <p className="text-[11px] text-ink-400">Salt {(saltOf(e.facts.sodium)).toFixed(2)} g per serving (sodium × 2.5).</p>}
+          <Row>
+            <ColorField label="Ink" value={e.color} onChange={(v) => v && set({ color: v } as Partial<Element>)} />
+            <ColorField label="Ground" value={e.background} allowNone onChange={(v) => set({ background: v } as Partial<Element>)} />
+          </Row>
+          <Button className="w-full" onClick={() => set({ h: nutritionHeight(e) } as Partial<Element>)}>Fit the box to the panel</Button>
+          <Hint>{us
+            ? 'Enter the amounts per serving: the label rounds them the FDA’s way and works out the % Daily Values. Check the final label against 21 CFR 101.9 before print.'
+            : 'Enter the amounts per serving: the table works them out per 100 and rounds them to the EU guidance. Check the final table against Regulation 1169/2011 before print.'}</Hint>
+        </Section>
+      );
+    }
   }
 }
 
@@ -468,7 +592,7 @@ function DashInput({ dash, onChange }: { dash: number[]; onChange: (dash: number
       <span className="text-[10.5px] text-ink-400">Custom dash (pt, space separated)</span>
       <input className="mt-0.5 h-7 w-full rounded-[5px] border border-ink-700 bg-ink-900 px-2 text-[11.5px] text-ink-100 outline-none focus:border-ink-400" value={text}
         placeholder="solid" onChange={(e) => setText(e.target.value)} onBlur={commit}
-        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setText(shown); }} />
+        onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setText(shown); }} />
     </label>
   );
 }

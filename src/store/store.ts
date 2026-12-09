@@ -6,17 +6,20 @@ import { findElement, surfaceElementsDraft, surfaceKey } from '../model/surfaces
 import { cloneElement, makeProduct, blankArt } from '../model/factory';
 import { idbGet, idbSet } from '../lib/idb';
 import { dielineOf, getTemplate, optionsOf } from '../products';
+import { refitArt } from '../model/refit';
+import { guessJarFill } from '../products/packaging';
+import { brandCopy } from '../model/brands';
 import { uid } from '../lib/random';
 import { normalizeProject } from '../model/normalize';
 import { unlistedFaces } from '../engine/fonts';
 
-export type View = 'design' | '3d' | 'board';
+export type View = 'identity' | 'design' | '3d' | 'board' | 'book' | 'social' | 'film' | 'deliver';
 
 export type Tool =
   | 'select' | 'node' | 'hand' | 'zoom'
   | 'text' | 'rect' | 'ellipse' | 'polygon' | 'line' | 'pen' | 'image'
   | 'brush' | 'eraser'
-  | 'pattern' | 'gradient' | 'logo' | 'barcode';
+  | 'pattern' | 'gradient' | 'logo' | 'barcode' | 'qr' | 'nutrition';
 
 export interface BrushSettings {
   type: BrushType;
@@ -68,6 +71,8 @@ interface State {
   toast: { text: string; kind: 'info' | 'error' } | null;
   exportOpen: boolean;
   galleryOpen: boolean;
+  /** The start screen (first visit, or File › Start screen). */
+  startOpen: boolean;
   overlays: Overlays;
   ready: boolean;
 
@@ -92,6 +97,7 @@ interface State {
   setTextEditing: (id: ID | null) => void;
   setExportOpen: (open: boolean) => void;
   setGalleryOpen: (open: boolean) => void;
+  setStartOpen: (open: boolean) => void;
   setOverlay: (p: Partial<Overlays>) => void;
   notify: (text: string, kind?: 'info' | 'error') => void;
 
@@ -147,6 +153,7 @@ export const useStore = create<State>((set, get) => ({
   toast: null,
   exportOpen: false,
   galleryOpen: false,
+  startOpen: false,
   overlays: loadOverlays(),
   ready: false,
 
@@ -191,7 +198,8 @@ export const useStore = create<State>((set, get) => ({
     get().requestFit();
   },
 
-  setView: (view) => set({ view, selection: [], textEditing: null, tool: 'select' }),
+  // In 3D the inspector shows the product (its options change the model); item tabs don't apply.
+  setView: (view) => set({ view, selection: [], textEditing: null, tool: 'select', ...(view === '3d' && (get().rightTab === 'item' || get().rightTab === 'type') ? { rightTab: 'product' as const } : {}) }),
   setProduct: (id, surface) => {
     const p = get().project.products.find((x) => x.id === id) ?? get().project.products[0];
     if (!p) { set({ product: '', surface: '' }); return; }
@@ -212,6 +220,7 @@ export const useStore = create<State>((set, get) => ({
   setTextEditing: (textEditing) => set({ textEditing }),
   setExportOpen: (exportOpen) => set({ exportOpen }),
   setGalleryOpen: (galleryOpen) => set({ galleryOpen }),
+  setStartOpen: (startOpen) => set({ startOpen }),
   setOverlay: (p) => {
     const overlays = { ...get().overlays, ...p };
     set({ overlays });
@@ -308,6 +317,16 @@ export const useStore = create<State>((set, get) => ({
   },
 
   addProduct: (templateId, options = {}) => {
+    // A jar starts out holding what the brand sells (beans for a roaster), when its words say.
+    if (templateId === 'jar' && options.fillKind === undefined) {
+      const brand = get().project.brand;
+      const fill = guessJarFill(`${brand.name} ${brandCopy(brand).descriptor} ${brand.tagline}`);
+      if (fill) options = { ...options, fillKind: fill };
+    }
+    // A roaster's mug is poured: a latte with a heart.
+    if (templateId === 'mug' && options.drink === undefined && guessJarFill(`${get().project.brand.name} ${brandCopy(get().project.brand).descriptor} ${get().project.brand.tagline}`) === 'beans') options = { ...options, drink: 'latte' };
+    // A roaster's pouch gets the one-way valve fresh beans need.
+    if (templateId === 'pouch' && options.valve === undefined && guessJarFill(`${get().project.brand.name} ${brandCopy(get().project.brand).descriptor} ${get().project.brand.tagline}`) === 'beans') options = { ...options, valve: true };
     const p = makeProduct(templateId, undefined, options);
     const count = get().project.products.filter((x) => x.template === templateId).length;
     if (count) p.name = `${p.name} ${count + 1}`;
@@ -339,10 +358,13 @@ export const useStore = create<State>((set, get) => ({
       const p = d.products.find((x) => x.id === productId);
       if (!p) return;
       const t = getTemplate(p.template);
+      const before = dielineOf(p as Project['products'][number]);
       // Replace the options object so the dieline cache sees the change.
       const next = { ...p.options, [key]: value };
       const adj = t.adjust ? t.adjust(key, { ...optionsOf({ ...(p as Project['products'][number]), options: next }) }) : {};
       p.options = { ...next, ...adj };
+      // A size or shape change keeps the artwork in place on the resized surfaces.
+      refitArt(p.surfaces, before, dielineOf(p as Project['products'][number]));
       syncSurfaces(d, productId);
     }, opts);
     get().setProduct(productId, get().surface);
@@ -383,8 +405,9 @@ function openingTabs(): Record<string, number> {
 function setOpeningTabs(tabs: Record<string, number>) {
   try { if (Object.keys(tabs).length) localStorage.setItem(OPENING_TABS, JSON.stringify(tabs)); else localStorage.removeItem(OPENING_TABS); } catch { /* storage blocked */ }
 }
-export function startInSafeMode(): boolean {
-  if (/[?&]safe\b/.test(location.search)) return true;
+/** 'crash': the last opening stopped the app; 'forced': the address asked for it (?safe). */
+export function startInSafeMode(): 'crash' | 'forced' | false {
+  const forced = /[?&]safe\b/.test(location.search);
   const now = Date.now();
   let safe = false;
   try {
@@ -398,7 +421,7 @@ export function startInSafeMode(): boolean {
     else if (age > 30_000) { safe = true; delete tabs[tab]; }
   }
   setOpeningTabs(tabs);
-  return safe;
+  return safe ? 'crash' : forced ? 'forced' : false;
 }
 export function markOpening(on: boolean) {
   try { if (on) sessionStorage.setItem(OPENING, String(Date.now())); else sessionStorage.removeItem(OPENING); } catch { /* storage blocked */ }
@@ -482,7 +505,8 @@ export function startAutosave() {
   });
   // Closing or hiding the tab saves at once: the last edits would otherwise wait for a timer that
   // never fires. (A write started here usually completes; the page is kept alive for it.)
-  const flush = () => { if (pending && !saving) { const p = pending; pending = null; saveNow(p); } };
+  // (Even while a save is in flight: IndexedDB runs writes to one store in order.)
+  const flush = () => { if (pending) { const p = pending; pending = null; saveNow(p); } };
   window.addEventListener('pagehide', flush);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
 }

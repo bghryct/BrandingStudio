@@ -30,10 +30,10 @@ import { renderToCanvas, preloadImages } from '../render/canvasBackend';
 import { loadImage } from '../render/images';
 import { parsePath } from '../lib/pathData';
 import { parseColor, rgbToCmyk } from '../lib/color';
-import { shape, glyphPath, canOutline, faceBytes, getFace, glyphKerns, ensureProjectFonts } from '../engine/fonts';
+import { shape, glyphPath, canOutline, faceBytes, getFace, glyphKerns, ensureProjectFonts, expandRun } from '../engine/fonts';
 import { dielineOf, bleedPath, piecePath, cutSegments, optionsOf, getTemplate } from '../products';
 import type { DielineSurface } from '../products/types';
-import { polyToPath } from '../products/geom';
+import { dimNormal, polyToPath } from '../products/geom';
 import { fromPt } from '../model/units';
 
 export interface PdfOptions {
@@ -296,7 +296,7 @@ async function emitPrim(w: PageWriter, p: Prim, st: EmitState) {
       // Runs the font engine can outline become vectors; the rest (system fonts, e.g. Japanese
       // Mincho) are rasterised together as one image rather than glyph by glyph.
       const raster: TextRun[] = [];
-      for (const r of p.runs) {
+      for (const r of p.runs.flatMap((x) => expandRun(x))) {
         if (canOutline(r.text, r.font)) await emitRun(w, r, alpha, blend, st);
         else raster.push(r);
       }
@@ -815,7 +815,7 @@ async function surfacePage(doc: PDFDocument, project: Project, product: Product,
     for (const p of s.panels) if (s.panels.length > 1 && p.w > 40) await label(w, shared.helv, `${p.label}${p.read ? ` (art ${p.read} deg)` : ''}`, p.x + 3, p.y + 9, 6, [0.8, 0.2, 0, 0]);
     for (const d of s.dims) {
       const dx = d.b.x - d.a.x, dy = d.b.y - d.a.y, len = Math.hypot(dx, dy) || 1;
-      const nx = -dy / len, ny = dx / len;
+      const { x: nx, y: ny } = dimNormal(d);
       const a = { x: d.a.x + nx * d.offset, y: d.a.y + ny * d.offset }, b = { x: d.b.x + nx * d.offset, y: d.b.y + ny * d.offset };
       w.push(pushGraphicsState(), setStrokingCmykColor(0, 0, 0, 0.7), setLineWidth(0.3), moveTo(a.x, a.y), lineTo(b.x, b.y), moveTo(d.a.x, d.a.y), lineTo(a.x, a.y), moveTo(d.b.x, d.b.y), lineTo(b.x, b.y), stroke(), popGraphicsState());
       const text = d.label ?? `${mmStr(len)} mm`;
@@ -859,6 +859,54 @@ export async function exportPdf(project: Project, products: Product[], opts: Pdf
     }
   }
   opts.onProgress?.(1, 'Writing file');
+  return doc.save();
+}
+
+export interface PagesPdfOptions {
+  /** Palette CMYK builds (and spot names) come from its brand kit. */
+  project?: Project;
+  colorMode?: 'cmyk' | 'rgb';
+  textMode?: 'auto' | 'outline';
+  rasterDpi?: number;
+  title?: string;
+  author?: string;
+  subject?: string;
+  onProgress?: (fraction: number, label: string) => void;
+  signal?: AbortSignal;
+}
+
+/**
+ * Finished pages (no dielines or printer marks): each page is a list of primitives in pt, y down,
+ * drawn with the same writer as the product PDFs, so type stays live and vector, fonts are
+ * embedded once for the whole document and images are shared between pages. Used by the brand book.
+ */
+export async function exportPagesPdf(pages: { w: number; h: number; prims: Prim[] }[], o: PagesPdfOptions = {}): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  doc.registerFontkit(fontkit);
+  if (o.title) doc.setTitle(o.title);
+  if (o.author) doc.setAuthor(o.author);
+  if (o.subject) doc.setSubject(o.subject);
+  doc.setCreator('Branding Studio');
+  doc.setProducer('Branding Studio (pdf-lib)');
+  doc.setCreationDate(new Date());
+  const opts: PdfOptions = {
+    ...DEFAULT_PDF_OPTIONS, cropMarks: false, registration: false, colorBars: false, pageInfo: false, dieline: false, info: false, finishSpots: false,
+    colorMode: o.colorMode ?? 'rgb', textMode: o.textMode ?? 'auto', rasterDpi: o.rasterDpi ?? 220,
+  };
+  // The writer only reads the palette (exact CMYK builds); a bare page list prints with conversions.
+  const project = o.project ?? ({ brand: { palette: [] } } as unknown as Project);
+  const images = new Map<string, PDFImage>(), fonts = new Map<string, PDFFont | null>(), glyphs = new Map<string, PDFRef>();
+  for (const [i, p] of pages.entries()) {
+    if (o.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
+    o.onProgress?.(i / pages.length, `Page ${i + 1} of ${pages.length}`);
+    const page = doc.addPage([p.w, p.h]);
+    const w = new PageWriter(doc, page, project, opts, images, fonts, glyphs);
+    w.push(concatTransformationMatrix(1, 0, 0, -1, 0, p.h));
+    await emitPrims(w, p.prims, { alpha: 1, spot: null, ctm: [1, 0, 0, 1, 0, 0] });
+    await w.pendingImages();
+    w.flush();
+  }
+  o.onProgress?.(1, 'Writing file');
   return doc.save();
 }
 

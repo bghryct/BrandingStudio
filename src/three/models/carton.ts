@@ -218,7 +218,8 @@ export function buildCarton(input: ModelInput): ProductModel {
   const center = new Vector3();
   const model: ProductModel = {
     group,
-    info: { hasFold: true, hasOpen: tpl === 'sleeve' },
+    // A sleeve and a mailer lie with their main face on top: seen from higher than a standing carton.
+    info: { hasFold: true, hasOpen: tpl === 'sleeve', elevation: tpl === 'sleeve' ? 0.5 : tpl === 'mailer' ? 0.42 : undefined },
     pose({ fold, open }) {
       for (const h of hinges) {
         const [s0, s1] = h.node.stage;

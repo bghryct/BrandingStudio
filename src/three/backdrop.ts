@@ -182,6 +182,71 @@ function coveGeometry(span: number): BufferGeometry {
   return g;
 }
 
+/**
+ * The glow's warm light, and how much of the pool's centre it makes at full glow. Bright enough
+ * that glass in front of it glows (a perfume's juice reads amber, not near-black), dark enough at
+ * its edge for the set to stay low-key.
+ */
+const GLOW_TINT = '#d6c29c', GLOW_SHARE = 0.78;
+
+/**
+ * A solid backdrop's glow for a path-traced photo, built as a studio would: a cove in the backdrop
+ * colour (floor curving up into a wall) whose wall gives off the warm pool where it stands behind
+ * the product. The live view paints the glow as the background; the tracer needs something there
+ * for glass to refract. Local frame: +z toward the camera, the product over the origin.
+ * `centreY` is the pool's height and `radius` its reach on the wall (scene units).
+ */
+export function glowCove(state: ResolvedBackdrop, span: number, dim: number, centreY: number, radius: number): Mesh<BufferGeometry, MeshStandardMaterial> {
+  const g = coveGeometry(span);
+  const pos = g.getAttribute('position'), uv = g.getAttribute('uv');
+  // Arc length along the profile as v, so the pool can be drawn round in world units.
+  const rows = pos.count / 2, arc: number[] = [0];
+  for (let j = 1; j < rows; j++) arc.push(arc[j - 1] + Math.hypot(pos.getY(2 * j) - pos.getY(2 * j - 2), pos.getZ(2 * j) - pos.getZ(2 * j - 2)));
+  const S = arc[rows - 1], half = Math.abs(pos.getX(0));
+  for (let j = 0; j < rows; j++) { uv.setY(2 * j, arc[j] / S); uv.setY(2 * j + 1, arc[j] / S); }
+  // Where along the profile the pool's centre height comes.
+  let sc = S;
+  for (let j = 1; j < rows; j++) {
+    const y0 = pos.getY(2 * j - 2), y1 = pos.getY(2 * j);
+    if (y1 >= centreY && y1 > y0) { sc = arc[j - 1] + (arc[j] - arc[j - 1]) * ((centreY - y0) / (y1 - y0)); break; }
+  }
+  const c = createCanvas(512, 512);
+  const ctx = context2d(c);
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, 512, 512);
+  // World units on the canvas: x across, arc length up (the texture's first row is the top of the wall).
+  ctx.setTransform(512 / (2 * half), 0, 0, 512 / S, 0, 0);
+  // The pool's shape as linear light (white, 0–1); its colour and strength are the material's.
+  const glow = ctx.createRadialGradient(half, S - sc, 0, half, S - sc, radius);
+  for (let i = 0; i <= POOL_STOPS; i++) { const v = Math.round(255 * pool(i / POOL_STOPS)); glow.addColorStop(i / POOL_STOPS, `rgb(${v}, ${v}, ${v})`); }
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 2 * half, S);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  dither(ctx, 512, 512);
+  const map = new CanvasTexture(c);
+  map.colorSpace = NoColorSpace;
+  const base = new Color(state.color).multiplyScalar(Math.max(0, Math.min(1, dim)));
+  // As bright at its centre as the live view's pool: the glow's share of the warm light, in linear
+  // terms. Paler than the live tint, which the dark backdrop greys as it mixes: a pure tint glowing
+  // on its own came out amber after tone mapping, where the live pool reads as warm grey.
+  const m = new MeshStandardMaterial({ color: base, roughness: 0.95, metalness: 0, emissive: new Color(mix(GLOW_TINT, '#ffffff', 0.4)), emissiveMap: map, emissiveIntensity: 1.3 * Math.pow(GLOW_SHARE * state.glow, 2.2) });
+  return new Mesh(g, m);
+}
+
+/**
+ * A soft pool of light: a Gaussian falloff (three gradient stops showed rings where the slope
+ * changed), reaching zero at the edge.
+ */
+const POOL_STOPS = 14;
+const pool = (t: number) => Math.max(0, (Math.exp(-6 * t * t) - Math.exp(-6)) / (1 - Math.exp(-6)));
+
+/** ±1 level of noise so a dark gradient doesn't band in 8 bits. */
+function dither(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  const img = ctx.getImageData(0, 0, w, h), d = img.data, rand = rng(7);
+  for (let i = 0; i < d.length; i += 4) { const n = (rand() - 0.5) * 2; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+  ctx.putImageData(img, 0, 0);
+}
+
 /** Radial alpha fade on a ground-like material so it melts into the background colour. */
 function installRadialFade(m: MeshStandardMaterial, radius: { value: number }): void {
   m.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
@@ -203,9 +268,10 @@ export interface ResolvedBackdrop {
   color: string;
   color2: string;
   showGround: boolean;
+  glow: number;
 }
 
-export const DEFAULT_BACKDROP: ResolvedBackdrop = { preset: 'solid', color: '#d9d4cb', color2: '#a9a39a', showGround: true };
+export const DEFAULT_BACKDROP: ResolvedBackdrop = { preset: 'solid', color: '#d9d4cb', color2: '#a9a39a', showGround: true, glow: 0 };
 
 export function resolveBackdrop(o: BackdropOptions, prev: ResolvedBackdrop): ResolvedBackdrop {
   const preset = o.preset ?? prev.preset;
@@ -216,6 +282,7 @@ export function resolveBackdrop(o: BackdropOptions, prev: ResolvedBackdrop): Res
     color: o.color ?? (samePreset ? prev.color : look?.color ?? (preset === 'studio-sweep' ? '#e7e3dc' : prev.color)),
     color2: o.color2 ?? (samePreset ? prev.color2 : look?.color2 ?? (preset === 'gradient' ? mix(prev.color, '#000000', 0.25) : prev.color2)),
     showGround: o.showGround ?? prev.showGround,
+    glow: Math.max(0, Math.min(1, o.glow ?? prev.glow ?? 0)),
   };
 }
 
@@ -239,7 +306,7 @@ export class Backdrop {
 
   /** (Re)build the set for a product of size `span` (scene units). */
   build(state: ResolvedBackdrop, span: number, anisotropy: number): void {
-    const key = [state.preset, state.color, state.color2, state.showGround, span.toFixed(2)].join('|');
+    const key = [state.preset, state.color, state.color2, state.showGround, state.glow, span.toFixed(2)].join('|');
     this.state = state;
     if (key === this.key) return;
     this.key = key;
@@ -253,6 +320,22 @@ export class Backdrop {
       g.addColorStop(1, state.color2);
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, 4, 256);
+      this.gradient = new CanvasTexture(c);
+      this.gradient.colorSpace = SRGBColorSpace;
+      this.owned.push(this.gradient);
+    } else if (p === 'solid' && state.glow > 0) {
+      // A background light: a warm pool on the wall behind the product, centred on its middle and
+      // wide enough to sit behind all of it, falling off to the darker edge colour. The glass of a
+      // bottle shows it through the liquid: centred higher (behind a perfume's cap) and narrower,
+      // the body of the flacon stood in front of near-black and looked murky.
+      const c = createCanvas(512, 512);
+      const ctx = context2d(c);
+      const centre = mix(state.color, GLOW_TINT, GLOW_SHARE * state.glow), edge = mix(state.color, state.color2, 0.7);
+      const g = ctx.createRadialGradient(256, 266, 0, 256, 266, 300);
+      for (let i = 0; i <= POOL_STOPS; i++) g.addColorStop(i / POOL_STOPS, mix(edge, centre, pool(i / POOL_STOPS)));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 512, 512);
+      dither(ctx, 512, 512);
       this.gradient = new CanvasTexture(c);
       this.gradient.colorSpace = SRGBColorSpace;
       this.owned.push(this.gradient);
@@ -311,7 +394,7 @@ export class Backdrop {
   background(dim: number): Color | Texture | null {
     const s = this.state;
     if (s.preset === 'transparent') return null;
-    if (s.preset === 'gradient' && this.gradient) return this.gradient;
+    if ((s.preset === 'gradient' || s.preset === 'solid') && this.gradient) return this.gradient;
     let base = s.color;
     if (isSurface(s.preset)) base = s.showGround ? mix(s.color, '#ebe6de', 0.45) : s.color;
     else if (s.preset === 'studio-sweep') base = mix(s.color, '#000000', 0.12);

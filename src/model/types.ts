@@ -139,7 +139,7 @@ export interface CharacterStyleDef { id: ID; name: string; props: CharacterStyle
 
 export type ElementType =
   | 'text' | 'image' | 'shape' | 'rule' | 'path' | 'svg'
-  | 'gradient' | 'pattern' | 'drawing' | 'logo' | 'barcode';
+  | 'gradient' | 'pattern' | 'drawing' | 'logo' | 'barcode' | 'qr' | 'nutrition';
 
 /**
  * Print finishing. Foils, emboss/deboss and spot UV render in 3D and are separated onto named
@@ -267,7 +267,7 @@ export interface GradientElement extends ElementBase {
 
 export type PatternKind =
   | 'stripes' | 'pinstripe' | 'dots' | 'checker' | 'gingham' | 'chevron' | 'waves' | 'scales'
-  | 'triangles' | 'halftone' | 'terrazzo' | 'confetti' | 'grid' | 'diamonds' | 'sunburst' | 'type-repeat';
+  | 'triangles' | 'halftone' | 'terrazzo' | 'confetti' | 'grid' | 'diamonds' | 'sunburst' | 'type-repeat' | 'mark-repeat';
 
 /** Repeat pattern for packaging grounds. `scale` is the repeat size in pt. */
 export interface PatternElement extends ElementBase {
@@ -335,19 +335,124 @@ export interface BarcodeElement extends ElementBase {
   showText: boolean;
 }
 
+/** A QR code: a web address or any text, drawn in the brand's style. */
+export interface QrElement extends ElementBase {
+  type: 'qr';
+  /** What it encodes: a web address, or any text. */
+  data: string;
+  /** Error correction: L 7 %, M 15 %, Q 25 %, H 30 % of the code can be lost and still read. */
+  ecc: 'L' | 'M' | 'Q' | 'H';
+  /** How the modules are drawn. */
+  style: 'square' | 'rounded' | 'dots';
+  color: string;
+  /** The three corner squares; null: the same as the code. */
+  eyeColor: string | null;
+  /** The ground and quiet zone; null leaves them clear. */
+  background: string | null;
+  /** The brand's mark in the middle (the code is then encoded at H). */
+  logo: boolean;
+}
+
+/** What one serving holds (the amounts a US label prints; the EU table works out per 100 g / ml). */
+export interface NutritionFacts {
+  /** kcal */
+  calories: number;
+  /** g */
+  fat: number;
+  saturated: number;
+  trans: number;
+  /** mg */
+  cholesterol: number;
+  sodium: number;
+  /** g */
+  carbs: number;
+  fibre: number;
+  sugars: number;
+  addedSugars: number;
+  protein: number;
+  /** mcg, mg, mg, mg */
+  vitaminD: number;
+  calcium: number;
+  iron: number;
+  potassium: number;
+}
+
+/**
+ * A nutrition panel: the US FDA "Nutrition Facts" label (rounded the FDA's way, with % Daily
+ * Values) or the EU / UK nutrition declaration (per 100 g or ml and per serving, energy in kJ and
+ * kcal, salt from sodium). Laid out to the element's width; it shrinks to fit its height.
+ */
+export interface NutritionElement extends ElementBase {
+  type: 'nutrition';
+  format: 'us' | 'eu';
+  /** One serving, as the label names it ("1 can"). */
+  servingLabel: string;
+  servingSize: number;
+  unit: 'g' | 'ml';
+  /** Servings per container. */
+  servings: number;
+  facts: NutritionFacts;
+  color: string;
+  background: string | null;
+}
+
 export type Element =
   | TextElement | ImageElement | ShapeElement | RuleElement | PathElement | SvgElement
-  | GradientElement | PatternElement | DrawingElement | LogoElement | BarcodeElement;
+  | GradientElement | PatternElement | DrawingElement | LogoElement | BarcodeElement | QrElement | NutritionElement;
 
 /* ------------------------------------------------------------------------- */
 /* Brand kit                                                                  */
 /* ------------------------------------------------------------------------- */
 
-export type LogoMark = 'circle' | 'leaf' | 'wave' | 'star' | 'drop' | 'bolt' | 'sun' | 'diamond' | 'arch' | 'none';
+export type LogoMark = 'circle' | 'leaf' | 'wave' | 'star' | 'drop' | 'bolt' | 'sun' | 'diamond' | 'arch'
+  | 'square' | 'hexagon' | 'shield' | 'mountain' | 'flower' | 'flame' | 'crown' | 'heart' | 'ring' | 'spark' | 'none';
+
+/** The brand's words, used by every generated design (packaging, print, posts, the brand book). */
+export interface BrandCopy {
+  /**
+   * Product, flavour or range names: one per product, in order. A name may say what that product
+   * is after a dash ("Pils — Czech-style lager"); see model/variants.
+   */
+  variants: string[];
+  /** Each name's own descriptor, in the same order ('' = the brand's descriptor); see model/variants. */
+  variantDescriptors?: string[];
+  /** What the product is, in a few words ("Sparkling citrus water"). */
+  descriptor: string;
+  /** A short story for backs of packs, posts and posters. */
+  blurb: string;
+  /** Ingredients, materials or the small print on a back panel. */
+  ingredients: string;
+  web: string;
+  /** A short claim or slogan for headlines. */
+  claim: string;
+  contact: { name: string; title: string; phone: string; email: string; address: string };
+}
+
+export type SonicInstrument = 'bell' | 'glass' | 'marimba' | 'piano' | 'pluck' | 'synth';
+
+/** The sonic logo (Identity › Sonic logo): everything it is synthesised from. */
+export interface SonicSettings {
+  seed: number;
+  instrument: SonicInstrument;
+  /** The key's root, semitones above C. */
+  key: number;
+  /** Beats per minute. */
+  tempo: number;
+  /** Reverb, 0–1. */
+  space: number;
+  /** End on a chord under the last note. */
+  chord: boolean;
+  /** Left out of the logo animation and the brand film (unset: it plays under both). */
+  silent?: boolean;
+}
 
 export interface BrandKit {
   name: string;
   tagline: string;
+  /** The sonic logo, once one is chosen. */
+  sonic?: SonicSettings;
+  /** The brand's own copy; fields left out follow the starter brand's, or a default from the name. */
+  copy?: Partial<BrandCopy>;
   palette: Swatch[];
   fonts: { headline: string; body: string; accent: string };
   logo: {
@@ -362,6 +467,20 @@ export interface BrandKit {
   };
   /** Editing a kit colour or typeface updates every design that uses it. */
   propagate: boolean;
+  /** The icon set (absent: suggested from the products, drawn to match the logo). */
+  icons?: BrandIcons;
+}
+
+export type IconLook = 'line' | 'duotone' | 'badge';
+
+/** The brand's icon set; fields left out follow the brand (see src/engine/icons.ts). */
+export interface BrandIcons {
+  /** Icon ids, in order. */
+  picks?: string[];
+  look?: IconLook;
+  /** Line weight on the 24-unit grid. */
+  stroke?: number;
+  corners?: 'round' | 'square';
 }
 
 /* ------------------------------------------------------------------------- */
@@ -395,6 +514,8 @@ export interface Asset {
   src: string;
   width: number;
   height: number;
+  /** Made by the app (a 3D shot placed on a post), not uploaded: kept out of the client's library. */
+  generated?: boolean;
 }
 
 export interface UploadedFontMeta {
@@ -407,6 +528,54 @@ export interface UploadedFontMeta {
 
 /** User-placed ruler guides on one surface, in that surface's coordinates. */
 export interface Guides { x: number[]; y: number[] }
+
+/* ------------------------------------------------------------------------- */
+/* Brand book                                                                 */
+/* ------------------------------------------------------------------------- */
+
+export type BookFormat = 'a4' | 'letter' | 'slides';
+
+export type BookSectionId =
+  | 'cover' | 'contents' | 'story' | 'strategy' | 'logo' | 'variations' | 'clearspace' | 'misuse'
+  | 'colour' | 'typography' | 'graphics' | 'icons' | 'photography' | 'illustration' | 'applications' | 'social' | 'motion' | 'stationery' | 'contact';
+
+/** How the brand draws (the brand book's illustration direction). */
+export type IllustrationStyle = 'flat' | 'soft' | 'line' | 'geometric' | 'cut-paper';
+
+export interface BrandValue { title: string; text: string }
+
+/**
+ * The brand book's settings and its written copy. Copy left unset (undefined) follows the brand:
+ * suggestions derived from the name, tagline and starter copy, so a renamed brand stays in step
+ * until someone writes their own.
+ */
+export interface BrandBookSettings {
+  format?: BookFormat;
+  /** Section ids in reading order (sections added in later versions are appended). */
+  order?: BookSectionId[];
+  /** Section ids left out of the book. */
+  off?: BookSectionId[];
+  mission?: string;
+  vision?: string;
+  values?: BrandValue[];
+  /** Tone-of-voice words ("Warm", "Direct" …). */
+  tone?: string[];
+  voiceDo?: string[];
+  voiceDont?: string[];
+  /** Contact lines on the back cover. */
+  contact?: string;
+  website?: string;
+  /** Edition line on the cover, e.g. "Version 1.0 · March 2027". */
+  edition?: string;
+  /** 3D mockups on the applications pages. */
+  mockups?: boolean;
+  /** The brand board's range as 3D mockups rather than flat artwork. */
+  boardMockups?: boolean;
+  /** The mood board: the client's reference images (asset ids), in order. */
+  mood?: { images?: ID[] };
+  /** The illustration style (unset: read from the tone of voice). */
+  illustration?: IllustrationStyle;
+}
 
 export interface Project {
   version: 1;
@@ -424,6 +593,175 @@ export interface Project {
   guides?: Record<SurfaceKey, Guides>;
   guidesHidden?: boolean;
   guidesLocked?: boolean;
+  /** Brand book settings and copy (absent until the book is first edited). */
+  book?: BrandBookSettings;
+  /** The naming brief and shortlist (Identity › Naming; absent until first used). */
+  naming?: NamingBrief;
+  /** Personas and positioning (Identity › Strategy; absent until first edited: suggestions show). */
+  strategy?: BrandStrategy;
+  /** Interview, survey and shelf-visit findings (Identity › Research; absent until the first note). */
+  research?: BrandResearch;
+  /** The brand film (Film view; absent until a clip is added). */
+  reel?: Reel;
+  /** The social launch plan (Social › Launch plan; absent until first changed: a default plan shows). */
+  launch?: LaunchSettings;
+  /** Uploaded videos and music (the bytes are kept in the browser and embedded in project files). */
+  media?: MediaMeta[];
+}
+
+/* ------------------------------------------------------------------------- */
+/* Film                                                                       */
+/* ------------------------------------------------------------------------- */
+
+export type ReelFrame = 'story' | 'portrait' | 'square' | 'landscape';
+export type ReelClipKind = 'logo' | 'title' | 'product' | 'post' | 'image' | 'video';
+/** How a clip comes in after the one before. */
+export type ReelTransition = 'cut' | 'fade' | 'slide' | 'zoom' | 'wipe';
+/** A slow camera move over a photo or video (Ken Burns). */
+export type ReelMove = 'none' | 'in' | 'out' | 'left' | 'right';
+export type ReelFill = 'primary' | 'secondary' | 'accent' | 'neutral' | 'background';
+
+export interface ReelClip {
+  id: ID;
+  kind: ReelClipKind;
+  /** Seconds on screen; the transition in is inside them. */
+  seconds: number;
+  transition: ReelTransition;
+  /** A line over the clip, in the brand's colour and type. */
+  caption?: string;
+  /** product, post: which one. */
+  productId?: ID;
+  /** product: the 3D animation (turntable, hero, pour …). */
+  mode?: string;
+  /** logo, post: the motion style (rise, pop, wipe, focus). */
+  style?: string;
+  /** logo: the ground (primary, light, dark). */
+  ground?: string;
+  /** image: the picture. */
+  assetId?: ID;
+  /** video: the uploaded file. */
+  mediaId?: ID;
+  /** video: where the clip starts in the file (s). */
+  start?: number;
+  /** image, video: the camera move. */
+  move?: ReelMove;
+  /** image, video: fill the frame (cropping), or show it whole over a soft blur of itself. */
+  fit?: 'fill' | 'fit';
+  /** title: the lines and the ground. */
+  title?: string;
+  subtitle?: string;
+  fill?: ReelFill;
+}
+
+export interface Reel {
+  frame: ReelFrame;
+  clips: ReelClip[];
+  /** The soundtrack (an uploaded audio file), faded out at the end. */
+  music?: ID | null;
+  /** Soundtrack volume, 0–1. */
+  volume?: number;
+}
+
+export interface MediaMeta {
+  id: ID;
+  kind: 'video' | 'audio';
+  name: string;
+  mime: string;
+  /** Seconds. */
+  duration: number;
+  width: number;
+  height: number;
+  bytes: number;
+}
+
+/** Someone the brand is made for. */
+export interface Persona {
+  name: string;
+  age: string;
+  /** What they do and how they live, in a line. */
+  role: string;
+  /** Something they would say. */
+  quote: string;
+  needs: string;
+  frustrations: string;
+  /** Where they would come across the brand. */
+  where: string;
+}
+
+/** A competitor (or a kind of competitor) on the positioning map. */
+export interface Competitor {
+  name: string;
+  /** Their main colour. */
+  colour: string;
+  /** On the map, −1 (low end) … 1 (high end) each way. */
+  x: number;
+  y: number;
+  /** What they stand for, in a line. */
+  note: string;
+}
+
+export interface BrandStrategy {
+  /** The category the suggestions are for (absent: the naming brief's, or the one the products point to). */
+  category?: string;
+  personas?: Persona[];
+  competitors?: Competitor[];
+  /** The map's axes: the low end and the high end. */
+  axisX?: [string, string];
+  axisY?: [string, string];
+  /** Where the brand stands on the map, −1 … 1 each way. */
+  x?: number;
+  y?: number;
+  /** The positioning statement (empty: written from the rest). */
+  statement?: string;
+}
+
+/**
+ * The social launch: the day it goes live and what was changed in the plan written for it. Slots are
+ * keyed `<days from launch>:<channel>` ("-3:stories", "0:instagram"), so they survive a new date.
+ */
+export interface LaunchSettings {
+  /** Launch day, YYYY-MM-DD (absent: a Thursday a week or more away). */
+  day?: string;
+  /** Weeks in the plan, the teaser week included. */
+  weeks?: number;
+  /** Channels left out of the plan. */
+  off?: string[];
+  /** Words rewritten by hand: `<slot>#<part>` → text. */
+  words?: Record<string, string>;
+  /** Artwork picked by hand: slot → social product id. */
+  art?: Record<string, string>;
+}
+
+export type ResearchKind = 'interview' | 'survey' | 'shelf' | 'desk';
+
+/** Something heard or seen in the research: a quote, an observation or a number. */
+export interface ResearchNote {
+  id: string;
+  kind: ResearchKind;
+  /** Who said it or where it was seen ("Ana, 34, runs a café", "Mercadona, Valencia"). */
+  source: string;
+  text: string;
+  /** Said word for word (set in quotation marks). */
+  quote: boolean;
+  /** The theme it is sorted under; empty: not sorted yet. */
+  theme: string;
+}
+
+/** What the research found (Identity › Research). */
+export interface BrandResearch {
+  notes: ResearchNote[];
+  /** What each theme means for the brand, keyed by theme name. */
+  insights?: Record<string, string>;
+}
+
+/** The brief name ideas are drawn from, and the names the user starred. */
+export interface NamingBrief {
+  what?: string;
+  keywords?: string;
+  /** A category id from the start screen's categories. */
+  category?: string;
+  personalities?: string[];
+  shortlist?: string[];
 }
 
 /** `<productId>/<surfaceId>` */

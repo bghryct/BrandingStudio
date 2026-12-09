@@ -16,7 +16,7 @@
  */
 import type { TextStyle, TextElement, ParagraphStyleDef, CharacterStyleDef, ParagraphStyleProps, CharacterStyleProps } from '../model/types';
 import type { FontRef, Prim, TextRun } from '../render/primitives';
-import { resolveFont, measure, fontMetrics, faceSupports, useFontStore, opticalKerning } from './fonts';
+import { resolveFont, measure, fontMetrics, faceSupports, useFontStore, opticalKerning, fallbackRuns } from './fonts';
 import { hyphenPoints } from './hyphenate';
 import { illuminatedFrame } from './dropcap';
 import { toRoman } from '../model/units';
@@ -284,6 +284,16 @@ class ItemBuilder {
     return resolveFont({ family, weight, italic, axes: family === s.fontFamily ? s.axes : {}, features, size: this.ps.size });
   }
 
+  /**
+   * Measured segments for a run: one, or one per face when the face lacks some characters and a
+   * loaded face has them (see `fallbackRuns`).
+   */
+  private segRuns(text: string, font: FontRef, size: number, ls: number, color: string, dy: number, manual?: number[]): Seg[] {
+    const runs = fallbackRuns(text, font);
+    if (!runs) return [this.seg(text, font, size, ls, color, dy, manual)];
+    return runs.map((r) => this.seg(text.slice(r.start, r.end), r.font, size, ls, color, dy, manual && manual.length === text.length ? manual.slice(r.start, r.end) : undefined));
+  }
+
   /** One measured segment; manual (‰ em) and optical kerning become extra advance per character. */
   private seg(text: string, font: FontRef, size: number, ls: number, color: string, dy: number, manual?: number[]): Seg {
     let kern: number[] | undefined;
@@ -312,11 +322,11 @@ class ItemBuilder {
     const color = cs?.color ?? this.style.color;
     const ls = ((ps.tracking + (cs?.tracking ?? 0)) / 1000) * size;
     sc = sc || cs?.textTransform === 'small-caps';
-    if (!sc) return [this.seg(text, this.font(st, extra), size, ls, color, dy, manual)];
+    if (!sc) return this.segRuns(text, this.font(st, extra), size, ls, color, dy, manual);
     const trial = this.font(st, { ...extra, smcp: true });
     if (faceSupports(trial, 'smcp')) {
       // Small caps want a touch of letter-spacing (Bringhurst §3.2.2).
-      return [this.seg(text, trial, size, ls + 0.05 * size, color, dy, manual)];
+      return this.segRuns(text, trial, size, ls + 0.05 * size, color, dy, manual);
     }
     // Synthetic small caps: lowercase → capitals at 72% with added tracking.
     const out: Seg[] = [];
@@ -328,7 +338,7 @@ class ItemBuilder {
       if (!buf) return;
       const sz = lower ? size * 0.72 : size;
       const t = lower ? buf.toUpperCase() : buf;
-      out.push(this.seg(t, font, sz, ls + 0.05 * sz, color, dy, t.length === buf.length ? manual?.slice(start, start + buf.length) : undefined));
+      out.push(...this.segRuns(t, font, sz, ls + 0.05 * sz, color, dy, t.length === buf.length ? manual?.slice(start, start + buf.length) : undefined));
       buf = '';
       start = u;
     };
@@ -384,18 +394,21 @@ const sumW = (segs: Seg[]) => segs.reduce((s, g) => s + g.width, 0);
  */
 const CJK = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\u3000-\u303f\uff01-\uff60\u30fc]/u;
 const HANGUL = /\p{sc=Hangul}/u;
-const NO_START = new Set([...'、。，．・：；？！ー〜～…‥」』）】〕〉》〙〗〟’”ゝゞヽヾぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ々〻‐゠–,.!?:;)]}%']);
+const NO_START = new Set([...'、。，．・：；？！ー〜～…‥」』）】〕〉》〙〗〟’”ゝゞヽヾぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ々〻‐゠–,.!?:;)]}%-']);
 const NO_END = new Set([...'「『（【〔〈《〘〖〝‘“([{']);
 /** `p`: penalty; `glue`: a CJK boundary, which also takes the line's stretch (inter-character justification). */
 interface InnerBreak { at: number; hyph: boolean; p?: number; glue?: boolean }
 
-function innerBreaks(text: string, widthEm: () => number): InnerBreak[] {
+function innerBreaks(text: string, tooWide: () => boolean): InnerBreak[] {
   const chars = [...text];
   if (chars.length < 2) return [];
   const out: InnerBreak[] = [];
   const cjk = chars.some((c) => CJK.test(c));
-  const hangul = !cjk && chars.length > 3 && chars.some((c) => HANGUL.test(c)) && widthEm() > 8;
-  const anywhere = !cjk && !hangul && chars.length > 8 && widthEm() > 12;
+  // Korean words and everything else break inside only when they can't fit the column at all:
+  // a word that fits wraps whole and keeps its kerning (breaking long words that fit was a
+  // regression: "Methylchloroisot|hiazolinone").
+  const hangul = !cjk && chars.length > 1 && chars.some((c) => HANGUL.test(c)) && tooWide();
+  const anywhere = !cjk && !hangul && chars.length > 2 && tooWide();
   if (!cjk && !hangul && !anywhere) return out;
   let at = 0;
   for (let i = 0; i < chars.length - 1; i++) {
@@ -413,7 +426,7 @@ function innerBreaks(text: string, widthEm: () => number): InnerBreak[] {
   return out;
 }
 
-function buildItems(p: Paragraph, style: TextStyle, ps: ParaStyle, scWords: number, ragged: boolean): Item[] {
+function buildItems(p: Paragraph, style: TextStyle, ps: ParaStyle, scWords: number, ragged: boolean, colW: number): Item[] {
   const b = new ItemBuilder(style, ps);
   const items: Item[] = [];
   const sp = b.space();
@@ -446,11 +459,16 @@ function buildItems(p: Paragraph, style: TextStyle, ps: ParaStyle, scWords: numb
         for (const at of hyphenPoints(lower!, style.language, style.hyphenBefore ?? 2, style.hyphenAfter ?? 3)) found.push({ at: m[1].length + at, hyph: true });
       }
     }
-    let em = -1;
-    found.push(...innerBreaks(text, () => (em >= 0 ? em : (em = sumW(b.wordSegs(word, 0, text.length, sc)) / Math.max(1, ps.size)))));
-    // One break per position (a hyphenation point beats a plain one).
+    found.push(...innerBreaks(text, () => sumW(b.wordSegs(word, 0, text.length, sc)) > colW - (ps.left ?? 0) - (ps.right ?? 0) - Math.max(0, ps.indent)));
+    // One break per position: a hyphenation point beats the others, and a last-resort break (which
+    // carries its own stretch) beats the plain one after a slash or dash in an over-wide word.
+    const rank = (br: InnerBreak) => (br.hyph ? 3 : br.glue ? 2 : br.p != null ? 1 : 0);
     const byAt = new Map<number, InnerBreak>();
-    for (const br of found) if (br.at > 0 && br.at < text.length && (!byAt.has(br.at) || br.hyph)) byAt.set(br.at, br);
+    for (const br of found) {
+      if (br.at <= 0 || br.at >= text.length) continue;
+      const cur = byAt.get(br.at);
+      if (!cur || rank(br) > rank(cur)) byAt.set(br.at, br);
+    }
     const breaks = [...byAt.values()].sort((x, y) => x.at - y.at);
     let prev = 0;
     for (const br of breaks) {
@@ -467,7 +485,23 @@ function buildItems(p: Paragraph, style: TextStyle, ps: ParaStyle, scWords: numb
           items.push({ t: 'pen', w: 0, p: br.p ?? 0, f: false });
           items.push({ t: 'glue', w: 0, st: -sp * 3, sh: 0 });
         }
-      } else items.push({ t: 'pen', w: 0, p: br.p ?? 50, f: !br.p, hyphen: null });
+      } else if (br.p != null) {
+        // A last-resort break inside a long word (Korean, a URL): it needs stretch of its own, or a
+        // line ending there was never feasible and the first-fit fallback broke anywhere, mid-word.
+        if (justify) {
+          items.push({ t: 'pen', w: 0, p: br.p, f: false, hyphen: null });
+          items.push({ t: 'glue', w: 0, st: ps.size * 0.12, sh: 0 });
+        } else {
+          // The forbidden break first: the stretch after it must not be a (penalty-free) break.
+          // Generous stretch: inside an over-wide word a short line beats a break mid-syllable, so
+          // a URL breaks after its "/" and "." even when that leaves the line well short.
+          const st = Math.max(sp * 3, colW * 0.4);
+          items.push({ t: 'pen', w: 0, p: INF, f: false });
+          items.push({ t: 'glue', w: 0, st, sh: 0 });
+          items.push({ t: 'pen', w: 0, p: br.p, f: false, hyphen: null });
+          items.push({ t: 'glue', w: 0, st: -st, sh: 0 });
+        }
+      } else items.push({ t: 'pen', w: 0, p: 50, f: true, hyphen: null });
       prev = br.at;
     }
     const segs = b.wordSegs(word, prev, text.length, sc);
@@ -821,10 +855,11 @@ function prepare(text: string, style: TextStyle, firstWidth: number, styles: Sto
     if (dropCap && i === 0) ps.indent = 0;
     const ragged = ps.align === 'left' || ps.align === 'right' || ps.align === 'center';
     const special = i === 0 && (!!dropCap || style.firstLineSmallCaps);
-    const ik = special ? '' : `${ctxId}|${jsonOf(pst)}|${para.kind}|${para.first}|${JSON.stringify(para.words)}`;
+    // The column width is part of the key: words wider than it may break inside.
+    const ik = special ? '' : `${ctxId}|${Math.round(firstWidth)}|${jsonOf(pst)}|${para.kind}|${para.first}|${JSON.stringify(para.words)}`;
     let items = special ? undefined : itemCache.get(ik);
     if (!items) {
-      items = buildItems(para, pst, ps, 0, ragged);
+      items = buildItems(para, pst, ps, 0, ragged, firstWidth);
       if (!special) { itemCache.set(ik, items); if (itemCache.size > 30000) itemCache.delete(itemCache.keys().next().value!); }
     }
     if (i === 0 && style.firstLineSmallCaps && para.kind === 'body') {
@@ -840,7 +875,7 @@ function prepare(text: string, style: TextStyle, firstWidth: number, styles: Sto
         if (first.hyphen) count = Math.max(0, count - 1);
         if (count === scCount) break;
         scCount = count;
-        items = buildItems(para, pst, ps, scCount, ragged);
+        items = buildItems(para, pst, ps, scCount, ragged, firstWidth);
       }
     }
     return { para, ps, items, ragged };
@@ -1035,7 +1070,20 @@ function verticalCells(text: string, font: FontRef, size: number, tcy: boolean):
   return cells;
 }
 
-function layoutVertical(text: string, style: TextStyle, frame: FrameSpec): FrameLayout {
+/**
+ * Vertical text is set without the story parser: its markup (paragraph tags, character styles,
+ * emphasis, small caps, manual kerns, escapes) is taken out rather than printed.
+ */
+function stripMarkup(text: string): string {
+  return text
+    .replace(/^\[[^\]\n]{1,40}\]\s*/gm, '')
+    .replace(/\{k:[+-]?\d+(?:\.\d+)?\}/g, '')
+    .replace(/<\/?[^<>/\n]{0,40}>/g, '')
+    .replace(/\\(.)|[*^]/g, (_, esc: string | undefined) => esc ?? '');
+}
+
+function layoutVertical(textIn: string, style: TextStyle, frame: FrameSpec): FrameLayout {
+  const text = stripMarkup(textIn);
   const size = style.fontSize;
   const font = resolveFont({ family: style.fontFamily, weight: style.weight, italic: false, axes: style.axes, features: style.features, size });
   const m = fontMetrics(font);

@@ -1,20 +1,27 @@
 /**
- * Glass bottles: revolved glass (transmission, IOR, tint) split at the fill level so the lower
- * part carries the liquid's colour as attenuation; front and back labels wrap the body, the neck
- * label follows the taper (its flat shape is the dieline's arc); capsule, crown, screw cap or cork.
+ * Glass bottles: one revolved shell of polished glass (a punt pushed up into the base, a heavy
+ * glass bottom, the body, shoulder and lip) with the drink inside as its own volume, inset by the
+ * wall, standing on the glass floor, with a meniscus at its level. Raster touches (glass/shader)
+ * give the wall its dark refracted band above the drink, the edges their dark refraction and the
+ * base its weight; the path tracer sees the same shell and drink. Front and back labels wrap the
+ * body, the neck label follows the taper (its flat shape is the dieline's arc); the closures are
+ * modelled parts (glass/closures).
  */
-import { CylinderGeometry, Group, MeshPhysicalMaterial, MeshStandardMaterial, Color, DoubleSide, FrontSide, BackSide, Vector2, type BufferGeometry, type Mesh } from 'three';
+import { Group, MeshPhysicalMaterial, MeshStandardMaterial, Color, DoubleSide, FrontSide, BackSide, Vector2, type BufferGeometry, type Mesh } from 'three';
 import { bottleClosure, bottleLabels, labelStock, radiusAt } from '../../products/bottles';
 import { makeWrap, mm, wrapToFlat } from '../../products/geom';
 import { bool, num, str } from '../../products/types';
 import type { DielineSurface } from '../../products/types';
-import { revolve, profileBetween, glassMaterial, liquidGlassMaterial, printMaterial, metalMaterial, surfaceUV, bleedBox, type GlassKind } from '../build';
+import { revolve, profileBetween, printMaterial, surfaceUV, bleedBox, type GlassKind } from '../build';
 import { compose, applyComposite, dataTexture, type Composite } from '../finishing';
 import { createCanvas, context2d } from '../texutil';
 import { Bag, type ModelInput, type ProductModel } from './common';
 import type { SurfaceTexture } from '../types';
 import { tiledNormal } from '../assets';
 import { Vector3 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { liquidMaterial, liquidSurfaceMaterial, polishedGlass } from '../glass/materials';
+import { buildClosure } from '../glass/closures';
 
 /** Colour of a label stock's unprinted back (what shows through clear glass). */
 const BACKING: Record<string, string> = { white: '#ece9e1', cream: '#e6dcc4', kraft: '#a98153', black: '#2a2928', metallic: '#d8dadc' };
@@ -26,6 +33,10 @@ const BACKING: Record<string, string> = { white: '#ece9e1', cream: '#e6dcc4', kr
 export function labelMeshes(bag: Bag, geo: BufferGeometry, parent: Group, stock: string, s: DielineSurface): { mat: MeshPhysicalMaterial; back: MeshStandardMaterial | null } {
   const clear = stock === 'clear';
   const mat = printMaterial({ side: clear ? DoubleSide : FrontSide, bumpScale: 0.8 });
+  // The printed face is drawn with the glass rather than into the set the glass looks through:
+  // the glass behind a label cannot see the label in front of it (it showed as a refracted ghost
+  // of the artwork beside the label). Seen through the bottle from behind, the paper back shows.
+  if (!clear) outOfGlass(mat);
   // Paper tooth at ~16 mm per tile of the fibre map.
   const n = bag.texture(tiledNormal('paper', s.w / mm(16), s.h / mm(16)));
   mat.normalMap = n;
@@ -36,6 +47,15 @@ export function labelMeshes(bag: Bag, geo: BufferGeometry, parent: Group, stock:
   const m = bag.mesh(geo, back, parent);
   m.castShadow = false;
   return { mat, back };
+}
+
+/**
+ * Keep a front-facing print out of the transmission buffer (what glass and liquids look through):
+ * a trace of transmission puts it in the transmissive pass, drawn like any opaque surface.
+ */
+export function outOfGlass(m: MeshPhysicalMaterial): void {
+  m.transmission = 1e-4;
+  m.thickness = 0;
 }
 
 /** White-inside-the-cut alpha mask for a die-cut label (texture box layout). */
@@ -76,7 +96,8 @@ export function applyLabel(bag: Bag, key: string, mat: MeshPhysicalMaterial, t: 
   bag.setComposite(key, c);
   applyComposite(mat, c);
   if (die && stock.mode !== 'clear') {
-    const tex = bag.texture(dataTexture(cutMaskCanvas(s), anisotropy));
+    // The die shape doesn't change within a model: made once, not on every texture pass.
+    const tex = bag.once(`${key}:cut`, () => dataTexture(cutMaskCanvas(s), anisotropy));
     mat.alphaMap = tex;
     mat.alphaTest = 0.5;
     mat.transparent = false;
@@ -93,6 +114,8 @@ export function labelPatch(prof: [number, number][], w: number, y0: number, h: n
   return revolve(pts, Math.max(24, Math.round(span * 40)), (f, _j, y) => surfaceUV(box, f * w, y0 + h - y), center - span / 2, center + span / 2);
 }
 
+const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
 export function buildBottle(input: ModelInput): ProductModel {
   const o = input.options;
   const L = bottleLabels(o);
@@ -102,49 +125,102 @@ export function buildBottle(input: ModelInput): ProductModel {
   const H = prof[prof.length - 1][0];
   const glassKind = str(o, 'glass', 'green') as GlassKind;
   const closure = bottleClosure(o);
-  const closureLen = mm(def.closureLen);
-  const wall = mm(3);
+  const R = L.R;
+  const wall = mm(def.glass.wall), base = mm(def.glass.base), punt = mm(def.glass.punt);
+  const wine = def.id === 'bordeaux' || def.id === 'burgundy' || def.id === 'champagne';
 
-  // Outer glass: a punt pushed up into the base (deep for wine), a thick glass bottom, the body
-  // and shoulder, and a closed lip.
-  const wine = def.id === 'bordeaux' || def.id === 'burgundy';
-  const punt = mm(wine ? 28 : def.id === 'spirits' ? 9 : 4);
+  // The neck: its narrowest radius above the body, the bore at the lip and the wall there.
+  const lipR = radiusAt(prof, H - mm(3));
+  const bore = Math.max(mm(6.5), lipR * 0.62);
+  let rNeck = R;
+  for (const [y, r] of prof) if (y > mm(def.body[1])) rNeck = Math.min(rNeck, r);
+  const wallNeck = Math.max(wall, lipR - bore);
+  const wallAt = (r: number) => wall + (wallNeck - wall) * clamp01((R - r) / Math.max(1e-6, R - rNeck));
+  const rIn = (y: number) => { const r = radiusAt(prof, y); return Math.max(mm(1.2), r - wallAt(r)); };
+
+  // Closure (lifted off for a pour); how far it reaches into the neck caps the drink.
+  const cl = buildClosure(bag, {
+    kind: closure, prof, H, bore,
+    color: str(o, 'closureColor', '#2b2b2e'), finish: str(o, 'closureFinish', 'metallic'),
+    stopper: str(o, 'stopper', 'walnut'), hardware: str(o, 'hardware', 'gold'), bulb: str(o, 'bulbColor', '#1d1d1f'),
+    wax: closure === 'cork' && bool(o, 'wax', false) ? str(o, 'waxColor', '#7d1a22') : null,
+    capsuleLen: mm(def.closureLen), foilFrom: mm(def.foil ?? Math.max(def.neck[1] + 12, 0.7 * (H / mm(1)))), wine, scale: input.scale,
+  });
+  group.add(cl.group);
+
+  // Outer glass: the punt pushed up into the base (deep for wine), the body and shoulder, a closed lip.
   const heelR = prof[0][1];
   const puntProf: [number, number][] = [];
-  for (let i = 0; i <= 10; i++) {
-    const t = i / 10;
+  for (let i = 0; i <= 12; i++) {
+    const t = i / 12;
     // A rounded cone from the punt's top down to the resting ring.
     puntProf.push([punt * (1 - Math.pow(t, 1.6)) + mm(1.2) * Math.pow(t, 3), heelR * (0.08 + 0.78 * Math.sin((t * Math.PI) / 2))]);
   }
+  const puntAt = (r: number) => {
+    if (r <= puntProf[0][1]) return puntProf[0][0];
+    for (let i = 0; i < puntProf.length - 1; i++) if (r >= puntProf[i][1] && r <= puntProf[i + 1][1]) return puntProf[i][0] + ((puntProf[i + 1][0] - puntProf[i][0]) * (r - puntProf[i][1])) / Math.max(1e-6, puntProf[i + 1][1] - puntProf[i][1]);
+    return 0;
+  };
   const full: [number, number][] = [...puntProf, ...prof, [H, 0]];
   const liquid = bool(o, 'liquid', true);
-  const neckTop = H - (closure === 'capsule' ? mm(8) : mm(14));
-  const yb = mm(wine ? 6 : 4.5); // glass bottom thickness at the side
-  const yL = Math.max(yb + mm(4), mm(5) + num(o, 'fill', 0.82) * (neckTop - mm(5)));
-  const glass = glassMaterial(glassKind, wall, input.scale);
+  // The drink's floor: the glass bottom, or over a deep punt the punt's dome a wall higher.
+  const floorAt = (r: number) => Math.max(base, puntAt(r) + wall);
+  const neckTop = H - Math.max(cl.insert, mm(4)) - mm(7);
+  const yL = Math.min(neckTop, Math.max(floorAt(0) + mm(4), base + mm(4) + num(o, 'fill', 0.82) * (neckTop - base - mm(4))));
+
+  const glass = polishedGlass(glassKind, wall * 2, input.scale, {
+    hollow: { wall, from: liquid ? yL : base, neck: { wall: wallNeck, r0: rNeck, r1: rNeck + (R - rNeck) * 0.5 } },
+    base: { y: base, thickness: R * 1.6 },
+  });
+  const outer = revolve(full, 128);
+  const glassMesh = bag.mesh(outer, glass, group);
   const wet: MeshPhysicalMaterial[] = [glass];
-  let band: Mesh | null = null;
-  let menMesh: Mesh | null = null;
+  {
+    // The path tracer's twin: the outer surface plus the inside of the wall above the drink (from
+    // where the meniscus meets the glass up to the closure), its normals into the air, so the
+    // headspace (or an empty bottle) is air rather than solid glass. The live view keeps the single
+    // shell and its shader.
+    const top = H - Math.max(cl.insert, mm(4));
+    const cav: [number, number][] = [];
+    if (liquid) {
+      const y0 = yL + mm(1.4);
+      cav.push([y0, rIn(y0)]);
+    } else {
+      const rF = rIn(base + mm(1));
+      for (let k = 0; k <= 14; k++) { const r = (rF - mm(1.6)) * (k / 14); cav.push([floorAt(r), r]); }
+      cav.push([base + mm(1.6), rIn(base + mm(1.6))]);
+    }
+    const from = cav[cav.length - 1][0];
+    if (top > from + mm(2)) {
+      for (const [y] of prof) if (y > from + mm(0.2) && y < top - mm(0.2)) cav.push([y, rIn(y)]);
+      cav.push([top, rIn(top)], [top, 0]);
+      const inner = revolve(cav, 128, undefined, -Math.PI, Math.PI, true);
+      const twin = mergeGeometries([outer, inner]);
+      inner.dispose();
+      if (twin) glassMesh.userData.photoGeometry = bag.add(twin);
+    }
+  }
+
+  let drink: Mesh | null = null, surface: Mesh | null = null;
   if (liquid) {
-    const at = (y: number): [number, number] => [y, radiusAt(prof, y)];
-    const bottom: [number, number][] = [...puntProf, ...prof.filter(([y]) => y < yb), at(yb)];
-    const bandProf: [number, number][] = [at(yb), ...prof.filter(([y]) => y > yb && y < yL), at(yL)];
-    const upper: [number, number][] = [at(yL), ...prof.filter(([y]) => y > yL), [H, 0]];
-    const lm = liquidGlassMaterial(glassKind, str(o, 'liquidColor', '#5b0f1c'), 2 * L.R, input.scale, 1);
-    const thick = glassMaterial(glassKind, mm(9), input.scale);
-    bag.mesh(revolve(bottom, 96), thick, group);
-    band = bag.mesh(revolve(bandProf, 96), lm, group);
-    band.userData.liquid = lm;
-    bag.mesh(revolve(upper, 96), glass, group);
-    wet.push(thick, lm);
-    // Liquid surface with a meniscus climbing the glass.
-    const rIn = Math.max(mm(1), radiusAt(prof, yL) - wall * 0.9);
-    const men: [number, number][] = [[yL, 0], [yL, rIn * 0.55], [yL + mm(0.15), rIn * 0.8], [yL + mm(0.6), rIn * 0.93], [yL + mm(1.6), rIn]];
-    const capMat = lm.clone();
-    capMat.side = DoubleSide;
-    menMesh = bag.mesh(revolve(men, 72), capMat, group);
-  } else {
-    bag.mesh(revolve(full, 96), glass, group);
+    const color = str(o, 'liquidColor', '#5b0f1c');
+    // The volume: floor (over the punt), up the inside of the wall, across a meniscus.
+    const rF = rIn(base + mm(1));
+    const pts: [number, number][] = [];
+    const nF = 14;
+    for (let k = 0; k <= nF; k++) { const r = (rF - mm(1.6)) * (k / nF); pts.push([floorAt(r), r]); }
+    pts.push([base + mm(0.45), rF - mm(0.45)], [base + mm(1.6), rIn(base + mm(1.6))]);
+    const rise = mm(1.4);
+    for (const [y] of prof) if (y > base + mm(1.6) && y < yL + rise) pts.push([y, rIn(y)]);
+    const rL = rIn(yL + rise);
+    const men: [number, number][] = [[yL + rise, rL], [yL + mm(0.55), rL - mm(0.7)], [yL + mm(0.18), rL - mm(1.8)], [yL + mm(0.04), rL - mm(3.5)], [yL, rL * 0.6], [yL, 0]];
+    pts.push(...men);
+    const lm = liquidMaterial(color, 2 * R, input.scale, glassKind);
+    drink = bag.mesh(revolve(pts, 112), lm, group, false);
+    // Its surface seen from above (raster only): the volume's own top is hidden behind the glass.
+    const sm = liquidSurfaceMaterial(color, 2 * R, input.scale);
+    surface = bag.mesh(revolve(men, 112, undefined, -Math.PI, Math.PI, true), sm, group, false);
+    surface.userData.shadowOnly = true;
   }
 
   // Labels.
@@ -175,71 +251,22 @@ export function buildBottle(input: ModelInput): ProductModel {
     addLabel('neck', geo, false);
   }
 
-  // Closure (lifted off for a pour).
-  const closureGroup = new Group();
-  group.add(closureGroup);
-  const lipR = radiusAt(prof, H - mm(4));
-  const cc = str(o, 'closureColor', '#2b2b2e');
-  const finish = str(o, 'closureFinish', 'metallic');
-  if (closure === 'capsule') {
-    const capProf = profileBetween((y) => radiusAt(prof, y) + mm(0.5), H - closureLen, H, 40);
-    capProf.push([H + mm(0.5), lipR * 0.6], [H + mm(0.6), 0]);
-    const mat = finish === 'metallic' ? metalMaterial(cc, 0.32, 0.85) : new MeshPhysicalMaterial({ color: new Color(cc), roughness: finish === 'gloss' ? 0.18 : 0.6, clearcoat: finish === 'gloss' ? 1 : 0 });
-    bag.mesh(revolve(capProf, 96), mat, closureGroup);
-  } else if (closure === 'crown') {
-    const geo = new CylinderGeometry(lipR + mm(1.4), lipR + mm(1.4), mm(6.5), 84, 2, false);
-    const pos = geo.getAttribute('position');
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), z = pos.getZ(i), y = pos.getY(i);
-      const a = Math.atan2(x, z), r = Math.hypot(x, z);
-      if (r > 0.01) {
-        const k = 1 + (y < 0 ? 0.045 : 0.02) * Math.cos(a * 21);
-        pos.setX(i, x * k); pos.setZ(i, z * k);
-      }
-    }
-    geo.computeVertexNormals();
-    geo.translate(0, H - mm(2.2), 0);
-    bag.mesh(geo, metalMaterial(cc, 0.3, finish === 'metallic' ? 0.9 : 0.2), closureGroup);
-  } else if (closure === 'screw') {
-    const geo = new CylinderGeometry(lipR + mm(1.6), lipR + mm(1.6), mm(16), 120, 1, false);
-    const pos = geo.getAttribute('position');
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), z = pos.getZ(i);
-      const a = Math.atan2(x, z), r = Math.hypot(x, z);
-      if (r > lipR) { const k = 1 + 0.012 * Math.cos(a * 60); pos.setX(i, x * k); pos.setZ(i, z * k); }
-    }
-    geo.computeVertexNormals();
-    geo.translate(0, H - mm(7), 0);
-    bag.mesh(geo, metalMaterial(cc, 0.34, finish === 'metallic' ? 0.9 : 0.15), closureGroup);
-  } else {
-    // Cork: a shank in the neck (seen through the glass) and a head.
-    const shank = new CylinderGeometry(lipR - mm(3), lipR - mm(3.6), mm(26), 32).translate(0, H - mm(12), 0);
-    const cork = new MeshPhysicalMaterial({ color: new Color('#c49a6c'), roughness: 0.9 });
-    bag.mesh(shank, cork, closureGroup);
-    const spirits = def.id === 'spirits';
-    const headR = spirits ? lipR + mm(5) : lipR + mm(1.2);
-    const headH = spirits ? mm(15) : mm(13);
-    const head = new CylinderGeometry(spirits ? headR : headR, spirits ? headR : lipR - mm(1.5), headH, 48).translate(0, H + headH / 2, 0);
-    const headMat = spirits ? new MeshPhysicalMaterial({ color: new Color(cc === '#2b2b2e' ? '#5b3a22' : cc), roughness: 0.5, clearcoat: 0.6 }) : cork;
-    bag.mesh(head, headMat, closureGroup);
-  }
-
-  const capTop = closure === 'capsule' ? H - closureLen : H;
   return {
     group,
     info: {
       rollRadius: L.R,
-      dew: { profile: prof, y0: mm(3), y1: capTop - mm(2), materials: wet, lift: mm(0.35) },
+      glass: true,
+      dew: { profile: prof, y0: mm(3), y1: Math.min(H, cl.low) - mm(2), materials: wet, lift: mm(0.35) },
       pour: { mouth: new Vector3(0, H + mm(1), 0), radius: L.R, height: H, stream: mm(4.2) },
     },
     pose({ pour }) {
       const p = pour ?? 0;
-      closureGroup.visible = p <= 0;
-      // The drink is part of the glass (its colour over the body's depth): it stays in the body
-      // through the pour, as a tilted bottle still holds most of it, and is gone once the bottle
-      // lifts off. The level's meniscus would hang sideways in a tilted bottle, so it goes.
-      if (band) band.material = p > 0.7 ? glass : (band.userData.liquid ?? band.material);
-      if (menMesh) menMesh.visible = p <= 0.02;
+      cl.group.visible = p <= 0;
+      // The drink stays in the body through the pour, as a tilted bottle still holds most of
+      // it, and is gone once the bottle lifts off. The level's surface would hang sideways in a
+      // tilted bottle, so it goes.
+      if (drink) drink.visible = p <= 0.7;
+      if (surface) surface.visible = p <= 0.02;
     },
     applyTextures(tex) {
       for (const l of labels) {

@@ -40,10 +40,11 @@ export class ContactShadow {
     this.rtBlur = new WebGLRenderTarget(size, size);
     this.rtBlur.texture.generateMipmaps = false;
     const geo = new PlaneGeometry(1, 1).rotateX(Math.PI / 2);
-    // Depth-offset toward the camera: it lies a hair above the shadow catcher and the backdrop
-    // floor. Only gently: a stronger slope-scaled offset lets it win over paper lying a fraction of
-    // a millimetre above the floor at grazing views, and the sheet vanished under its own shadow.
-    this.plane = new Mesh(geo, new MeshBasicMaterial({ map: this.rt.texture, opacity: 0.85, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }));
+    // It lies a hair above the shadow catcher and the backdrop floor, and the clip planes hug the
+    // shot, so depth alone keeps it on top of them; only a constant nudge. No slope-scaled offset:
+    // at grazing views even a factor of −1 let it win over paper lying half a millimetre above
+    // the floor (a flyer's lower sheet, a letterhead's stack), which turned grey under it.
+    this.plane = new Mesh(geo, new MeshBasicMaterial({ map: this.rt.texture, opacity: 0.85, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4 }));
     this.plane.renderOrder = 1;
     // The render target is seen from below, so flip it back.
     this.plane.scale.y = -1;

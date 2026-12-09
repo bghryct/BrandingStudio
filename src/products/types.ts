@@ -66,6 +66,11 @@ export interface DielineSurface {
   dims: Dimension[];
   /** Substrate colour shown under the art when the surface has no ground colour. */
   substrate: string;
+  /**
+   * A clear substrate (glass, film) shown on this in previews (thumbnails, boards, the brand book),
+   * so dark ink reads; unset for art that is the object itself (letters on a wall, a shaped pin).
+   */
+  clearOn?: string;
   /** Default printed ground for new products (null = substrate shows). */
   defaultGround: string | null;
   /** The surface is a print area on a garment / object, shown with that object as context. */
@@ -117,7 +122,7 @@ export interface OptionSpec {
   format?: (v: number) => string;
 }
 
-export type TemplateCategory = 'Cans' | 'Bottles' | 'Perfume' | 'Boxes' | 'Packaging' | 'Bags' | 'Apparel' | 'Drinkware' | 'Stationery';
+export type TemplateCategory = 'Cans' | 'Bottles' | 'Beauty' | 'Boxes' | 'Packaging' | 'Bags' | 'Apparel' | 'Drinkware' | 'Merchandise' | 'Stationery' | 'Signage' | 'Social';
 
 export interface ProductTemplate {
   id: string;
@@ -130,7 +135,12 @@ export interface ProductTemplate {
   adjust?: (key: string, o: Record<string, OptionValue>) => Record<string, OptionValue>;
   /** Animations that make sense for this product, first = default. */
   animations: string[];
+  /** Options taken from the brand's colours when the product is designed from the brand (a bottle in its colour). */
+  branded?: (c: BrandColours) => Record<string, OptionValue>;
 }
+
+/** The brand's colours by role, as a template's `branded` options read them. */
+export interface BrandColours { primary: string; secondary: string; accent: string; neutral: string; background: string }
 
 export type Opts = Record<string, OptionValue>;
 

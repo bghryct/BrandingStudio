@@ -14,8 +14,10 @@ import type { GenContext } from '../engine/generators/context';
 import { generateGradient } from '../engine/generators/sato';
 import { generateRule } from '../engine/generators/rules';
 import { generatePatternFill } from '../engine/generators/patterns';
-import { generateLogo, type LogoContext } from '../engine/generators/logo';
+import { brandMarkPrims, generateLogo, type LogoContext } from '../engine/generators/logo';
 import { generateBarcode } from '../engine/generators/barcode';
+import { generateQr } from '../engine/generators/qr';
+import { generateNutrition } from '../engine/generators/nutrition';
 import { renderStrokes } from '../engine/brushes';
 import { parseSvgCached, svgPrims, svgMarkupFromDataUrl } from './svgImport';
 import { transformPath } from '../lib/pathData';
@@ -131,7 +133,10 @@ function layoutTextUnsafe(el: TextElement, ctx: CompileContext): FrameLayout {
 function fitLayout(el: TextElement, text: string, styles: StoryStyles | null): FrameLayout {
   const frame = frameSpecOf(el, null);
   const font = resolveFont({ family: el.style.fontFamily, weight: el.style.weight, italic: el.style.italic });
-  const words = text.replace(/\[[^\]]*\]|<[^>]*>|[*^#]/g, '').split(/\s+/).filter(Boolean);
+  // The pieces that can't break: words, but each Chinese or Japanese character on its own (the
+  // text engine breaks between them; measured as one word, a sentence shrank onto one line).
+  const words = text.replace(/\[[^\]]*\]|<[^>]*>|[*^#]/g, '').split(/\s+/).filter(Boolean)
+    .flatMap((w) => w.match(/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\u3000-\u303f\uff01-\uff60]|[^\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\u3000-\u303f\uff01-\uff60]+/gu) ?? [w]);
   const inner = el.w - el.inset * 2;
   const tr = (el.style.tracking / 1000);
   const upper = el.style.textTransform === 'uppercase';
@@ -312,7 +317,15 @@ export function compileElementLocal(el: Element, ctx: CompileContext): Prim[] {
       return p ?? [{ t: 'path', d: rectPath(0, 0, el.w, el.h), stroke: '#b9b4ab', strokeWidth: 0.5, dash: [3, 3] }];
     }
     case 'gradient': return generateGradient(el as never, genContext);
-    case 'pattern': if (el.kind === 'type-repeat') void ensureFamily(el.fontFamily); return generatePatternFill(el, genContext);
+    case 'pattern': {
+      if (el.kind === 'type-repeat') void ensureFamily(el.fontFamily);
+      if (el.kind !== 'mark-repeat') return generatePatternFill(el, genContext);
+      // The brand's mark (an uploaded logo, tinted to the ink, stands in for it).
+      const brand = ctx.project.brand;
+      void ensureFamily(brand.fonts.headline);
+      return generatePatternFill(el, genContext, (sz, color, knock) =>
+        (brand.logo.assetId ? svgAssetPrims(ctx.project, brand.logo.assetId, sz, sz, color, null, true) : null) ?? brandMarkPrims(brand, sz, color, knock, genContext));
+    }
     case 'drawing': return compileDrawing(el);
     case 'logo': {
       const brand = ctx.project.brand;
@@ -326,6 +339,14 @@ export function compileElementLocal(el: Element, ctx: CompileContext): Prim[] {
       return generateLogo(el, lctx);
     }
     case 'barcode': void ensureFamily('ibm-plex-mono'); return generateBarcode(el, genContext);
+    case 'qr': {
+      // The brand's mark in the middle (an uploaded logo, tinted to the code's ink, stands in for it).
+      const brand = ctx.project.brand;
+      void ensureFamily(brand.fonts.headline);
+      return generateQr(el, genContext, (sz, color, knock) =>
+        (brand.logo.assetId ? svgAssetPrims(ctx.project, brand.logo.assetId, sz, sz, color, null, true) : null) ?? brandMarkPrims(brand, sz, color, knock, genContext));
+    }
+    case 'nutrition': void ensureFamily('inter'); return generateNutrition(el, genContext);
   }
 }
 
@@ -400,7 +421,13 @@ export function compileSurface(project: Project, product: Product, surfaceId: st
   const b = surface.bleed;
   const children: Prim[] = [];
   const box = rectPath(-b, -b, surface.w + 2 * b, surface.h + 2 * b);
-  if (opts.substrate && surface.substrate && !/^#0{6}00$/i.test(surface.substrate) && surface.substrate !== 'transparent') children.push({ t: 'path', d: box, fill: surface.substrate });
+  // Shown on its material (thumbnails, boards, the brand book). Clear glass or film shows on what
+  // it's printed on: left empty, a pint glass's dark print vanished into a dark card.
+  if (opts.substrate && surface.substrate) {
+    const clear = /^#0{6}00$/i.test(surface.substrate) || surface.substrate === 'transparent';
+    const fill = clear ? surface.clearOn : surface.substrate;
+    if (fill) children.push({ t: 'path', d: box, fill });
+  }
   if (opts.ground !== false && art?.background) children.push({ t: 'path', d: box, fill: art.background });
   for (const el of art?.elements ?? []) {
     if (el.hidden || (opts.filter && !opts.filter(el))) continue;

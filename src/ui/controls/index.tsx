@@ -51,6 +51,21 @@ export function Label({ children, hint }: { children: ReactNode; hint?: string }
   );
 }
 
+/**
+ * Close a dialog on Escape while `on`. Bubble phase: a dropdown open inside the dialog takes the
+ * key first (its capture listener stops it), so Escape closes the dropdown, then the dialog.
+ */
+export function useEscape(onEscape: () => void, on = true) {
+  const ref = useRef(onEscape);
+  ref.current = onEscape;
+  useEffect(() => {
+    if (!on) return;
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing) ref.current(); };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [on]);
+}
+
 export function Hint({ children }: { children: ReactNode }) {
   return <p className="text-[10.5px] leading-snug text-ink-400">{children}</p>;
 }
@@ -276,8 +291,8 @@ export function Segmented<T extends string>({ value, options, onChange, size = '
   );
 }
 
-export function TextInput({ label, value, onChange, placeholder, multiline, rows = 3, className, mono }: {
-  label?: string; value: string; onChange: (v: string) => void; placeholder?: string; multiline?: boolean; rows?: number; className?: string; mono?: boolean;
+export function TextInput({ label, hint, value, onChange, placeholder, multiline, rows = 3, className, mono }: {
+  label?: string; hint?: string; value: string; onChange: (v: string) => void; placeholder?: string; multiline?: boolean; rows?: number; className?: string; mono?: boolean;
 }) {
   const cls = clsx('w-full rounded-[5px] border border-ink-700 bg-ink-900 px-2 text-[11.5px] text-ink-100 outline-none focus:border-ink-400', mono && 'font-mono');
   return (
@@ -286,6 +301,7 @@ export function TextInput({ label, value, onChange, placeholder, multiline, rows
       {multiline
         ? <textarea className={clsx(cls, 'mt-0.5 py-1.5 leading-relaxed scroll-thin')} rows={rows} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
         : <input className={clsx(cls, 'mt-0.5 h-7')} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />}
+      {hint && <span className="mt-1 block text-[10.5px] leading-snug text-ink-500">{hint}</span>}
     </label>
   );
 }
@@ -346,8 +362,10 @@ const POPOVER_M = 8;
  * document.body, positioned (fixed) next to the button and kept inside the
  * viewport, so scroll containers and overflow never clip it.
  */
-export function ColorField({ label, value, onChange, allowNone, hint }: {
+export function ColorField({ label, value, onChange, allowNone, hint, hex }: {
   label?: string; value: string | null; onChange: (v: string | null) => void; allowNone?: boolean; hint?: string;
+  /** Show the hex code even for a palette colour (the palette editor, where the name is beside it). */
+  hex?: boolean;
 }) {
   const swatches = useStore((s) => s.project.brand.palette);
   const [open, setOpen] = useState(false);
@@ -421,7 +439,7 @@ export function ColorField({ label, value, onChange, allowNone, hint }: {
         )}
       >
         <span className={clsx('h-4 w-4 shrink-0 rounded-[3px] border border-white/15', !value && 'checker')} style={value ? { background: value } : undefined} />
-        <span className="truncate text-ink-200">{value ? swatch?.name ?? value : 'None'}</span>
+        <span className={clsx('truncate text-ink-200', hex && 'font-mono text-[10.5px] uppercase')}>{value ? (hex ? value : swatch?.name ?? value) : 'None'}</span>
       </button>
       {open && createPortal(
         <div

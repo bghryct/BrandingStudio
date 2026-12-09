@@ -8,21 +8,23 @@
  * on the side, travel) → slot.center → model.group (own roll / fold / open).
  */
 import {
-  ACESFilmicToneMapping, AgXToneMapping, BackSide, Box3, Color, Euler, Group, Mesh, NeutralToneMapping, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Scene, ShadowMaterial,
+  ACESFilmicToneMapping, AgXToneMapping, BackSide, DoubleSide, FramebufferTexture, NoBlending, ShaderMaterial, Box3, Color, Euler, Group, Mesh, NeutralToneMapping, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Scene, ShadowMaterial,
   SRGBColorSpace, Vector2, Vector3, VSMShadowMap, WebGLRenderer, type Texture, type ToneMapping, type WebGLProgramParametersWithUniforms, type WebGLRenderTarget,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { Backdrop, DEFAULT_BACKDROP, isSurface, resolveBackdrop, type ResolvedBackdrop } from './backdrop';
+import { Backdrop, DEFAULT_BACKDROP, glowCove, isSurface, resolveBackdrop, type ResolvedBackdrop } from './backdrop';
+import { luminance } from '../lib/color';
 import { ContactShadow } from './contactShadow';
-import { LightRig, resolveLighting, type ResolvedLighting } from './lighting';
+import { LightRig, goboCard, resolveLighting, type ResolvedLighting } from './lighting';
 import { createCanvas } from './texutil';
 import { mm } from '../model/units';
 import { sampleTimeline, restSample, type CameraKey, type Sample, type ProductTraits } from './animation';
 import type { AnimationMode, AnimationOptions, BackdropOptions, CameraOptions, LightingOptions, ToneMappingId } from './types';
 import { ENV_INFO, disposeEnvironments, environmentEquirect, loadEnvironment, type EnvPreset } from './env';
-import { InstancedMesh, Matrix4, MeshStandardMaterial, type Material, type MeshPhysicalMaterial, type Object3D } from 'three';
+import { InstancedMesh, Matrix4, MeshStandardMaterial, type BufferGeometry, type Material, type MeshPhysicalMaterial, type Object3D } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { denoisePhoto, snapshotTexture, type DenoisedPhoto } from './photoDenoise';
 
 export interface PhotoOptions {
@@ -124,7 +126,30 @@ export const REFRESH_OFF: RefreshOptions = { dew: DEW_OFF, ice: 0, iceBed: false
 import type { ProductModel } from './models';
 
 export const SCENE_UNITS_PER_PT = 1 / mm(10);
+/** Whether an object counts for framing: shown and not surroundings (`userData.surround`: the wall
+ *  a sign is on), or a hidden box that stands for what will be shown (`userData.frame`). */
+const frames = (o: Object3D) => !o.userData.surround && (o.visible || !!o.userData.frame);
+
+/** The box of what a model shows. */
+function contentBox(o: Object3D, box: Box3): Box3 {
+  if (!frames(o)) return box;
+  o.updateWorldMatrix(true, false);
+  const im = o as InstancedMesh;
+  const geo = (o as Mesh).geometry as Mesh['geometry'] | undefined;
+  if (im.isInstancedMesh) {
+    if (!im.boundingBox) im.computeBoundingBox();
+    if (im.boundingBox && !im.boundingBox.isEmpty()) box.union(im.boundingBox.clone().applyMatrix4(o.matrixWorld));
+  } else if (geo) {
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    if (geo.boundingBox && !geo.boundingBox.isEmpty()) box.union(geo.boundingBox.clone().applyMatrix4(o.matrixWorld));
+  }
+  for (const c of o.children) contentBox(c, box);
+  return box;
+}
+
 const MARGIN = 1.12;
+/** Free space the default framing leaves around the product, per side (fraction of the frame). */
+const PAD = 0.11;
 
 interface Slot {
   model: ProductModel;
@@ -134,7 +159,50 @@ interface Slot {
   center: Group;
   /** Rest size (pt) and height. */
   size: Vector3;
+  /** The middle of the model's own bounds (pt): not always its origin. */
+  mid: Vector3;
   x: number;
+  /**
+   * Depth position (pt), the turn (in a flat lay, on the table; in a line-up, a round pack's turn
+   * to face the camera) and, in a flat lay, the height it rests at.
+   */
+  z: number;
+  rot: number;
+  y0: number;
+}
+
+/** The environment's bounce on a surface facing up, per unit of environment intensity. */
+const FLAT_BOUNCE = 2.65;
+/** The light on a well-lit pack face under the studio key (lamps and bounce, as irradiance() counts). */
+const FLAT_TARGET = 3.2;
+
+/**
+ * For a material that mixes metal with enamel or ink (a metalness map): the room's light at full
+ * strength on the metal only. The rest gets it at the strength the room has as an environment of its
+ * own. Patches the shader once; returns the uniform for that ratio.
+ */
+function roomMetalOnly(m: MeshStandardMaterial): { value: number } {
+  const u = (m.userData.roomUniform ??= { value: 1 }) as { value: number };
+  // Other patches (dew, fine relief) may have replaced the hook since: patch again on top of theirs.
+  if (m.userData.roomPatch === m.onBeforeCompile) return u;
+  const before = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m);
+  const patch: typeof m.onBeforeCompile = (shader, renderer) => {
+    before(shader, renderer);
+    shader.uniforms.roomDielectric = u;
+    shader.fragmentShader = `uniform float roomDielectric;\n${shader.fragmentShader.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+#if defined( USE_ENVMAP )
+\tiblIrradiance *= roomDielectric;
+\tradiance *= mix( roomDielectric, 1.0, metalnessFactor );
+\t#ifdef USE_CLEARCOAT
+\t\tclearcoatRadiance *= roomDielectric;
+\t#endif
+#endif`)}`;
+  };
+  m.onBeforeCompile = patch;
+  m.userData.roomPatch = patch;
+  m.customProgramCacheKey = () => `${key()}|room-metal-only`;
+  m.needsUpdate = true;
+  return u;
 }
 
 export class ProductScene {
@@ -182,6 +250,8 @@ export class ProductScene {
   /** Time (s) of the sample being applied, for the pour's stream and bubbles. */
   private sampleTime = 0;
   private restCam: CameraKey = { az: -0.5, el: 0.2, zoom: 1 };
+  /** Every product on set lies flat: they are arranged as a flat lay (see layFlat). */
+  private flatLay = false;
 
   private sample: Sample = restSample({});
   private corners: Vector3[] = [];
@@ -191,6 +261,9 @@ export class ProductScene {
   private raf = 0;
   private offline = false;
   private disposed = false;
+  /** Exports in progress: the canvas belongs to them, so a resize of the view waits. */
+  private exports = 0;
+  private resizeDeferred = false;
   private live = { w: 300, h: 150, pr: 1 };
   private lastPose = '';
   private readonly tmpV = new Vector3();
@@ -257,13 +330,14 @@ export class ProductScene {
     for (const s of this.slots) { this.root.remove(s.motion); s.model.dispose(); }
     this.slots = [];
     let x = 0;
-    const sizes: Vector3[] = [];
+    const sizes: Vector3[] = [], mids: Vector3[] = [];
     for (const m of models) {
       m.pose({ fold: 1, open: 0, roll: 0 });
       m.group.updateMatrixWorld(true);
-      const b = new Box3().setFromObject(m.group);
+      const b = contentBox(m.group, new Box3());
       const size = b.getSize(new Vector3());
       sizes.push(size);
+      mids.push(b.getCenter(new Vector3()));
     }
     const gap = models.length > 1 ? Math.max(...sizes.map((s) => Math.max(s.x, s.z))) * 0.25 : 0;
     models.forEach((m, i) => {
@@ -274,7 +348,7 @@ export class ProductScene {
       motion.add(layer);
       this.root.add(motion);
       const size = sizes[i];
-      const slot: Slot = { model: m, traits: m.info, motion, layer, center, size, x: x + size.x / 2 };
+      const slot: Slot = { model: m, traits: m.info, motion, layer, center, size, mid: mids[i], x: x + size.x / 2, z: 0, rot: 0, y0: 0 };
       x += size.x + gap;
       this.slots.push(slot);
     });
@@ -282,8 +356,25 @@ export class ProductScene {
     for (const s of this.slots) s.x -= shift / 2;
     const maxDim = Math.max(1, ...sizes.map((s) => Math.max(s.x, s.y, s.z)));
     this.span = Math.max(shift, maxDim) * SCENE_UNITS_PER_PT;
+    // A set of flat things (a stationery set, a run of flyers) is laid out as a flat lay instead.
+    this.flatLay = this.slots.length > 1 && this.slots.every((s) => s.traits.lying);
+    if (this.flatLay) this.span = this.layFlat() * SCENE_UNITS_PER_PT;
+    const mixed = !this.flatLay && this.slots.some((s) => s.traits.lying) && this.slots.some((s) => !s.traits.lying);
+    if (mixed) this.span = this.composeMixed() * SCENE_UNITS_PER_PT;
+    else if (!this.flatLay) { const w = this.composeTiered(); if (w) this.span = Math.max(w, maxDim) * SCENE_UNITS_PER_PT; }
     const t = this.slots[0]?.traits ?? {};
-    this.restCam = { az: -0.5, el: t.lying ? 0.62 : 0.22, zoom: 1 };
+    // A round pack on its own rests nearly square on to its label (which wraps away from a three-
+    // quarter view); boxes, flat things and line-ups keep the three-quarter view.
+    const round = this.slots.length === 1 && !t.lying && !!(t.rollRadius || t.round);
+    // A sign on a wall is seen nearly square on, from about eye level.
+    const mounted = this.slots.length === 1 && !!t.mounted;
+    this.restCam = { az: mounted ? -0.24 : round ? -0.16 : -0.5, el: this.flatLay || (t.lying && t.spread) ? 0.86 : mixed ? 0.42 : this.slots.length === 1 && t.elevation != null ? t.elevation : t.lying ? 0.62 : mounted ? 0.08 : 0.22, zoom: 1 };
+    // In a line-up the boxes keep the three-quarter view, but a round pack's label faces straight
+    // ahead and its edge wrapped out of sight ("Ethiopi"): each turns to face the camera, as a
+    // photographer turns a can or a cup to the lens.
+    if (this.slots.length > 1 && !this.flatLay) {
+      for (const sl of this.slots) if (!sl.traits.lying && (sl.traits.rollRadius || sl.traits.round || sl.traits.faceLens)) sl.rot = this.restCam.az;
+    }
     this.placeShadowFrustum();
     this.applyLighting();
     this.applyBackdrop();
@@ -305,14 +396,23 @@ export class ProductScene {
     const o = this.refresh;
     const hero = this.slots.length === 1 ? this.slots[0] : null;
     const wantsGlass = !!hero?.model.info.pour && (o.glass || this.mode === 'pour' || this.mode === 'fizz');
-    const key = JSON.stringify([o, wantsGlass, hero ? this.slots.indexOf(hero) : -1, hero?.model.group.uuid]);
+    const key = JSON.stringify([o, wantsGlass, hero ? this.slots.indexOf(hero) : -1, hero?.model.group.uuid, this.slots.map((s) => [s.model.group.uuid, Math.round(s.x), Math.round(s.z)])]);
     if (key === this.refreshKey) return;
     this.refreshKey = key;
     this.dew?.undo(); this.dew = null;
     if (this.iceSet) { this.root.remove(this.iceSet.group); this.iceSet.dispose(); this.iceSet = null; }
     if (this.pourRig) { this.root.remove(this.pourRig.group); this.pourRig.dispose(); this.pourRig = null; }
     this.extras = [];
-    if (!hero) return;
+    if (!hero) {
+      // A line-up of standing packs gets its ice along the front of the row, clear of every product
+      // (condensation stays a single product's).
+      if (o.ice > 0 && !this.flatLay && this.slots.every((s) => !s.traits.lying)) {
+        const row = this.slots.map((s) => ({ x: s.x, z: s.z, r: Math.max(s.size.x, s.size.z) / 2 }));
+        this.iceSet = buildIce({ cubes: Math.round(o.ice) + this.slots.length - 1, bed: false, productRadius: 0, mm: mm(1), row });
+        if (this.iceSet) { this.root.add(this.iceSet.group); this.extras.push(this.iceSet.group); }
+      }
+      return;
+    }
     const info = hero.model.info;
     if (info.dew && (o.dew.amount > 0 || o.dew.frost > 0)) { this.dew = applyDew(hero.model.group, info.dew, o.dew); this.aimDewGlints(); }
     const radius = Math.max(hero.size.x, hero.size.z) / 2;
@@ -368,6 +468,9 @@ export class ProductScene {
     cam.updateProjectionMatrix();
     this.lights.key.shadow.normalBias = 0.0006 * span;
     this.groundFade.value = reach;
+    // The shadow-catching floor (600 units square) reaches past where its shadows fade out, even
+    // under a van or a billboard.
+    this.ground.scale.setScalar(Math.max(1, (reach * 2.2) / 600));
     const h = Math.max(...this.slots.map((s) => s.size.y), 1) * SCENE_UNITS_PER_PT;
     this.contact.setArea(0, 0, span * 2.6, span * 2.6, Math.max(h, span * 0.3) * 0.9);
     // Flat things lying on the floor (cards, letterheads) only darken a hairline at their edges;
@@ -386,7 +489,10 @@ export class ProductScene {
 
   setLighting(o: LightingOptions): void {
     this.lightingOpts = o.preset ? { ...o } : { ...this.lightingOpts, ...o };
+    const wasGlow = this.stage.glow;
     this.applyLighting();
+    // The lighting darkens or lifts the set, which can turn glass's automatic glow on or off.
+    if (this.stage.glow !== wasGlow) this.applyBackdrop();
   }
 
   setBackdrop(o: BackdropOptions): void {
@@ -414,6 +520,51 @@ export class ProductScene {
     });
   }
 
+  /** Black and white: a last pass over whatever was drawn to the canvas (live, stills, photos, video). */
+  private mono = false;
+  private monoQuad: FullScreenQuad | null = null;
+  private monoTex: FramebufferTexture | null = null;
+
+  setMono(on: boolean): void {
+    if (this.mono === on) return;
+    this.mono = on;
+    this.dirty = true;
+  }
+
+  private monoPass(): void {
+    if (!this.mono || this.disposed) return;
+    const r = this.renderer;
+    const size = r.getDrawingBufferSize(new Vector2());
+    const w = Math.max(1, Math.floor(size.x)), h = Math.max(1, Math.floor(size.y));
+    if (!this.monoTex || this.monoTex.image.width !== w || this.monoTex.image.height !== h) {
+      this.monoTex?.dispose();
+      this.monoTex = new FramebufferTexture(w, h);
+    }
+    if (!this.monoQuad) {
+      this.monoQuad = new FullScreenQuad(new ShaderMaterial({
+        uniforms: { tDiffuse: { value: null } },
+        vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+        // Luminance of the display image (premultiplied), with a gentle film curve: deeper blacks,
+        // brighter highlights, the midtones where they were.
+        fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
+          void main() {
+            vec4 c = texture2D(tDiffuse, vUv);
+            float a = c.a;
+            float y = a > 0.0 ? clamp(dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)) / a, 0.0, 1.0) : 0.0;
+            y = mix(y, y * y * (3.0 - 2.0 * y), 0.35);
+            gl_FragColor = vec4(vec3(y * a), a);
+          }`,
+        depthTest: false, depthWrite: false, blending: NoBlending, toneMapped: false,
+      }));
+    }
+    const prev = r.getRenderTarget();
+    r.setRenderTarget(null);
+    r.copyFramebufferToTexture(this.monoTex);
+    (this.monoQuad.material as ShaderMaterial).uniforms.tDiffuse.value = this.monoTex;
+    this.monoQuad.render(r);
+    r.setRenderTarget(prev);
+  }
+
   setToneMapping(id: ToneMappingId): void {
     const tm: ToneMapping = id === 'agx' ? AgXToneMapping : id === 'aces' ? ACESFilmicToneMapping : NeutralToneMapping;
     if (this.renderer.toneMapping === tm) return;
@@ -428,17 +579,157 @@ export class ProductScene {
     this.lighting = l;
     this.lights.apply(l, new Vector3(0, this.span * 0.2, 0), this.span, false, true);
     this.aimDewGlints();
-    this.renderer.toneMappingExposure = l.exposure;
     // The environment's own key (softbox / window) turns with the key light, so reflections and
     // the cast shadow agree.
     const env = ENV_INFO[this.envPreset];
     this.scene.environmentIntensity = env.intensity * l.ambient;
+    this.renderer.toneMappingExposure = l.exposure * this.flatLayGain();
     const turn = ((l.azimuth - env.keyAz) * Math.PI) / 180;
     this.scene.environmentRotation = new Euler(0, turn, 0);
     this.applyShadowStrength();
     this.applyBackground();
     this.renderer.shadowMap.needsUpdate = true;
     this.dirty = true;
+  }
+
+  /**
+   * Cards, letterheads and stickers lying on the floor face the key light square on, so under a
+   * high key they catch far more of it than a pack standing up, and their colours wash out toward
+   * pastel. A photographer exposes for the flat lay: when the light falling on a surface facing up
+   * (lamps and the environment's bounce) is more than a well-lit pack face gets, the exposure comes
+   * down to match, in proportion to how much of the set lies flat. Low-key looks keep their mood.
+   */
+  private flatLayGain(): number {
+    const lying = this.slots.filter((s) => s.traits.lying).length;
+    if (!lying) return 1;
+    const up = this.lights.irradiance(new Vector3(0, 1, 0)) + FLAT_BOUNCE * this.scene.environmentIntensity;
+    const gain = Math.max(0.5, Math.min(1, FLAT_TARGET / Math.max(1e-6, up)));
+    return 1 + (lying / this.slots.length) * (gain - 1);
+  }
+
+  /**
+   * Arrange the slots as a flat lay: the largest piece in the middle, the others around it, each
+   * overlapping its edge and turned a few degrees, the smaller ones resting on top of
+   * what they overlap. Returns the set's width (pt).
+   */
+  /**
+   * A mixed set (packs and merchandise standing, cards and letterheads lying) set as a photographer
+   * would: the standing pieces in a row, the tallest in the middle stepping down to each side, and
+   * the flat pieces in a row in front of them, the largest in the middle. In one row at their real
+   * sizes the flat pieces lay edge on to the camera between the packs. Returns the set's width (pt).
+   */
+  private composeMixed(): number {
+    const { pyramid, row } = ProductScene;
+    const standing = this.slots.filter((sl) => !sl.traits.lying), flat = this.slots.filter((sl) => sl.traits.lying);
+    // Standing pieces of very different sizes in two rows (see composeTiered), the flat ones in front.
+    const tiers = ProductScene.tiers(standing);
+    const reach = Math.max(...standing.map((sl) => Math.max(sl.size.x, sl.size.z)));
+    let width: number, edge: number, near: number;
+    if (tiers) {
+      width = Math.max(tiers.back, tiers.front); edge = tiers.edge; near = tiers.reachSmall;
+    } else {
+      width = row(pyramid(standing, (sl) => sl.size.y), reach * 0.18, 0);
+      edge = Math.max(...standing.map((sl) => sl.size.z)) / 2; near = reach;
+    }
+    const deepFront = Math.max(...flat.map((sl) => sl.size.z));
+    const front = row(pyramid(flat, (sl) => sl.size.x * sl.size.z), near * 0.12, edge + near * 0.15 + deepFront / 2);
+    return Math.max(width, front);
+  }
+
+  /**
+   * Standing pieces in two rows when their sizes differ widely: the large ones behind, tallest in
+   * the middle, the small ones in a row in front, each row spaced by its own sizes. Null when the
+   * sizes are close enough for one row. `edge` is the front row's near edge (z, pt).
+   */
+  private static tiers(list: Slot[]): { back: number; front: number; edge: number; reachSmall: number } | null {
+    if (list.length < 3) return null;
+    const h = (sl: Slot) => sl.size.y;
+    const tallest = Math.max(...list.map(h));
+    const big = list.filter((sl) => h(sl) >= tallest * 0.45), small = list.filter((sl) => h(sl) < tallest * 0.45);
+    if (!big.length || !small.length || tallest < 2.5 * Math.min(...small.map(h))) return null;
+    const { pyramid, row } = ProductScene;
+    const reachBig = Math.max(...big.map((sl) => Math.max(sl.size.x, sl.size.z)));
+    const reachSmall = Math.max(...small.map((sl) => Math.max(sl.size.x, sl.size.z)));
+    const back = row(pyramid(big, h), reachBig * 0.1, 0);
+    const deepBack = Math.max(...big.map((sl) => sl.size.z)), deepFront = Math.max(...small.map((sl) => sl.size.z));
+    const z = deepBack / 2 + reachSmall * 0.5 + deepFront / 2;
+    const front = row(pyramid(small, h), reachSmall * 0.3, z);
+    return { back, front, edge: z + deepFront / 2, reachSmall };
+  }
+
+  /** The tallest in the middle, stepping down to each side. */
+  private static pyramid(list: Slot[], big: (s: Slot) => number): Slot[] {
+    const out: Slot[] = [];
+    [...list].sort((a, b) => big(b) - big(a)).forEach((sl, i) => (i % 2 ? out.unshift(sl) : out.push(sl)));
+    return out;
+  }
+
+  /** Set the slots in a row centred on x = 0 at depth z; returns the row's width (pt). */
+  private static row(list: Slot[], gap: number, z: number): number {
+    let x = 0;
+    for (const sl of list) { sl.x = x + sl.size.x / 2 - sl.mid.x; sl.z = z - sl.mid.z; x += sl.size.x + gap; }
+    const w = x - gap;
+    for (const sl of list) sl.x -= w / 2;
+    return w;
+  }
+
+  /**
+   * A standing line-up of very different sizes (a can, a bottle and a pint beside a T-shirt and a
+   * tote) in two rows, as a photographer sets it: the large pieces behind, tallest in the middle,
+   * and the small packs in a row in front, each row spaced by its own sizes. In one row, spaced
+   * for the T-shirt, the packs were specks at one end. Returns the set's width (pt), or 0 when the
+   * sizes are close enough for one row (a range of flavours keeps its order).
+   */
+  private composeTiered(): number {
+    const t = ProductScene.tiers(this.slots);
+    return t ? Math.max(t.back, t.front) : 0;
+  }
+
+  private layFlat(): number {
+    const TURNS = [-0.05, 0.11, -0.13, 0.08, -0.1, 0.15, -0.06];
+    // Around the first: front right, back left, front left, back right, right, left.
+    const AROUND = [25, 205, 150, -30, 0, 180].map((d) => (d * Math.PI) / 180);
+    // Flat pieces first, largest first; anything standing up (an open greeting card) goes round the edge.
+    const standing = (i: number) => (this.slots[i].size.y > 0.25 * Math.min(this.slots[i].size.x, this.slots[i].size.z) ? 1 : 0);
+    const area = (i: number) => this.slots[i].size.x * this.slots[i].size.z;
+    const order = this.slots.map((_, i) => i).sort((a, b) => standing(a) - standing(b) || area(b) - area(a));
+    type Laid = { x: number; z: number; hw: number; hd: number; top: number };
+    const laid: Laid[] = [];
+    order.forEach((idx, k) => {
+      const sl = this.slots[idx];
+      const rot = TURNS[k % TURNS.length];
+      const c = Math.abs(Math.cos(rot)), s = Math.abs(Math.sin(rot));
+      // The model's own footprint may sit off its origin (a card shows its front and back apart).
+      const mid = sl.mid;
+      const hw = (c * sl.size.x + s * sl.size.z) / 2, hd = (s * sl.size.x + c * sl.size.z) / 2;
+      let x = 0, z = 0;
+      if (k > 0) {
+        const a0 = laid[0], u = AROUND[(k - 1) % AROUND.length];
+        const ux = Math.cos(u), uz = Math.sin(u);
+        const reachA = Math.abs(ux) * a0.hw + Math.abs(uz) * a0.hd;
+        const reachB = Math.abs(ux) * hw + Math.abs(uz) * hd;
+        // Bounds are looser than the paper (a card shows its front and back apart), so the pieces
+        // come in well past the first one's edge to overlap it.
+        const d = reachA * 0.72 + reachB * 0.5 + (k > AROUND.length ? reachB : 0);
+        x = a0.x + ux * d; z = a0.z + uz * d;
+      }
+      // Rest on whatever it overlaps.
+      let y0 = 0;
+      for (const o of laid) if (Math.abs(o.x - x) < o.hw + hw && Math.abs(o.z - z) < o.hd + hd) y0 = Math.max(y0, o.top + 0.4);
+      // Place the footprint's middle (turned) at (x, z).
+      const cr = Math.cos(rot), sr = Math.sin(rot);
+      sl.x = x - (mid.x * cr + mid.z * sr);
+      sl.z = z - (-mid.x * sr + mid.z * cr);
+      sl.rot = rot;
+      sl.y0 = y0;
+      laid.push({ x, z, hw, hd, top: y0 + sl.size.y });
+    });
+    // Centre the set.
+    const minX = Math.min(...laid.map((l) => l.x - l.hw)), maxX = Math.max(...laid.map((l) => l.x + l.hw));
+    const minZ = Math.min(...laid.map((l) => l.z - l.hd)), maxZ = Math.max(...laid.map((l) => l.z + l.hd));
+    const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
+    for (const sl of this.slots) { sl.x -= cx; sl.z -= cz; }
+    return Math.max(maxX - minX, maxZ - minZ);
   }
 
   /** Point the dew's glints at the key and rim lights. */
@@ -448,8 +739,25 @@ export class ProductScene {
     this.dew.setLights(dir(this.lights.key), dir(this.lights.rim));
   }
 
-  private applyBackdrop(): void {
+  /**
+   * The backdrop as set, but glass (a perfume, a bottle of beer) on a dark solid set always gets a
+   * soft glow behind it: glass and liquid only read against light, and on Spotlight or Noir a
+   * flacon was a black shape with its name lost in it. Photographers backlight glass for this.
+   */
+  private get stage(): ResolvedBackdrop {
     const st = this.backdropState;
+    const glassy = this.slots.some((sl) => sl.traits.glass);
+    const dim = Math.min(1, this.lighting.backdrop);
+    const dark = st.showGround && luminance(st.color) * dim < 0.05;
+    if (!glassy || !dark || st.glow >= 0.5) return st;
+    if (st.preset === 'solid') return { ...st, glow: 0.5 };
+    // A dark gradient (the Beauty look) can't carry a glow: the same colours as a solid set can.
+    if (st.preset === 'gradient' && luminance(st.color2) * dim < 0.05) return { ...st, preset: 'solid', glow: 0.5 };
+    return st;
+  }
+
+  private applyBackdrop(): void {
+    const st = this.stage;
     this.backdrop.build(st, this.span, 8);
     this.ground.material.colorWrite = st.showGround;
     this.ground.material.depthWrite = st.showGround;
@@ -558,8 +866,15 @@ export class ProductScene {
       const sz = Math.max(slot.size.x, slot.size.y, slot.size.z);
       const r = slot.traits.rollRadius ?? 0;
       const lying = !multi && r ? s.lying : 0;
-      slot.motion.position.set(slot.x, s.lift * sz, 0);
-      slot.motion.rotation.set(s.tilt, s.spin, 0);
+      if (this.flatLay) {
+        // The whole flat lay turns as one, about the middle of the set.
+        const c = Math.cos(s.spin), sn = Math.sin(s.spin);
+        slot.motion.position.set(slot.x * c + slot.z * sn, slot.y0 + s.lift * sz, -slot.x * sn + slot.z * c);
+        slot.motion.rotation.set(s.tilt, s.spin + slot.rot, 0);
+      } else {
+        slot.motion.position.set(slot.x, s.lift * sz, slot.z);
+        slot.motion.rotation.set(s.tilt, s.spin + slot.rot, 0);
+      }
       slot.center.position.set(0, -lying * slot.size.y / 2, 0);
       slot.layer.rotation.set(0, 0, lying * Math.PI / 2);
       const travel = lying ? s.travel * sz : 0;
@@ -594,15 +909,17 @@ export class ProductScene {
   /** World corners of the content (squared in plan for stable, rotation-proof framing). */
   private measure(stable: boolean): void {
     const box = new Box3();
-    for (const s of this.slots) box.expandByObject(s.motion);
+    for (const s of this.slots) contentBox(s.motion, box);
     for (const o of this.extras) if (o.visible) box.expandByObject(o);
     if (box.isEmpty()) box.set(new Vector3(-5, 0, -5), new Vector3(5, 10, 5));
     this.tight.copy(box);
     // A pour frames its whole sweep, so the camera does not pump as the product lifts and turns.
-    if (this.pourFrame && (this.mode === 'pour' || this.mode === 'fizz' || (this.mode === 'none' && this.manual.pour < 1))) box.union(this.pourFrame);
+    const sweep = !!this.pourFrame && (this.mode === 'pour' || this.mode === 'fizz' || (this.mode === 'none' && this.manual.pour < 1));
+    if (sweep) box.union(this.pourFrame!);
     const c = box.getCenter(new Vector3());
     const min = box.min.clone(), max = box.max.clone();
-    if (stable && this.slots.length === 1) {
+    const squared = stable && this.slots.length === 1;
+    if (squared) {
       const s = this.slots[0];
       const half = (Math.hypot(s.size.x, s.size.z) / 2) * SCENE_UNITS_PER_PT;
       min.x = Math.min(min.x, c.x - half); max.x = Math.max(max.x, c.x + half);
@@ -612,6 +929,26 @@ export class ProductScene {
     this.center.set((min.x + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2);
     this.corners = [];
     for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) this.corners.push(new Vector3(x, y, z));
+    // Without a rotation-proof frame, fit the content itself: every mesh's own box, transformed
+    // (much tighter than the world box around things set at an angle, such as two flyers).
+    if (!squared && this.slots.length) {
+      const hull: Vector3[] = [];
+      const add = (o: Object3D): void => {
+        if (!frames(o)) return;
+        const m = o as Mesh;
+        const im = o as InstancedMesh;
+        if (m.isMesh) {
+          if (im.isInstancedMesh) { if (!im.boundingBox) im.computeBoundingBox(); }
+          else if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+          const b = im.isInstancedMesh ? im.boundingBox : m.geometry.boundingBox;
+          if (b && !b.isEmpty()) for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) hull.push(new Vector3(x, y, z).applyMatrix4(m.matrixWorld));
+        }
+        for (const c of o.children) add(c);
+      };
+      for (const sl of this.slots) add(sl.motion);
+      for (const o of this.extras) if (o.visible) add(o);
+      if (hull.length) this.corners = sweep ? [...hull, ...this.corners] : hull;
+    }
   }
 
   private static viewDir(az: number, el: number): Vector3 {
@@ -634,15 +971,56 @@ export class ProductScene {
     return dist * MARGIN;
   }
 
+  /**
+   * The framing for a view direction: the closest distance at which every corner of the content
+   * projects inside the frame less PAD on each side, and the aim panned (across the view) so the
+   * projected content sits centred, which perspective alone does not do (a tall box seen from
+   * above reaches further down the frame than up). Exact for the box's corners: for each axis of
+   * the image, the corners i, j bound the distance D by
+   *   (x_i − x_j) / (2·L·tan) + (z_i + z_j) / 2,
+   * x across and z toward the camera, L = 1 − 2·PAD the share of the frame the content may use.
+   */
+  private fitView(f: Vector3, aspect: number, center: Vector3, zoom: number): { dist: number; target: Vector3 } {
+    const tanV = Math.tan((this.camera.fov * Math.PI) / 360);
+    const tanH = tanV * aspect;
+    const up = Math.abs(f.y) > 0.999 ? new Vector3(0, 0, -1) : new Vector3(0, 1, 0);
+    const r = up.cross(f).normalize();
+    const u = new Vector3().crossVectors(f, r);
+    const L = 1 - 2 * PAD;
+    const d = new Vector3();
+    const px: number[] = [], py: number[] = [], pz: number[] = [];
+    for (const p of this.corners) {
+      d.subVectors(p, center);
+      px.push(d.dot(r)); py.push(d.dot(u)); pz.push(d.dot(f));
+    }
+    const kx = L * tanH, ky = L * tanV;
+    // The pair bound separates: max over i of (x_i / 2Lt + z_i / 2) plus max over j of (−x_j / 2Lt + z_j / 2).
+    let ax = -Infinity, bx = -Infinity, ay = -Infinity, by = -Infinity, front = -Infinity;
+    for (let i = 0; i < pz.length; i++) {
+      const hz = pz[i] / 2;
+      ax = Math.max(ax, px[i] / (2 * kx) + hz); bx = Math.max(bx, -px[i] / (2 * kx) + hz);
+      ay = Math.max(ay, py[i] / (2 * ky) + hz); by = Math.max(by, -py[i] / (2 * ky) + hz);
+      front = Math.max(front, pz[i]);
+    }
+    const dist = Math.max(0.5, front + 0.05 * this.span, ax + bx, ay + by) * zoom;
+    // The pan that centres the projected content at that distance.
+    const centre = (q: number[], k: number) => {
+      let lo = -Infinity, hi = Infinity;
+      for (let i = 0; i < q.length; i++) { const reach = k * (dist - pz[i]); lo = Math.max(lo, q[i] - reach); hi = Math.min(hi, q[i] + reach); }
+      return (lo + hi) / 2;
+    };
+    const target = center.clone().addScaledVector(r, centre(px, kx)).addScaledVector(u, centre(py, ky));
+    return { dist, target };
+  }
+
   private frameCamera(cam: CameraKey): void {
     const el = Math.max(0.02, Math.min(1.45, cam.el));
     const f = ProductScene.viewDir(cam.az, el);
-    const target = this.center.clone();
+    const { dist, target } = this.fitView(f, this.camera.aspect, this.center, cam.zoom);
     if (cam.aimY) {
       const h = Math.max(...this.corners.map((p) => p.y)) - Math.min(...this.corners.map((p) => p.y));
       target.y += h * cam.aimY;
     }
-    const dist = this.fitDistance(f, this.camera.aspect, target) * cam.zoom;
     this.camera.position.copy(target).addScaledVector(f, dist);
     this.camera.lookAt(target);
     this.controls.target.copy(target);
@@ -665,10 +1043,26 @@ export class ProductScene {
   /* Rendering                                                                */
   /* ----------------------------------------------------------------------- */
 
+  /**
+   * An export (still, photo, video) takes the canvas: until `endExport`, resizing the view only
+   * records the new size. (A resize mid-photo reset the path tracer to the view's size, and the
+   * photo came out stretched.)
+   */
+  beginExport(): void { this.exports++; }
+  endExport(): void {
+    this.exports = Math.max(0, this.exports - 1);
+    if (!this.exports && this.resizeDeferred && !this.disposed) {
+      this.resizeDeferred = false;
+      this.resize(this.live.w, this.live.h, this.live.pr);
+    }
+  }
+  get exporting(): boolean { return this.exports > 0; }
+
   resize(width: number, height: number, pixelRatio?: number): void {
-    this.offline = false;
     const w = Math.max(1, Math.round(width)), h = Math.max(1, Math.round(height));
     const pr = Math.min(2, Math.max(0.5, pixelRatio ?? (typeof window !== 'undefined' ? window.devicePixelRatio : 1)));
+    if (this.exports > 0) { this.live = { w, h, pr }; this.resizeDeferred = true; return; }
+    this.offline = false;
     const fromAspect = this.camera.aspect;
     this.live = { w, h, pr };
     this.renderer.setPixelRatio(pr);
@@ -692,7 +1086,9 @@ export class ProductScene {
   }
 
   /** Video export: pose at t, render exactly w × h into the scene canvas and return it. */
-  renderFrame(t: number, width: number, height: number): HTMLCanvasElement {
+  /** `lift`: raise the picture by that share of its height (room for a caption under the product). */
+  renderFrame(t: number, width: number, height: number, lift = 0): HTMLCanvasElement {
+    if (this.disposed) throw new DOMException('The 3D view was closed during the export.', 'AbortError');
     this.offline = true;
     const w = Math.max(2, Math.round(width)), h = Math.max(2, Math.round(height));
     const liveAspect = this.live.w / this.live.h;
@@ -704,7 +1100,9 @@ export class ProductScene {
       this.camera.position.copy(pos); this.controls.target.copy(tgt);
       this.refitUserCamera(liveAspect, w / h);
     }
+    if (lift) this.camera.setViewOffset(w, h, 0, Math.round(lift * h), w, h);
     this.renderNow();
+    if (lift) this.camera.clearViewOffset();
     return this.canvas;
   }
 
@@ -757,16 +1155,88 @@ export class ProductScene {
     const eq = await environmentEquirect(this.renderer, this.envPreset);
     this.scene.environment = eq;
     restore.push(() => { this.scene.environment = env; });
+    // The tracer wraps a texture background round the set as a panorama: a solid backdrop's glow
+    // (a screen-space pool behind the product) would come out as a band above a horizon. The photo
+    // keeps the backdrop's plain colour and, with a glow, sets the product in a cove whose wall
+    // gives off the pool where the live view paints it.
+    let cove: ReturnType<typeof glowCove> | null = null;
+    if (this.backdropState.preset === 'solid' && !(this.scene.background instanceof Color) && this.scene.background) {
+      const bgLive = this.scene.background;
+      this.scene.background = new Color(this.backdropState.color).multiplyScalar(Math.max(0, Math.min(1, this.lighting.backdrop)));
+      restore.push(() => { this.scene.background = bgLive; });
+      const stage = this.stage;
+      if (stage.glow > 0 && stage.showGround) {
+        const cam = this.camera.position, c = this.center;
+        const turn = Math.atan2(cam.x - c.x, cam.z - c.z);
+        // The live pool's centre is just below the middle of the frame and reaches about 0.59 of
+        // the frame's width: find where that ray meets the wall, and the frame's width there.
+        const wallZ = -this.span * 2.2;
+        const toLocal = (v: Vector3) => v.clone().sub(c).applyAxisAngle(new Vector3(0, 1, 0), -turn);
+        const eye = toLocal(cam), aim = toLocal(new Vector3(0, -0.04, 0.5).unproject(this.camera));
+        const d = aim.sub(eye);
+        const t = d.z < -1e-6 ? (wallZ - eye.z) / d.z : 0;
+        const centreY = Math.max(this.span * 0.3, c.y + eye.y + d.y * t);
+        const width = 2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect * Math.max(1, eye.z - wallZ);
+        cove = glowCove(stage, this.span, this.lighting.backdrop, centreY, width * 0.586);
+        cove.position.set(c.x, -0.004, c.z);
+        cove.rotation.y = turn;
+        this.scene.add(cove);
+        const made = cove;
+        restore.push(() => { made.removeFromParent(); made.geometry.dispose(); made.material.emissiveMap?.dispose(); made.material.dispose(); });
+      }
+    }
     const hidden: Object3D[] = [this.ground, this.contact.group];
-    // Raster stand-ins that only cast shadows (garment hem caps) would be solid to the tracer.
-    this.scene.traverse((x) => { if (x.userData.shadowOnly) hidden.push(x); });
+    // Raster stand-ins that only cast shadows (garment hem caps) would be solid to the tracer, and
+    // live-only touches (a beer's rising bubbles, instanced) it can't take.
+    this.scene.traverse((x) => { if (x.userData.shadowOnly || x.userData.liveOnly) hidden.push(x); });
+    // Raster tricks with a physical twin for the tracer (a frame's glass: an additive reflection
+    // live, thin transmissive glass in the photo).
+    this.scene.traverse((x) => {
+      const mesh = x as Mesh, twin = x.userData.photoMaterial as Material | undefined;
+      if (!mesh.isMesh || !twin) return;
+      const live = mesh.material;
+      mesh.material = twin;
+      restore.push(() => { mesh.material = live; });
+    });
+    // Geometry twins for the tracer (a bottle's glass with the inside of its wall, so the space
+    // above the drink is air).
+    this.scene.traverse((x) => {
+      const mesh = x as Mesh, twin = x.userData.photoGeometry as BufferGeometry | undefined;
+      if (!mesh.isMesh || !twin) return;
+      const live = mesh.geometry;
+      mesh.geometry = twin;
+      restore.push(() => { mesh.geometry = live; });
+    });
     for (const obj of hidden) { const v = obj.visible; obj.visible = false; restore.push(() => { obj.visible = v; }); }
     // The HDRI's softboxes light the photo; the raster rig's point-like key would cast hard
-    // shadows, so it is only a gentle accent here.
-    for (const l of [this.lights.key, this.lights.fill, this.lights.rim, this.lights.spot]) { const i = l.intensity; l.intensity = i * 0.25; restore.push(() => { l.intensity = i; }); }
+    // shadows, so it is only a gentle accent here. Looks led by their lamps over a plain HDRI
+    // (golden hour's low sun and window light over daylight, dramatic and night over a strip) lose
+    // the look without them: the photo came out flat and neutral, or nearly black. Those keep more
+    // of the lamps, the less ambient light the look has. The sets made for a look (stage, backlit,
+    // neon, sunset, blinds, beauty) carry its lights in the environment already.
+    const lampLed = this.envPreset === 'daylight' || this.envPreset === 'studio-strip';
+    const keep = lampLed ? Math.max(0.25, Math.min(1, 1.25 - this.lighting.ambient)) : 0.25;
+    // A spot carrying a gobo is the look itself (Noir's blinds, Dappled sun's leaves): it stays whole.
+    for (const l of [this.lights.key, this.lights.fill, this.lights.rim, this.lights.spot]) { const i = l.intensity; l.intensity = i * (l === this.lights.spot && this.lighting.gobo ? 1 : keep); restore.push(() => { l.intensity = i; }); }
+    // The tracer has no projected spot textures, so a gobo (Noir's blinds, Dappled sun's leaves)
+    // becomes what a photographer would rig: a card cut to the pattern in front of the lamp, a
+    // third of the way to the product and as wide as the beam there.
+    const sp = this.lights.spot;
+    if (this.lighting.gobo && sp.visible && sp.intensity > 0) {
+      const from = sp.getWorldPosition(new Vector3()), to = sp.target.getWorldPosition(new Vector3());
+      const d = from.distanceTo(to) * 0.34, size = 2 * d * Math.tan(sp.angle) * 1.2;
+      const mat = new MeshStandardMaterial({ color: 0x000000, roughness: 1, alphaMap: goboCard(this.lighting.gobo), alphaTest: 0.5, side: DoubleSide });
+      const flag = new Mesh(new PlaneGeometry(size, size), mat);
+      flag.position.copy(from).lerp(to, 0.34);
+      flag.lookAt(from);
+      this.scene.add(flag);
+      restore.push(() => { flag.removeFromParent(); flag.geometry.dispose(); mat.dispose(); });
+    }
     // On plain backdrops the floor is a shadow catcher.
-    if (this.backdropState.showGround && !this.backdrop.group.children.length) {
-      const bg = this.scene.background instanceof Color ? this.scene.background : new Color('#dddddd');
+    if (this.backdropState.showGround && !this.backdrop.group.children.length && !cove) {
+      // A gradient takes its bottom colour, where it meets the floor.
+      const b = this.backdropState;
+      const bg = this.scene.background instanceof Color ? this.scene.background : new Color(b.preset === 'gradient' ? b.color2 : '#dddddd');
       const mat = new MeshStandardMaterial({ color: bg, roughness: 1 });
       (mat as unknown as { matte: boolean }).matte = true;
       const floor = new Mesh(new PlaneGeometry(600, 600).rotateX(-Math.PI / 2), mat);
@@ -905,13 +1375,15 @@ export class ProductScene {
         pt.renderSample();
         pt.pausePathTracing = false;
         pt.renderToCanvas = false;
+        this.monoPass();
       };
       let batch = 1, tunedPass = -1, shown = performance.now();
       // The image at half the samples, kept for the denoiser's per-pixel noise estimate.
       let half: DenoisedPhoto | null = null;
       restore.push(() => half?.dispose());
       while (pt.samples < o.samples) {
-        if (o.signal?.aborted) { aborted = true; break; }
+        // Stopped, or the 3D view was closed (its renderer is gone).
+        if (o.signal?.aborted || this.disposed) { aborted = true; break; }
         if (lost) throw new Error('The GPU reset during the photo render; try fewer samples or a smaller size.');
         const t0 = performance.now(), before = pt.samples;
         let n = 0;
@@ -975,14 +1447,50 @@ export class ProductScene {
     const c = this.center;
     this.backdrop.follow(c.x, c.z, Math.atan2(this.camera.position.x - c.x, this.camera.position.z - c.z));
     if (this.shadowDirty) {
-      if (this.backdropState.showGround && this.slots.length) this.contact.render(this.renderer, this.scene, [this.ground, this.backdrop.group]);
+      if (this.backdropState.showGround && this.slots.length) {
+        // Clear films (vinyl stickers, window film) let the light through: no contact shadow.
+        const hide: Object3D[] = [this.ground, this.backdrop.group];
+        for (const s of this.slots) s.model.group.traverse((x) => { if (x.userData.noContactShadow) hide.push(x); });
+        this.contact.render(this.renderer, this.scene, hide);
+      }
       this.renderer.shadowMap.needsUpdate = true;
       this.shadowDirty = false;
     }
     this.fitClipPlanes();
+    this.roomReflections();
     this.renderer.info.render.frame++;
     this.renderer.render(this.scene, this.camera);
+    this.monoPass();
     this.dirty = false;
+  }
+
+  /**
+   * Flat metal (brushed letters on a wall) mirrors what is in front of it, which a studio
+   * environment leaves dim: a face square to the camera reads as a flat, dull colour, brass as
+   * mustard. Materials that ask for it (userData.roomReflections, a strength) mirror the
+   * procedural room instead (bright panels overhead and around, as in a lobby), at a strength that
+   * follows the look's ambient light so night and noir stay dark. Checked on each frame: models
+   * build their meshes late (letters arrive with the artwork) and reuse the materials.
+   */
+  private roomReflections(): void {
+    const level = this.lighting.ambient, room = this.envTarget.texture;
+    this.root.traverse((o) => {
+      const m = (o as Mesh).material;
+      if (!m) return;
+      for (const x of Array.isArray(m) ? m : [m]) {
+        const k = x.userData.roomReflections, std = x as MeshStandardMaterial;
+        if (typeof k !== 'number') {
+          // No longer asked for (the foil was taken off the print): back to the look's environment.
+          if (std.envMap === room) std.envMap = null;
+          const u = x.userData.roomUniform as { value: number } | undefined;
+          if (u) u.value = 1;
+          continue;
+        }
+        std.envMap = room;
+        std.envMapIntensity = k * level;
+        if (x.userData.roomMetalOnly) roomMetalOnly(std).value = ENV_INFO.room.intensity / k;
+      }
+    });
   }
 
   private readonly frame = (now: number): void => {
@@ -1068,6 +1576,9 @@ export class ProductScene {
     if (this.disposed) return;
     this.disposed = true;
     cancelAnimationFrame(this.raf);
+    this.monoQuad?.dispose();
+    (this.monoQuad?.material as ShaderMaterial | undefined)?.dispose();
+    this.monoTex?.dispose();
     this.controls.dispose();
     for (const s of this.slots) s.model.dispose();
     this.slots = [];

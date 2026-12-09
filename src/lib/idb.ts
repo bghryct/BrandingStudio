@@ -1,8 +1,8 @@
-/** Minimal promise-based IndexedDB key/value store (projects, font bytes, autosave). */
+/** Minimal promise-based IndexedDB key/value store (projects, font bytes, uploaded video and music, autosave). */
 
 const DB_NAME = 'branding-studio';
-const DB_VERSION = 1;
-export type StoreName = 'projects' | 'fonts' | 'meta';
+const DB_VERSION = 2;
+export type StoreName = 'projects' | 'fonts' | 'meta' | 'media';
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -13,9 +13,13 @@ function open(): Promise<IDBDatabase> {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
-      for (const s of ['projects', 'fonts', 'meta']) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s);
+      for (const s of ['projects', 'fonts', 'meta', 'media']) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s);
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      // A newer version opening in another tab (an update) takes over: let it.
+      req.result.onversionchange = () => { req.result.close(); dbPromise = null; };
+      resolve(req.result);
+    };
     req.onerror = () => reject(req.error);
   });
   return dbPromise;

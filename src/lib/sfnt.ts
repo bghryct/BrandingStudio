@@ -51,26 +51,38 @@ export function isSfnt(b: Uint8Array): boolean {
   return sig === 'OTTO' || sig === 'true' || sig === 'typ1' || (b[0] === 0 && b[1] === 1 && b[2] === 0 && b[3] === 0);
 }
 
-/** Every font of a collection as its own SFNT (tables shared between fonts are copied into each). */
-export function splitCollection(buf: Uint8Array): Uint8Array[] {
+/** The fonts of a collection: how big each would be on its own, and a way to extract it. */
+export function collectionFaces(buf: Uint8Array): { size: number; extract: () => Uint8Array }[] {
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   const count = dv.getUint32(8);
   if (!count || count > 512 || 12 + count * 4 > buf.length) throw new Error('the font collection is damaged');
-  const out: Uint8Array[] = [];
+  const out: { size: number; extract: () => Uint8Array }[] = [];
   for (let i = 0; i < count; i++) {
     const off = dv.getUint32(12 + i * 4);
     if (off + 12 > buf.length) throw new Error('the font collection is damaged');
-    const flavor = dv.getUint32(off);
     const numTables = dv.getUint16(off + 4);
-    if (off + 12 + numTables * 16 > buf.length) throw new Error('the font collection is damaged');
-    const tables: SfntTable[] = [];
-    for (let t = 0; t < numTables; t++) {
-      const r = off + 12 + t * 16;
-      const tag = dv.getUint32(r), checksum = dv.getUint32(r + 4), offset = dv.getUint32(r + 8), length = dv.getUint32(r + 12);
-      if (offset + length > buf.length) throw new Error('the font collection is damaged');
-      tables.push({ tag, checksum, data: buf.subarray(offset, offset + length) });
-    }
-    out.push(buildSfnt(flavor, tables));
+    let size = 12 + numTables * 16;
+    for (let t = 0; t < numTables && off + 12 + t * 16 + 16 <= buf.length; t++) size += (dv.getUint32(off + 12 + t * 16 + 12) + 3) & ~3;
+    out.push({ size, extract: () => extractFont(buf, dv, off) });
   }
   return out;
+}
+
+function extractFont(buf: Uint8Array, dv: DataView, off: number): Uint8Array {
+  const flavor = dv.getUint32(off);
+  const numTables = dv.getUint16(off + 4);
+  if (off + 12 + numTables * 16 > buf.length) throw new Error('the font collection is damaged');
+  const tables: SfntTable[] = [];
+  for (let t = 0; t < numTables; t++) {
+    const r = off + 12 + t * 16;
+    const tag = dv.getUint32(r), checksum = dv.getUint32(r + 4), offset = dv.getUint32(r + 8), length = dv.getUint32(r + 12);
+    if (offset + length > buf.length) throw new Error('the font collection is damaged');
+    tables.push({ tag, checksum, data: buf.subarray(offset, offset + length) });
+  }
+  return buildSfnt(flavor, tables);
+}
+
+/** Every font of a collection as its own SFNT (tables shared between fonts are copied into each). */
+export function splitCollection(buf: Uint8Array): Uint8Array[] {
+  return collectionFaces(buf).map((f) => f.extract());
 }

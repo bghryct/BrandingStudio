@@ -1,6 +1,8 @@
 /** Scene options shared by the 3D mockup, the viewer UI and the video exporter. */
 
-export type LightingPreset = 'studio' | 'soft-box' | 'window' | 'golden-hour' | 'dramatic' | 'top-down' | 'overcast' | 'gallery' | 'night';
+export type LightingPreset =
+  | 'studio' | 'soft-box' | 'window' | 'golden-hour' | 'dramatic' | 'top-down' | 'overcast' | 'gallery' | 'night'
+  | 'spotlight' | 'rim' | 'neon' | 'sunset' | 'noir' | 'beauty' | 'dappled';
 
 export interface LightingOptions {
   preset?: LightingPreset;
@@ -21,6 +23,11 @@ export interface BackdropOptions {
   color?: string;
   color2?: string;
   showGround?: boolean;
+  /**
+   * A solid backdrop's background light, 0–1: a soft warm glow on the wall behind the product, as a
+   * photographer sets on black. Glass shows it through the liquid, which would otherwise look black.
+   */
+  glow?: number;
 }
 
 export type AnimationMode =

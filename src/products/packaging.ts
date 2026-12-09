@@ -86,8 +86,17 @@ export const TUBE_TEMPLATE: ProductTemplate = {
 /* -------------------------------------------------------------------------- */
 
 export function pouchGeometry(o: Opts) {
-  const W = num(o, 'width', mm(140)), H = num(o, 'height', mm(210)), G = num(o, 'gusset', mm(40));
-  return { W, H, G, side: mm(5), top: mm(10), zip: bool(o, 'zipper', true), zipY: mm(26), notchY: mm(16) };
+  const W = num(o, 'width', mm(140)), H = num(o, 'height', mm(210));
+  const zip = bool(o, 'zipper', true), top = mm(10), zipY = mm(26);
+  // The gusset folds under the bottom of the face: it can't reach the zipper or the top seal (a
+  // 150 mm gusset on an 80 mm pouch put its fold above the panel and squashed the 3D pouch flat).
+  const maxG = Math.max(mm(10), Math.min(H * 0.45, H - (zip ? zipY + mm(12) : top + mm(20))));
+  const G = Math.min(num(o, 'gusset', mm(40)), maxG);
+  // A one-way degassing valve (coffee): a moulded disc heat-sealed over a pinhole, centred under the
+  // zipper. Smaller on a narrow pouch.
+  const valveR = Math.min(mm(11), W * 0.09);
+  const valve = bool(o, 'valve', false), valveY = (zip ? zipY : top) + mm(10) + valveR;
+  return { W, H, G, side: mm(5), top, zip, zipY, notchY: mm(16), valve, valveY, valveR };
 }
 
 export const POUCH_FILMS = [
@@ -110,6 +119,7 @@ function pouch(o: Opts): Dieline {
       zone('seal', 'Side seal', rectPoly(W - side, top, side, H - top)),
       zone('distortion', 'Bottom gusset (folds under)', rectPoly(side, H - G, W - 2 * side, G)),
     ];
+    if (g.valve && id === 'front') zones.push(zone('nonprint', 'Degassing valve (sealed over the print)', ellipsePoly(W / 2, g.valveY, g.valveR + mm(2), g.valveR + mm(2))));
     const folds = [fold(0, H - G, W, H - G, 'reverse')];
     if (g.zip) folds.push(fold(side, g.zipY, W - side, g.zipY, 'perf'));
     const notch = [{ x: 0, y: g.notchY - mm(2.5) }, { x: mm(3.5), y: g.notchY }, { x: 0, y: g.notchY + mm(2.5) }];
@@ -120,7 +130,7 @@ function pouch(o: Opts): Dieline {
       panels: [panel('panel', label, 0, 0, W, H, 'face', mm(8))],
       zones, dims: [dim(0, H, W, H, mm(8), `W ${fmtMm(W)}`), dim(W, 0, W, H, mm(8), `H ${fmtMm(H)}`), dim(W, H - G, W, H, mm(20), `Gusset ${fmtMm(G)}`)],
       substrate: film.color, defaultGround: ground,
-      notes: ['Seals, the zipper track and the tear notch stay clear of critical copy; the bottom of the panel folds into the gusset.'],
+      notes: ['Seals, the zipper track and the tear notch stay clear of critical copy; the bottom of the panel folds into the gusset.', ...(g.valve && id === 'front' ? [`The degassing valve (Ø ${fmtMm(g.valveR * 2)}) is sealed over the print, centred ${fmtMm(g.valveY)} from the top: keep copy off it.`] : [])],
     };
   };
   return {
@@ -140,6 +150,7 @@ export const POUCH_TEMPLATE: ProductTemplate = {
     { key: 'gusset', label: 'Bottom gusset', group: 'Size', kind: 'length', default: mm(40), min: mm(15), max: mm(150) },
     { key: 'zipper', label: 'Zipper', group: 'Construction', kind: 'toggle', default: true },
     { key: 'notch', label: 'Tear notches', group: 'Construction', kind: 'toggle', default: true },
+    { key: 'valve', label: 'Degassing valve (coffee)', group: 'Construction', kind: 'toggle', default: false },
     { key: 'film', label: 'Film', group: 'Material', kind: 'select', default: 'matte', choices: POUCH_FILMS.map((f) => ({ value: f.value, label: f.label })) },
   ],
   dieline: pouch,
@@ -171,14 +182,14 @@ function jar(o: Opts): Dieline {
       panel('front', 'Front', g.lw / 2 - Math.min(g.lw, g.C * 0.5) / 2, 0, Math.min(g.lw, g.C * 0.5), g.lh, 'face', mm(3)),
     ],
     zones: [], dims: [dim(0, g.lh, g.lw, g.lh, mm(7), fmtMm(g.lw)), dim(g.lw, 0, g.lw, g.lh, mm(7), fmtMm(g.lh))],
-    substrate, defaultGround: null, notes: [`Wraps ${Math.round((g.lw / g.C) * 360)}° of the ${fmtMm(g.D)} jar.`],
+    substrate, ...(stock === 'clear' ? { clearOn: '#e3e8ea' } : {}), defaultGround: null, notes: [`Wraps ${Math.round((g.lw / g.C) * 360)}° of the ${fmtMm(g.D)} jar.`],
   }];
-  if (bool(o, 'lidLabel', true)) {
+  if (bool(o, 'lidLabel', true) && str(o, 'lid', 'gold') !== 'none') {
     const d = g.lidD - mm(6);
     surfaces.push({
       id: 'lid', label: 'Lid top', w: d, h: d, bleed: mm(1.5), cut: [ellipsePoly(d / 2, d / 2, d / 2, d / 2)], cutKind: 'die', folds: [],
       panels: [panel('disc', 'Lid top', 0, 0, d, d, 'face', mm(4))], zones: [], dims: [dim(0, d, d, d, mm(7), `Ø ${fmtMm(d)}`)],
-      substrate, defaultGround: null,
+      substrate, ...(stock === 'clear' ? { clearOn: '#e3e8ea' } : {}), defaultGround: null,
     });
   }
   return { surfaces, specs: [{ label: 'Jar Ø × H', value: `${fmtMm(g.D)} × ${fmtMm(g.H)}` }, { label: 'Label', value: `${fmtMm(g.lw)} × ${fmtMm(g.lh)}` }] };
@@ -197,10 +208,26 @@ export const JAR_TEMPLATE: ProductTemplate = {
     { key: 'labelY', label: 'Label from base', group: 'Size', kind: 'length', default: mm(14), min: 0, max: mm(150) },
     { key: 'lidLabel', label: 'Lid label', group: 'Size', kind: 'toggle', default: true },
     { key: 'stock', label: 'Label stock', group: 'Material', kind: 'select', default: 'white', choices: [{ value: 'white', label: 'White paper' }, { value: 'kraft', label: 'Kraft' }, { value: 'clear', label: 'Clear film' }] },
-    { key: 'lid', label: 'Lid', group: 'Closure', kind: 'select', default: 'gold', choices: [{ value: 'gold', label: 'Gold metal' }, { value: 'silver', label: 'Silver metal' }, { value: 'black', label: 'Black metal' }, { value: 'white', label: 'White metal' }, { value: 'wood', label: 'Wood' }] },
-    { key: 'contents', label: 'Contents colour', group: 'Contents', kind: 'color', default: '#d9921c' },
+    { key: 'lid', label: 'Lid', group: 'Closure', kind: 'select', default: 'gold', choices: [{ value: 'gold', label: 'Gold metal' }, { value: 'silver', label: 'Silver metal' }, { value: 'black', label: 'Black metal' }, { value: 'white', label: 'White metal' }, { value: 'wood', label: 'Wood' }, { value: 'none', label: 'No lid' }] },
+    { key: 'fillKind', label: 'Contents', group: 'Contents', kind: 'select', default: 'honey', choices: [{ value: 'honey', label: 'Honey or syrup' }, { value: 'jam', label: 'Jam or sauce' }, { value: 'beans', label: 'Coffee beans' }, { value: 'granules', label: 'Granules or powder' }, { value: 'cream', label: 'Cream or balm' }, { value: 'wax', label: 'Candle (wax and wick)' }] },
+    { key: 'contents', label: 'Contents colour', group: 'Contents', kind: 'color', default: '#d9921c', when: (o) => o.fillKind !== 'beans' },
     { key: 'fill', label: 'Fill level', group: 'Contents', kind: 'slider', default: 0.88, min: 0, max: 0.98, step: 0.01, format: (v) => `${Math.round(v * 100)}%` },
   ],
   dieline: jar,
   animations: ['turntable', 'hero', 'float', 'reveal'],
 };
+
+/**
+ * What a new jar most likely holds, from the brand's own words: a roaster's jar starts as coffee
+ * beans, a skincare brand's as cream. Null when nothing says (the jar keeps honey).
+ */
+export function guessJarFill(words: string): 'honey' | 'jam' | 'beans' | 'granules' | 'cream' | 'wax' | null {
+  const w = words.toLowerCase();
+  if (/candle|wax|\bwick|home fragrance/.test(w)) return 'wax';
+  if (/coffee|espresso|roast/.test(w)) return 'beans';
+  if (/\bjams?\b|preserve|marmalade|conserve|chutney|compote|\bsauces?\b|ketchup|salsa/.test(w)) return 'jam';
+  if (/skin|balm|\bcreams?\b|lotion|salve|butter|beauty|cosmetic|apothecary/.test(w)) return 'cream';
+  if (/spice|\bsalts?\b|sugar|\btea\b|matcha|cocoa|flour|powder|seasoning/.test(w)) return 'granules';
+  if (/honey|syrup|nectar|apiar/.test(w)) return 'honey';
+  return null;
+}

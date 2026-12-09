@@ -1,12 +1,13 @@
 /**
  * Repeat patterns for packaging grounds: stripes, pinstripes, polka dots, checks, gingham,
  * chevrons, waves, fish scales, triangles, halftone ramps, terrazzo, confetti, grids, diamonds,
- * sunbursts and a repeated word. Each pattern is vector: one compound path per ink, rotated
+ * sunbursts, a repeated word and the brand's own mark in a half-drop repeat. Each pattern is
+ * vector: one compound path per ink (the mark repeat places the mark's own artwork), rotated
  * about the box centre and clipped to the box.
  */
 import type { PatternElement, PatternKind } from '../../model/types';
 import type { Prim, TextRun } from '../../render/primitives';
-import { rectPath, rotate } from '../../render/primitives';
+import { rectPath, rotate, type Matrix } from '../../render/primitives';
 import { rng } from '../../lib/random';
 import { mix } from '../../lib/color';
 import type { GenContext } from './context';
@@ -17,8 +18,11 @@ export const PATTERN_KINDS: { value: PatternKind; label: string }[] = [
   { value: 'waves', label: 'Waves' }, { value: 'scales', label: 'Scales' }, { value: 'triangles', label: 'Triangles' },
   { value: 'diamonds', label: 'Diamonds' }, { value: 'grid', label: 'Grid' }, { value: 'halftone', label: 'Halftone ramp' },
   { value: 'terrazzo', label: 'Terrazzo' }, { value: 'confetti', label: 'Confetti' }, { value: 'sunburst', label: 'Sunburst' },
-  { value: 'type-repeat', label: 'Word repeat' },
+  { value: 'type-repeat', label: 'Word repeat' }, { value: 'mark-repeat', label: 'Brand mark repeat' },
 ];
+
+/** The brand's mark in a square of side s (supplied by the compiler, which knows the brand). */
+export type MarkArt = (s: number, color: string, knock: string) => Prim[];
 
 const f = (n: number) => +n.toFixed(2);
 
@@ -29,7 +33,7 @@ function circle(cx: number, cy: number, r: number): string {
 
 const poly = (pts: [number, number][]) => `M${pts.map(([x, y]) => `${f(x)} ${f(y)}`).join('L')}Z`;
 
-export function generatePatternFill(el: PatternElement, ctx: GenContext): Prim[] {
+export function generatePatternFill(el: PatternElement, ctx: GenContext, markArt?: MarkArt): Prim[] {
   const { w, h } = el;
   const cx = w / 2, cy = h / 2;
   const R = Math.hypot(w, h) / 2 + 2;
@@ -154,6 +158,27 @@ export function generatePatternFill(el: PatternElement, ctx: GenContext): Prim[]
       for (let k = 0; k < n; k += 2) {
         const a0 = (k / n) * Math.PI * 2, a1 = ((k + 1) / n) * Math.PI * 2;
         a += poly([[cx, cy], [cx + Math.cos(a0) * R * 1.5, cy + Math.sin(a0) * R * 1.5], [cx + Math.cos(a1) * R * 1.5, cy + Math.sin(a1) * R * 1.5]]);
+      }
+      break;
+    }
+    case 'mark-repeat': {
+      // A monogram canvas: the brand's mark repeated, a smaller one in the second ink between.
+      if (!markArt) break;
+      const t = Math.max(s, (2 * R) / 34);
+      const m = t * (0.22 + 0.5 * d);
+      const knock = el.background ?? (el.color2 && el.color2 !== el.color ? el.color2 : '#ffffff');
+      const big = markArt(m, el.color, knock);
+      const small = el.color2 && el.color2 !== el.color ? markArt(m * 0.42, el.color2, el.background ?? el.color) : null;
+      const place = (art: Prim[], x: number, y: number, size: number) => out.push({ t: 'group', matrix: [1, 0, 0, 1, x - size / 2, y - size / 2] as Matrix, children: art });
+      const mx0 = Math.floor(x0 / t) - 1, mx1 = Math.ceil(x1 / t) + 1, my0 = Math.floor(y0 / t) - 1, my1 = Math.ceil(y1 / t) + 1;
+      // With a second ink, the small marks sit in the middle of each square (a quincunx);
+      // alone, the marks take a half-drop.
+      for (let i = mx0; i <= mx1; i++) {
+        const drop = !small && i & 1 ? t / 2 : 0;
+        for (let j = my0; j <= my1; j++) {
+          place(big, i * t, j * t + drop, m);
+          if (small) place(small, i * t + t / 2, j * t + t / 2, m * 0.42);
+        }
       }
       break;
     }
