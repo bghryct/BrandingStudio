@@ -293,6 +293,12 @@ export interface FlavourOptions {
   /** The flavour name printed on the source pack ('' when there is none to swap). */
   fromName: string;
   name: string;
+  /**
+   * What the source pack says it is, and what this flavour is ("India pale ale" → "Robust
+   * porter"), when the brand's product names give their own; swapped like the name.
+   */
+  fromDescriptor?: string;
+  descriptor?: string;
   color: string;
   /** Place in the range (0 = the source pack); barcodes count on from it. */
   index: number;
@@ -372,6 +378,9 @@ export function makeFlavour(src: Product, o: FlavourOptions): Product {
     for (const el of art.elements) {
       if (el.type === 'text' && o.fromName && o.name && o.fromName !== o.name) {
         el.text = el.text.split(o.fromName).join(o.name).split(o.fromName.toUpperCase()).join(o.name.toUpperCase());
+      }
+      if (el.type === 'text' && o.fromDescriptor && o.descriptor && o.fromDescriptor !== o.descriptor) {
+        el.text = el.text.split(o.fromDescriptor).join(o.descriptor).split(o.fromDescriptor.toUpperCase()).join(o.descriptor.toUpperCase());
       }
       if (el.type === 'barcode') el.code = nextCode(el.code, o.index);
     }

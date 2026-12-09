@@ -33,6 +33,11 @@ export function RangeDialog({ productId, onClose }: { productId: string; onClose
   }, [colours]);
   const [lead, setLead] = useState(() => leadColour(colours) ?? '#888888');
   const fromName = useMemo(() => (src ? nameOnPack(src, copy.variants) : ''), [src, copy.variants]);
+  // A name's own descriptor (from "Pils — Czech-style pilsner"), else the brand's.
+  const descriptorOf = (name: string) => {
+    const i = copy.variants.findIndex((v) => v.toLowerCase() === name.toLowerCase());
+    return (i >= 0 ? copy.variantDescriptors?.[i] : '') || copy.descriptor;
+  };
   const keyRef = useRef(1);
   const [rows, setRows] = useState<Row[]>(() => {
     const names = copy.variants.filter((n) => n && n !== fromName).slice(0, 3);
@@ -61,7 +66,8 @@ export function RangeDialog({ productId, onClose }: { productId: string; onClose
   const range = useMemo<Product[]>(() => {
     if (!src) return [];
     return rows.map((r, i) => {
-      const p = makeFlavour(src, { kit: project.brand, lead, fromName: rows[0].name.trim(), name: i === 0 ? rows[0].name.trim() : r.name.trim(), color: i === 0 ? lead : r.color, index: i, contents: hasContents && contents });
+      const name = i === 0 ? rows[0].name.trim() : r.name.trim();
+      const p = makeFlavour(src, { kit: project.brand, lead, fromName: rows[0].name.trim(), name, fromDescriptor: descriptorOf(rows[0].name.trim()), descriptor: descriptorOf(name), color: i === 0 ? lead : r.color, index: i, contents: hasContents && contents });
       if (i === 0) { p.id = src.id; p.name = flavourProductName(src.name, '', r.name.trim()); }
       return p;
     });
