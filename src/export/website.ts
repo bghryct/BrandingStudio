@@ -20,30 +20,8 @@ import { canvasPng, logoArt, logoArtCanvas, logoArtSvg, logoVariantsOf } from '.
 import { safeName } from '../ui/projectIO';
 import type { OffscreenStudio } from '../three/offscreen';
 import { newsletterHtml, type NewsletterInput } from './newsletter';
-import { nameOnPack } from '../engine/flavours';
-import type { BrandCopy } from '../model/types';
+import { shownAs } from '../engine/flavours';
 
-/**
- * How a product is named to customers: the name on its pack and what it is ("West Coast IPA",
- * "India pale ale · 6.4% abv"), or, with no product name on it (a tee, a tote), its own name and
- * kind. Two packs of one product (a jar and its gift tube) say which is which.
- */
-export function shownAs(products: Product[], copy: BrandCopy): Map<string, { title: string; sub: string }> {
-  const out = new Map<string, { title: string; sub: string }>();
-  for (const p of products) {
-    const kind = getTemplate(p.template).name;
-    const onPack = nameOnPack(p, copy.variants);
-    const i = onPack ? copy.variants.indexOf(onPack) : -1;
-    out.set(p.id, onPack ? { title: onPack, sub: (i >= 0 ? copy.variantDescriptors?.[i] : '') || copy.descriptor || kind } : { title: p.name, sub: kind });
-  }
-  const seen = new Map<string, number>();
-  for (const v of out.values()) seen.set(v.title, (seen.get(v.title) ?? 0) + 1);
-  for (const p of products) {
-    const v = out.get(p.id)!;
-    if ((seen.get(v.title) ?? 0) > 1 && v.sub !== getTemplate(p.template).name) v.sub = `${v.sub} · ${getTemplate(p.template).name}`;
-  }
-  return out;
-}
 
 export interface SiteFile { path: string; data: Blob | string }
 

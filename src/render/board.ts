@@ -12,6 +12,8 @@ import { dielineOf, getTemplate, surfaceOf } from '../products';
 import { luminance, rgbToCmyk } from '../lib/color';
 import { getFamily } from '../engine/fonts';
 import { MOCKUP_SIZE } from './book/mockups';
+import { shownAs } from '../engine/flavours';
+import { brandCopy } from '../model/brands';
 
 export const BOARD = { w: 1600, h: 1000 };
 
@@ -69,6 +71,8 @@ export function boardPrims(project: Project, o: { mockups?: Record<string, strin
   // Products.
   text('Range', x0, 470, 300, 20, { fontFamily: k.fonts.body, fontSize: 11, leading: 13, weight: 700, tracking: 160, textTransform: 'uppercase', color: '#16151a' });
   const products = boardProducts(project);
+  // Each product by the name on its pack ("West Coast IPA"), as the client will know it.
+  const named = shownAs(products, brandCopy(project.brand));
   const cols = 4, gap = 16;
   const cw = (BOARD.w - x0 - 60 - gap * (cols - 1)) / cols, ch = 220;
   products.forEach((p, i) => {
@@ -90,7 +94,7 @@ export function boardPrims(project: Project, o: { mockups?: Record<string, strin
       const ox = cx + (cw - bw * sc) / 2 + b * sc, oy = cy + 12 + ((ch - 58) - bh * sc) / 2 + b * sc;
       out.push({ t: 'group', matrix: multiply(translate(ox, oy), scale(sc)), children: compileSurface(project, p, s.id, { substrate: true }) });
     }
-    text(p.name, cx + 12, cy + ch - 40, cw - 24, 16, { fontFamily: k.fonts.body, fontSize: 11, leading: 13, weight: 700, color: '#16151a' });
+    text(named.get(p.id)?.title ?? p.name, cx + 12, cy + ch - 40, cw - 24, 16, { fontFamily: k.fonts.body, fontSize: 11, leading: 13, weight: 700, color: '#16151a' });
     text(getTemplate(p.template).name, cx + 12, cy + ch - 23, cw - 24, 14, { fontFamily: k.fonts.body, fontSize: 9, leading: 11, color: '#6b6870' });
   });
   void bgc;

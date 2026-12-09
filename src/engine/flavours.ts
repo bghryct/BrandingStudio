@@ -7,7 +7,7 @@
  * lose their contrast turn light or dark. The flavour name on the pack is swapped and each
  * flavour gets the next barcode number.
  */
-import type { BrandKit, Element, OptionValue, Product, SurfaceArt } from '../model/types';
+import type { BrandCopy, BrandKit, Element, OptionValue, Product, SurfaceArt } from '../model/types';
 import type { DielineSurface } from '../products/types';
 import { luminance, mix, parseColor, toHex } from '../lib/color';
 import { uid } from '../lib/random';
@@ -203,6 +203,28 @@ export function leadColour(colours: PackColour[]): string | null {
 export function nameOnPack(product: Product, names: string[]): string {
   const texts = Object.values(product.surfaces).flatMap((a) => a.elements.filter((e) => e.type === 'text').map((e) => (e as { text: string }).text.toLowerCase()));
   return [...names].sort((a, b) => b.length - a.length).find((n) => n.trim() && texts.some((t) => t.includes(n.toLowerCase()))) ?? '';
+}
+
+/**
+ * How a product is named to customers: the name on its pack and what it is ("West Coast IPA",
+ * "India pale ale · 6.4% abv"), or, with no product name on it (a tee, a tote), its own name and
+ * kind. Two packs of one product (a jar and its gift tube) say which is which.
+ */
+export function shownAs(products: Product[], copy: BrandCopy): Map<string, { title: string; sub: string }> {
+  const out = new Map<string, { title: string; sub: string }>();
+  for (const p of products) {
+    const kind = getTemplate(p.template).name;
+    const onPack = nameOnPack(p, copy.variants);
+    const i = onPack ? copy.variants.indexOf(onPack) : -1;
+    out.set(p.id, onPack ? { title: onPack, sub: (i >= 0 ? copy.variantDescriptors?.[i] : '') || copy.descriptor || kind } : { title: p.name, sub: kind });
+  }
+  const seen = new Map<string, number>();
+  for (const v of out.values()) seen.set(v.title, (seen.get(v.title) ?? 0) + 1);
+  for (const p of products) {
+    const v = out.get(p.id)!;
+    if ((seen.get(v.title) ?? 0) > 1 && v.sub !== getTemplate(p.template).name) v.sub = `${v.sub} · ${getTemplate(p.template).name}`;
+  }
+  return out;
 }
 
 /* -------------------------------------------------------------------------- */
