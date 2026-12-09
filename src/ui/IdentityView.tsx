@@ -266,7 +266,7 @@ function SwatchCard({ sw }: { sw: Swatch }) {
         <button type="button" title="Remove colour" className="absolute right-1.5 top-1.5 rounded p-1 opacity-60 hover:bg-black/15 hover:opacity-100" onClick={() => s().update((d) => { d.brand.palette = d.brand.palette.filter((q) => q.id !== sw.id); })}><Trash size={12} /></button>
       </div>
       <div className="space-y-1.5 p-2">
-        <ColorField value={sw.hex} onChange={(v) => v && setPaletteColor(sw.id, v)} />
+        <ColorField hex value={sw.hex} onChange={(v) => v && setPaletteColor(sw.id, v)} />
         <TextInput value={sw.name} onChange={(v) => set((x) => { x.name = v; }, false)} />
         <Select label="Role" value={sw.role ?? ''} options={[{ value: '', label: '—' }, ...ROLES]} onChange={(v) => set((x) => { x.role = (v || undefined) as ColorRole | undefined; })} />
         <div className="grid grid-cols-4 gap-1">

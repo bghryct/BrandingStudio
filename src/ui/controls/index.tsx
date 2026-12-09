@@ -362,8 +362,10 @@ const POPOVER_M = 8;
  * document.body, positioned (fixed) next to the button and kept inside the
  * viewport, so scroll containers and overflow never clip it.
  */
-export function ColorField({ label, value, onChange, allowNone, hint }: {
+export function ColorField({ label, value, onChange, allowNone, hint, hex }: {
   label?: string; value: string | null; onChange: (v: string | null) => void; allowNone?: boolean; hint?: string;
+  /** Show the hex code even for a palette colour (the palette editor, where the name is beside it). */
+  hex?: boolean;
 }) {
   const swatches = useStore((s) => s.project.brand.palette);
   const [open, setOpen] = useState(false);
@@ -437,7 +439,7 @@ export function ColorField({ label, value, onChange, allowNone, hint }: {
         )}
       >
         <span className={clsx('h-4 w-4 shrink-0 rounded-[3px] border border-white/15', !value && 'checker')} style={value ? { background: value } : undefined} />
-        <span className="truncate text-ink-200">{value ? swatch?.name ?? value : 'None'}</span>
+        <span className={clsx('truncate text-ink-200', hex && 'font-mono text-[10.5px] uppercase')}>{value ? (hex ? value : swatch?.name ?? value) : 'None'}</span>
       </button>
       {open && createPortal(
         <div

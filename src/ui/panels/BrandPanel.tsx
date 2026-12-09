@@ -147,7 +147,7 @@ function SwatchRow({ sw }: { sw: Swatch }) {
   return (
     <div className="space-y-1.5 rounded-md border border-ink-700 p-2">
       <div className="flex items-end gap-1.5">
-        <div className="w-[88px] shrink-0"><ColorField value={sw.hex} onChange={(v) => v && setPaletteColor(sw.id, v)} /></div>
+        <div className="w-[88px] shrink-0"><ColorField hex value={sw.hex} onChange={(v) => v && setPaletteColor(sw.id, v)} /></div>
         <div className="min-w-0 flex-1"><TextInput value={sw.name} onChange={(v) => set((x) => { x.name = v; }, false)} /></div>
         <button type="button" title="Remove colour" className="mb-1 inline-flex h-6 w-6 items-center justify-center rounded text-ink-400 hover:bg-ink-700 hover:text-ink-100" onClick={() => s().update((d) => { d.brand.palette = d.brand.palette.filter((q) => q.id !== sw.id); })}><Trash size={12} /></button>
       </div>
