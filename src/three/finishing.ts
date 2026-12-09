@@ -10,6 +10,7 @@ import { hash2, rng } from '../lib/random';
 import { parseColor } from '../lib/color';
 import { createCanvas, context2d, tileFbm, tileNoise } from './texutil';
 import type { FinishKey } from './types';
+import { mirrorRoom } from './models/common';
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const smooth = (e0: number, e1: number, x: number) => { const t = clamp01((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); };
@@ -158,6 +159,8 @@ export interface Composite {
   alpha: CanvasTexture | null;
   hasClearcoat: boolean;
   hasGloss: boolean;
+  /** Some of it is foil (polished metal). */
+  hasFoil: boolean;
   dispose(): void;
 }
 
@@ -385,7 +388,7 @@ export function compose(src: CompositeSource): Composite {
   const alphaTex = alphaCanvas ? dataTexture(alphaCanvas, an) : null;
   const hasGloss = !!gloss;
   return {
-    color, surface, bump, holo: holoTex, alpha: alphaTex, hasGloss,
+    color, surface, bump, holo: holoTex, alpha: alphaTex, hasGloss, hasFoil: foilKeys.length > 0,
     hasClearcoat: hasGloss || src.clearcoat > 0 || src.mode === 'embroidery',
     dispose() { color.dispose(); surface.dispose(); bump.dispose(); holoTex?.dispose(); alphaTex?.dispose(); },
   };
@@ -408,5 +411,9 @@ export function applyComposite(m: MeshPhysicalMaterial, c: Composite, clearcoatR
   m.alphaMap = c.alpha;
   m.transparent = !!c.alpha;
   m.alphaTest = c.alpha ? 0.02 : 0;
+  // Foil is polished metal lying on the print: seen square on it mirrors the dim studio and gold
+  // reads as olive. It mirrors the lit room instead, the foil only (the ink and stock keep theirs).
+  if (c.hasFoil) mirrorRoom(m, 1.3, true);
+  else { delete m.userData.roomReflections; delete m.userData.roomMetalOnly; }
   m.needsUpdate = true;
 }

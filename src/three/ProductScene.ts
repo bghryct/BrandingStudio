@@ -178,12 +178,11 @@ const FLAT_TARGET = 3.2;
  * own. Patches the shader once; returns the uniform for that ratio.
  */
 function roomMetalOnly(m: MeshStandardMaterial): { value: number } {
-  const have = m.userData.roomUniform as { value: number } | undefined;
-  if (have) return have;
-  const u = { value: 1 };
-  m.userData.roomUniform = u;
+  const u = (m.userData.roomUniform ??= { value: 1 }) as { value: number };
+  // Other patches (dew, fine relief) may have replaced the hook since: patch again on top of theirs.
+  if (m.userData.roomPatch === m.onBeforeCompile) return u;
   const before = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m);
-  m.onBeforeCompile = (shader, renderer) => {
+  const patch: typeof m.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer);
     shader.uniforms.roomDielectric = u;
     shader.fragmentShader = `uniform float roomDielectric;\n${shader.fragmentShader.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
@@ -195,6 +194,8 @@ function roomMetalOnly(m: MeshStandardMaterial): { value: number } {
 \t#endif
 #endif`)}`;
   };
+  m.onBeforeCompile = patch;
+  m.userData.roomPatch = patch;
   m.customProgramCacheKey = () => `${key()}|room-metal-only`;
   m.needsUpdate = true;
   return u;
@@ -1305,9 +1306,14 @@ export class ProductScene {
       const m = (o as Mesh).material;
       if (!m) return;
       for (const x of Array.isArray(m) ? m : [m]) {
-        const k = x.userData.roomReflections;
-        if (typeof k !== 'number') continue;
-        const std = x as MeshStandardMaterial;
+        const k = x.userData.roomReflections, std = x as MeshStandardMaterial;
+        if (typeof k !== 'number') {
+          // No longer asked for (the foil was taken off the print): back to the look's environment.
+          if (std.envMap === room) std.envMap = null;
+          const u = x.userData.roomUniform as { value: number } | undefined;
+          if (u) u.value = 1;
+          continue;
+        }
         std.envMap = room;
         std.envMapIntensity = k * level;
         if (x.userData.roomMetalOnly) roomMetalOnly(std).value = ENV_INFO.room.intensity / k;
