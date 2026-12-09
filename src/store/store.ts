@@ -6,6 +6,7 @@ import { findElement, surfaceElementsDraft, surfaceKey } from '../model/surfaces
 import { cloneElement, makeProduct, blankArt } from '../model/factory';
 import { idbGet, idbSet } from '../lib/idb';
 import { dielineOf, getTemplate, optionsOf } from '../products';
+import { refitArt } from '../model/refit';
 import { guessJarFill } from '../products/packaging';
 import { brandCopy } from '../model/brands';
 import { uid } from '../lib/random';
@@ -357,10 +358,13 @@ export const useStore = create<State>((set, get) => ({
       const p = d.products.find((x) => x.id === productId);
       if (!p) return;
       const t = getTemplate(p.template);
+      const before = dielineOf(p as Project['products'][number]);
       // Replace the options object so the dieline cache sees the change.
       const next = { ...p.options, [key]: value };
       const adj = t.adjust ? t.adjust(key, { ...optionsOf({ ...(p as Project['products'][number]), options: next }) }) : {};
       p.options = { ...next, ...adj };
+      // A size or shape change keeps the artwork in place on the resized surfaces.
+      refitArt(p.surfaces, before, dielineOf(p as Project['products'][number]));
       syncSurfaces(d, productId);
     }, opts);
     get().setProduct(productId, get().surface);
