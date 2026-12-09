@@ -128,7 +128,10 @@ function hero(p: DielinePanel, c: Ctx): Element[] {
   } else if (look.layout === 'band') {
     const bandFill = c.pal.primary.toLowerCase() === c.bg.toLowerCase() ? c.pal.neutral : c.pal.primary;
     const bh = stageH * 0.82;
-    out.push(makeShape({ name: 'Band', shape: 'rect', x: -mm(3), y: stageC - bh / 2, w: p.w + mm(6), h: bh, fill: bandFill, anchor: p.id }));
+    // On a bottle label whose panel keeps to the facing arc, the band still runs edge to edge.
+    const full = c.surface.panels.length === 1 && p.id === 'label';
+    const bx = full ? -p.x - c.surface.bleed : -mm(3), bw = full ? c.surface.w + 2 * c.surface.bleed : p.w + mm(6);
+    out.push(makeShape({ name: 'Band', shape: 'rect', x: bx, y: stageC - bh / 2, w: bw, h: bh, fill: bandFill, anchor: p.id }));
     nameInk = descInk = c.pal.ink(bandFill);
     nameH = bh * 0.52;
   } else if (look.layout === 'frame') {

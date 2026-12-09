@@ -142,7 +142,7 @@ export function buildBottle(input: ModelInput): ProductModel {
   const cl = buildClosure(bag, {
     kind: closure, prof, H, bore,
     color: str(o, 'closureColor', '#2b2b2e'), finish: str(o, 'closureFinish', 'metallic'),
-    stopper: str(o, 'stopper', 'walnut'), hardware: str(o, 'hardware', 'gold'),
+    stopper: str(o, 'stopper', 'walnut'), hardware: str(o, 'hardware', 'gold'), bulb: str(o, 'bulbColor', '#1d1d1f'),
     wax: closure === 'cork' && bool(o, 'wax', false) ? str(o, 'waxColor', '#7d1a22') : null,
     capsuleLen: mm(def.closureLen), foilFrom: mm(def.foil ?? Math.max(def.neck[1] + 12, 0.7 * (H / mm(1)))), wine, scale: input.scale,
   });

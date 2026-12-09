@@ -9,9 +9,9 @@ import type { Dieline, DielineSurface, Opts, P2, ProductTemplate } from './types
 import { bool, num, str } from './types';
 import { dim, ellipsePoly, fmtMm, makeWrap, mm, panel, rectPoly, roundedRectPoly, wrapOutline, wrapOverlap, zone } from './geom';
 
-export type BottleShape = 'bordeaux' | 'burgundy' | 'champagne' | 'longneck' | 'soda' | 'spirits' | 'decanter' | 'gin' | 'oil' | 'apothecary';
+export type BottleShape = 'bordeaux' | 'burgundy' | 'champagne' | 'longneck' | 'soda' | 'spirits' | 'decanter' | 'gin' | 'oil' | 'apothecary' | 'boston' | 'lotion';
 
-export type BottleClosure = 'capsule' | 'crown' | 'cork' | 'screw' | 'bartop' | 'mushroom' | 'swing';
+export type BottleClosure = 'capsule' | 'crown' | 'cork' | 'screw' | 'bartop' | 'mushroom' | 'swing' | 'dropper' | 'pump';
 
 export interface BottleDef {
   id: BottleShape;
@@ -111,6 +111,22 @@ export const BOTTLES: BottleDef[] = [
     body: [6, 96], neck: [123, 136], closure: 'cork', closureLen: 22,
     front: { w: 84, h: 62, y: 18 }, back: { w: 70, h: 50, y: 24 },
     glass: { wall: 3.4, base: 7, punt: 3 },
+  },
+  {
+    // The serum bottle: a small Boston round with a rounded shoulder and an 18 mm neck for a dropper.
+    id: 'boston', label: 'Serum · Boston round 30 ml', ml: 30,
+    profile: [[0, 13.8], [0.5, 15.2], [2, 16.1], [4.5, 16.5], [50, 16.5], [53, 16.2], [56, 15], [59, 12.8], [61.5, 10.6], [63, 9.6], [64, 9.2], [64.6, 9.3], [72.5, 9.3], [73.2, 9], [73.6, 8.4]],
+    body: [5, 49], neck: [56.5, 61.5], closure: 'dropper', closureLen: 14,
+    front: { w: 40, h: 34, y: 9 }, back: { w: 34, h: 30, y: 11 },
+    glass: { wall: 2.4, base: 4.5, punt: 0.8 },
+  },
+  {
+    // A straight-sided lotion bottle with a short square shoulder and a 24 mm neck for a pump.
+    id: 'lotion', label: 'Lotion · Cylinder 200 ml', ml: 200,
+    profile: [[0, 21.8], [0.6, 23.3], [2.5, 24.2], [5, 24.6], [110, 24.6], [113.5, 24.1], [116.5, 22.4], [119, 19], [120.5, 15.5], [121.3, 13.4], [121.8, 12.6], [122.3, 12.4], [131, 12.4], [131.8, 12.1], [132.2, 11.4]],
+    body: [6, 108], neck: [113, 119], closure: 'pump', closureLen: 12,
+    front: { w: 62, h: 74, y: 18 }, back: { w: 54, h: 66, y: 22 },
+    glass: { wall: 3.2, base: 7, punt: 1.5 },
   },
 ];
 
@@ -222,13 +238,25 @@ export function labelOutline(shape: LabelShape, w: number, h: number): P2[] {
   }
 }
 
-function labelSurface(id: string, label: string, w: number, h: number, shape: LabelShape, substrate: string, ground: string | null, note: string): DielineSurface {
+/**
+ * The arc of a wrap label where type reads: ±50° of the front, so a name stays legible in the 3D
+ * view's three-quarter framing (about 30° round) as well as head on.
+ */
+const FACING = (5 * Math.PI) / 9;
+
+function labelSurface(id: string, label: string, w: number, h: number, shape: LabelShape, substrate: string, ground: string | null, note: string, R: number): DielineSurface {
   const cut = labelOutline(shape, w, h);
+  // A label wrapping further than that keeps its panel (where type goes) to the facing arc;
+  // the ground and pattern still run edge to edge.
+  const face = Math.min(w, FACING * R);
+  const inset = (w - face) / 2;
+  const notes = [note];
+  if (inset > mm(1)) notes.push(`Keep type in the middle ${fmtMm(face)}: beyond it the label turns away from the eye.`);
   return {
     id, label, w, h, bleed: mm(2), cut: [cut], cutKind: shape === 'rect' ? 'rect' : 'die', folds: [],
-    panels: [panel('label', label, 0, 0, w, h, 'face', mm(3))],
+    panels: [panel('label', label, inset > mm(1) ? inset : 0, 0, inset > mm(1) ? face : w, h, 'face', mm(3))],
     zones: [], dims: [dim(0, 0, w, 0, -mm(7), fmtMm(w)), dim(0, 0, 0, h, -mm(7), fmtMm(h))],
-    substrate, defaultGround: ground, notes: [note],
+    substrate, defaultGround: ground, notes,
   };
 }
 
@@ -248,9 +276,9 @@ function dieline(o: Opts): Dieline {
   const stock = labelStock(o);
   const shape = str(o, 'labelShape', 'rect') as LabelShape;
   const surfaces: DielineSurface[] = [
-    labelSurface('front', 'Front label', L.front.w, L.front.h, shape, stock.color, stock.ground, `Wraps ${Math.round((L.front.w / (2 * Math.PI * L.R)) * 360)}° of the ${fmtMm(2 * L.R)} body.`),
+    labelSurface('front', 'Front label', L.front.w, L.front.h, shape, stock.color, stock.ground, `Wraps ${Math.round((L.front.w / (2 * Math.PI * L.R)) * 360)}° of the ${fmtMm(2 * L.R)} body.`, L.R),
   ];
-  if (bool(o, 'backLabel', true)) surfaces.push(labelSurface('back', 'Back label', L.back.w, L.back.h, 'rect', stock.color, stock.ground, 'Back label: ingredients, legal copy and the barcode.'));
+  if (bool(o, 'backLabel', true)) surfaces.push(labelSurface('back', 'Back label', L.back.w, L.back.h, 'rect', stock.color, stock.ground, 'Back label: ingredients, legal copy and the barcode.', L.R));
   if (bool(o, 'neckLabel', true)) {
     const n = L.neck;
     const wrap = makeWrap(n.rBottom, n.rTop, n.y1 - n.y0, mm(5));
@@ -295,9 +323,10 @@ export const BOTTLE_TEMPLATE: ProductTemplate = {
     { key: 'liquid', label: 'Liquid inside', group: 'Contents', kind: 'toggle', default: true },
     { key: 'liquidColor', label: 'Liquid colour', group: 'Contents', kind: 'color', default: '#5b0f1c', when: (o) => o.liquid !== false },
     { key: 'fill', label: 'Fill level', group: 'Contents', kind: 'slider', default: 0.82, min: 0.05, max: 0.97, step: 0.01, when: (o) => o.liquid !== false, format: (v) => `${Math.round(v * 100)}%` },
-    { key: 'closure', label: 'Closure', group: 'Closure', kind: 'select', default: 'auto', choices: [{ value: 'auto', label: 'Typical for the bottle' }, { value: 'capsule', label: 'Foil capsule' }, { value: 'crown', label: 'Crown cap' }, { value: 'screw', label: 'Screw cap' }, { value: 'cork', label: 'Natural cork' }, { value: 'bartop', label: 'Bar-top stopper' }, { value: 'mushroom', label: 'Champagne cork & cage' }, { value: 'swing', label: 'Swing top' }] },
-    { key: 'closureColor', label: 'Capsule / cap colour', group: 'Closure', kind: 'color', default: '#2b2b2e', when: (o) => ['capsule', 'crown', 'screw', 'mushroom', 'swing'].includes(bottleClosure(o)) },
-    { key: 'closureFinish', label: 'Capsule finish', group: 'Closure', kind: 'select', default: 'metallic', choices: [{ value: 'metallic', label: 'Metallic foil' }, { value: 'matte', label: 'Matte' }, { value: 'gloss', label: 'Gloss' }], when: (o) => ['capsule', 'crown', 'screw', 'mushroom'].includes(bottleClosure(o)) },
+    { key: 'closure', label: 'Closure', group: 'Closure', kind: 'select', default: 'auto', choices: [{ value: 'auto', label: 'Typical for the bottle' }, { value: 'capsule', label: 'Foil capsule' }, { value: 'crown', label: 'Crown cap' }, { value: 'screw', label: 'Screw cap' }, { value: 'cork', label: 'Natural cork' }, { value: 'bartop', label: 'Bar-top stopper' }, { value: 'mushroom', label: 'Champagne cork & cage' }, { value: 'swing', label: 'Swing top' }, { value: 'dropper', label: 'Dropper (serum)' }, { value: 'pump', label: 'Lotion pump' }] },
+    { key: 'closureColor', label: 'Cap / collar colour', group: 'Closure', kind: 'color', default: '#2b2b2e', when: (o) => ['capsule', 'crown', 'screw', 'mushroom', 'swing', 'dropper', 'pump'].includes(bottleClosure(o)) },
+    { key: 'closureFinish', label: 'Cap finish', group: 'Closure', kind: 'select', default: 'metallic', choices: [{ value: 'metallic', label: 'Metallic' }, { value: 'matte', label: 'Matte' }, { value: 'gloss', label: 'Gloss' }], when: (o) => ['capsule', 'crown', 'screw', 'mushroom', 'dropper', 'pump'].includes(bottleClosure(o)) },
+    { key: 'bulbColor', label: 'Dropper bulb', group: 'Closure', kind: 'color', default: '#1d1d1f', when: (o) => bottleClosure(o) === 'dropper' },
     { key: 'stopper', label: 'Stopper head', group: 'Closure', kind: 'select', default: 'walnut', choices: [{ value: 'oak', label: 'Oak' }, { value: 'walnut', label: 'Walnut' }, { value: 'ebony', label: 'Ebony' }, { value: 'gold', label: 'Polished gold' }, { value: 'silver', label: 'Polished silver' }, { value: 'black', label: 'Gunmetal' }, { value: 'crystal', label: 'Cut crystal' }, { value: 'marble', label: 'Marble' }], when: (o) => bottleClosure(o) === 'bartop' },
     { key: 'wax', label: 'Wax seal', group: 'Closure', kind: 'toggle', default: false, when: (o) => bottleClosure(o) === 'cork' },
     { key: 'waxColor', label: 'Wax colour', group: 'Closure', kind: 'color', default: '#7d1a22', when: (o) => bottleClosure(o) === 'cork' && o.wax === true },
@@ -307,14 +336,16 @@ export const BOTTLE_TEMPLATE: ProductTemplate = {
   adjust: (key, o): Record<string, string | number | boolean> => {
     if (key !== 'shape') return {};
     const d = bottleDef(o);
-    const liquid: Record<string, string> = { bordeaux: '#4a0d18', burgundy: '#5e1420', champagne: '#ead58c', longneck: '#c9851c', soda: '#3b1d0e', spirits: '#d8a24a', decanter: '#b4621f', gin: '#eef4f0', oil: '#b3a226', apothecary: '#7a4a1e' };
-    const glass: Record<string, string> = { bordeaux: 'green', burgundy: 'green', champagne: 'green', longneck: 'amber', soda: 'flint', spirits: 'flint', decanter: 'flint', gin: 'flint', oil: 'flint', apothecary: 'amber' };
-    return { frontW: mm(d.front.w), frontH: mm(d.front.h), frontY: mm(d.front.y), backW: mm(d.back.w), backH: mm(d.back.h), backY: mm(d.back.y), liquidColor: liquid[d.id], glass: glass[d.id], closure: 'auto' };
+    const liquid: Record<string, string> = { bordeaux: '#4a0d18', burgundy: '#5e1420', champagne: '#ead58c', longneck: '#c9851c', soda: '#3b1d0e', spirits: '#d8a24a', decanter: '#b4621f', gin: '#eef4f0', oil: '#b3a226', apothecary: '#7a4a1e', boston: '#e2b45c', lotion: '#f1ece2' };
+    const glass: Record<string, string> = { bordeaux: 'green', burgundy: 'green', champagne: 'green', longneck: 'amber', soda: 'flint', spirits: 'flint', decanter: 'flint', gin: 'flint', oil: 'flint', apothecary: 'amber', boston: 'amber', lotion: 'frosted' };
+    // Skincare bottles: no neck label (the collar covers the neck).
+    const small = d.id === 'boston' || d.id === 'lotion';
+    return { frontW: mm(d.front.w), frontH: mm(d.front.h), frontY: mm(d.front.y), backW: mm(d.back.w), backH: mm(d.back.h), backY: mm(d.back.y), liquidColor: liquid[d.id], glass: glass[d.id], closure: 'auto', ...(small ? { neckLabel: false } : {}) };
   },
   animations: ['turntable', 'hero', 'float', 'reveal'],
 };
 
-const CLOSURES: BottleClosure[] = ['capsule', 'crown', 'cork', 'screw', 'bartop', 'mushroom', 'swing'];
+const CLOSURES: BottleClosure[] = ['capsule', 'crown', 'cork', 'screw', 'bartop', 'mushroom', 'swing', 'dropper', 'pump'];
 
 /** Effective closure for a bottle. */
 export function bottleClosure(o: Opts): BottleClosure {

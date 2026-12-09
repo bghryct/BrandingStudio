@@ -3,9 +3,11 @@
  * (21 flutes), a knurled screw cap with its tamper band or a long wine screw cap, a natural cork
  * standing proud of the lip (optionally sealed in dripping wax), a bar-top stopper with a turned
  * wood, metal or crystal head, a champagne mushroom cork under its wire cage (muselet) and foil
- * hood, and a swing top (porcelain stopper, rubber seal, wire bail and lever).
+ * hood, a swing top (porcelain stopper, rubber seal, wire bail and lever), and for skincare a
+ * serum dropper (collar, ribbed rubber bulb, glass pipette) and a lotion pump (ribbed collar, stem,
+ * actuator head with its spout, dip tube).
  */
-import { Group, LatheGeometry, TorusGeometry, Vector2, type BufferGeometry, type Material, type MeshPhysicalMaterial } from 'three';
+import { CircleGeometry, Color, CylinderGeometry, Group, LatheGeometry, MeshPhysicalMaterial, TorusGeometry, Vector2, type BufferGeometry, type Material } from 'three';
 import { radiusAt } from '../../products/bottles';
 import { mm } from '../../products/geom';
 import { rng } from '../../lib/random';
@@ -14,7 +16,7 @@ import type { Bag } from '../models/common';
 import { fillet, merge, resample, wire, wrapGrid } from './geometry';
 import { corkMaterial, crystalMaterial, finishMaterial, hardwareMaterial, porcelainMaterial, rubberMaterial, stoneMaterial, waxMaterial, woodMaterial } from './materials';
 
-export type ClosureKind = 'capsule' | 'crown' | 'screw' | 'cork' | 'bartop' | 'mushroom' | 'swing';
+export type ClosureKind = 'capsule' | 'crown' | 'screw' | 'cork' | 'bartop' | 'mushroom' | 'swing' | 'dropper' | 'pump';
 
 export interface ClosureInput {
   kind: ClosureKind;
@@ -30,6 +32,8 @@ export interface ClosureInput {
   stopper: string;
   /** Wire cage, swing-top wire, plaque. */
   hardware: string;
+  /** Dropper bulb colour. */
+  bulb?: string;
   /** Sealing-wax colour over a natural cork, or null. */
   wax: string | null;
   /** Capsule length (pt). */
@@ -151,6 +155,8 @@ export function buildClosure(bag: Bag, c: ClosureInput): ClosureModel {
     }
     case 'mushroom': return champagne(bag, group, c, lipR);
     case 'swing': return swingTop(bag, group, c, lipR);
+    case 'dropper': return dropper(bag, group, c, lipR);
+    case 'pump': return pump(bag, group, c, lipR);
   }
 }
 
@@ -324,4 +330,80 @@ function swingTop(bag: Bag, group: Group, c: ClosureInput, lipR: number): Closur
   parts.push(wire([[-rH * 0.72, yH, rH * 0.7], [0, yH - mm(0.6), rH + mm(0.4)], [rH * 0.72, yH, rH * 0.7]], wr));
   bag.mesh(merge(parts), hw, group);
   return { group, low: yH - mm(2), insert: mm(12) };
+}
+
+/** What a pipette or dip tube is seen as through the bottle: glossy and pale (the glass shader shows opaque things behind it). */
+const insideMaterial = (color: string, roughness: number) => new MeshPhysicalMaterial({ color: new Color(color), metalness: 0, roughness, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.3 });
+
+/** How low a pipette or dip tube reaches: near the floor of the bottle. */
+const reach = (H: number) => Math.max(mm(8), H * 0.1);
+
+/**
+ * A serum dropper: a metal collar over the neck, a rubber bulb (a flange, grip rings, a waist,
+ * a domed top) and a glass pipette running down into the bottle to a tapered tip.
+ */
+function dropper(bag: Bag, group: Group, c: ClosureInput, lipR: number): ClosureModel {
+  const H = c.H;
+  const rs = lipR + mm(1.5), y0 = H - mm(10.5), top = H + mm(3);
+  const rb = rs * 0.64;
+  const collar = resample(fillet([[y0, rs - mm(0.4)], [y0, rs, 0], [top, rs, mm(0.9)], [top, rb + mm(0.7), mm(0.3)], [top - mm(0.8), rb + mm(0.7), 0], [top - mm(0.8), rb, 0]], 6), mm(0.3));
+  // A hairline bead a third of the way up, where the collar's two parts meet.
+  const bead = (y: number) => -mm(0.18) * Math.exp(-(((y - (y0 + (top - y0) * 0.32)) / mm(0.3)) ** 2));
+  bag.mesh(revolve(collar.map(([y, r]): [number, number] => [y, r > rs - mm(0.05) ? r + bead(y) : r]), 128), finishMaterial(c.color, c.finish), group);
+  const hb = Math.max(mm(16), rs * 2.1), yb = top - mm(0.8);
+  const bulb: [number, number][] = [[yb, 0], [yb, rb]];
+  const N = 72;
+  for (let i = 1; i <= N; i++) {
+    const t = i / N;
+    let r = t < 0.62 ? rb * (1 - 0.12 * sm(0.02, 0.08, t) + 0.14 * sm(0.08, 0.45, t)) : rb * 1.02 * Math.sqrt(Math.max(0, 1 - ((t - 0.62) / 0.38) ** 2));
+    for (const tc of [0.12, 0.18, 0.24]) r += mm(0.22) * Math.exp(-(((t - tc) / 0.013) ** 2));
+    bulb.push([yb + hb * t, r]);
+  }
+  bag.mesh(revolve(bulb, 96), rubberMaterial(c.bulb ?? '#1d1d1f'), group);
+  const rp = Math.min(mm(3.3), c.bore * 0.55), bottom = reach(H);
+  const pip: [number, number][] = [[bottom, 0], [bottom, mm(0.8)]];
+  for (let i = 1; i <= 12; i++) { const t = i / 12; pip.push([bottom + mm(14) * t, mm(0.8) + (rp - mm(0.8)) * Math.pow(t, 0.7)]); }
+  pip.push([yb, rp], [yb, 0]);
+  bag.mesh(revolve(pip, 32), insideMaterial('#e3ebe8', 0.06), group, false);
+  return { group, low: y0, insert: 0 };
+}
+
+/**
+ * A lotion pump: a ribbed screw collar, the housing ring and stem, an actuator head with a
+ * tapered spout pointing to the right (it dips a little) and a milky dip tube to the floor.
+ */
+function pump(bag: Bag, group: Group, c: ClosureInput, lipR: number): ClosureModel {
+  const H = c.H;
+  const rs = lipR + mm(1.7), y0 = H - mm(9.5), top = H + mm(1.6);
+  const rh0 = Math.min(mm(5.4), rs * 0.5), stemR = mm(2.6);
+  const capProf = resample(fillet([[y0, rs - mm(0.4)], [y0, rs, 0], [top, rs, mm(1)], [top, rh0, 0]], 8), mm(0.35));
+  const N = capProf.length - 1;
+  const ribs = Math.round((Math.PI * 2 * rs) / mm(1.3));
+  const m = finishMaterial(c.color, c.finish);
+  bag.mesh(wrapGrid(ribs * 4, N, (a, v) => {
+    const [y, r] = capProf[Math.round(v * N)];
+    const rib = y > y0 + mm(1) && y < top - mm(1.3) && r > rs - mm(0.5) ? mm(0.3) * Math.pow(0.5 + 0.5 * Math.cos(ribs * a), 2) : 0;
+    return [y, r + rib];
+  }), m, group);
+  const yh = top + mm(8.5);
+  const stem = fillet([[top - mm(0.1), rh0], [top + mm(2.4), rh0, mm(0.4)], [top + mm(2.4), stemR, 0], [yh + mm(0.5), stemR, 0], [yh + mm(0.5), 0, 0]], 4);
+  bag.mesh(revolve(stem, 48), m, group);
+  const rh = Math.max(mm(8), rs * 0.66), hh = mm(11.5);
+  const head = resample(fillet([[yh, 0], [yh, rh - mm(1.2), 0], [yh + mm(1.2), rh, mm(1)], [yh + hh, rh, mm(2.4)], [yh + hh + mm(0.5), 0, 0]], 8), mm(0.4));
+  bag.mesh(revolve(head, 96), m, group);
+  const tilt = 0.1, len = rh + mm(17), ys = yh + hh * 0.6;
+  const spout = new CylinderGeometry(mm(2.2), mm(3.1), len, 32, 1, false);
+  spout.rotateZ(-Math.PI / 2 - tilt);
+  spout.translate((Math.cos(tilt) * len) / 2, ys - (Math.sin(tilt) * len) / 2, 0);
+  bag.mesh(spout, m, group);
+  const hole = new CircleGeometry(mm(1.25), 24);
+  hole.rotateY(Math.PI / 2);
+  hole.rotateZ(-tilt);
+  hole.translate(Math.cos(tilt) * len + mm(0.02), ys - Math.sin(tilt) * len, 0);
+  bag.mesh(hole, new MeshPhysicalMaterial({ color: new Color('#0d0d0f'), roughness: 0.9 }), group, false);
+  const bottom = reach(H), dipTop = H - mm(6);
+  const dip = new CylinderGeometry(mm(1.9), mm(1.9), dipTop - bottom, 16, 1, false);
+  dip.translate(0, (dipTop + bottom) / 2, 0);
+  bag.mesh(dip, insideMaterial('#eef0ed', 0.4), group, false);
+  return { group, low: y0, insert: 0 };
 }
