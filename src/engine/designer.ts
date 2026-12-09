@@ -94,11 +94,17 @@ export function txt(text: string, x: number, y: number, w: number, h: number, st
 /**
  * How much of a wrap's front panel reads from the front. A can's or a cup's front is half the way
  * round (180°): type set across all of it runs round the sides ("WEST COAST IP"). The name and
- * the logo keep to the middle third of the circumference (about 110°), as can designers do.
+ * the logo keep to the middle third of the circumference (about 110°), as can designers do. A jar's
+ * label and a noodle cup's front are measured against their own circumference.
  */
 function wrapReadable(tpl: string, p: DielinePanel, o: ReturnType<typeof optionsOf>): number {
   if (tpl === 'can' || tpl === 'cup') return 0.62;
   if (tpl === 'jar') return clamp((0.31 * jarGeometry(o).C) / p.w, 0.5, 1);
+  if (tpl === 'noodles') {
+    // A tapered cup: the third of the way round at the print's middle height.
+    const g = noodleGeometry(o);
+    return clamp((0.31 * 2 * Math.PI * g.rAt((g.y0 + g.y1) / 2)) / p.w, 0.5, 1);
+  }
   return 1;
 }
 
