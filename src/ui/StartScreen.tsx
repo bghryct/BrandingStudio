@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { ArrowRight, FilePlus, FolderOpen, X, Palette, PenTool, Box, BookOpen, Megaphone, PackageCheck } from 'lucide-react';
+import { ArrowRight, FilePlus, FolderOpen, X, Palette, PenTool, Box, BookOpen, Megaphone, PackageCheck, Clapperboard } from 'lucide-react';
 import { useStore } from '../store/store';
 import { BRAND_PRESETS, type BrandPreset } from '../model/brands';
 import { createBlankProject, createStarterProject } from '../model/defaults';
@@ -46,6 +46,7 @@ const STEPS = [
   { icon: <Box size={15} />, title: '3D', text: 'Photoreal mockups, stills and video' },
   { icon: <BookOpen size={15} />, title: 'Brand book', text: 'Guidelines as a PDF' },
   { icon: <Megaphone size={15} />, title: 'Social', text: 'Every platform, every size' },
+  { icon: <Clapperboard size={15} />, title: 'Film', text: 'A brand reel with music' },
   { icon: <PackageCheck size={15} />, title: 'Deliver', text: 'One download with everything' },
 ];
 
@@ -65,12 +66,12 @@ export function StartScreen() {
           <div className="flex-1">
             <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-rubric">Branding Studio</div>
             <h1 className="mt-2 text-[34px] font-semibold leading-[1.1] tracking-tight text-ink-100" style={{ fontFamily: 'var(--font-display)' }}>Build a whole brand, from logo to launch.</h1>
-            <p className="mt-2 max-w-[640px] text-[13px] leading-relaxed text-ink-300">Design the identity, put it on real packaging and products, see it in photoreal 3D, write the brand book, make every social post — and hand it all over in one download. Everything runs in your browser.</p>
+            <p className="mt-2 max-w-[640px] text-[13px] leading-relaxed text-ink-300">Design the identity, put it on real packaging and products, see it in photoreal 3D, write the brand book, make every social post, cut a brand film — and hand it all over in one download. Everything runs in your browser.</p>
           </div>
           <button type="button" title="Close" onClick={done} className="rounded-lg p-2 text-ink-400 hover:bg-ink-800 hover:text-ink-100"><X size={18} /></button>
         </div>
 
-        <div className="mt-7 grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-6">
+        <div className="mt-7 grid grid-cols-2 gap-2 md:grid-cols-4 lg:grid-cols-7">
           {STEPS.map((st, i) => (
             <div key={st.title} className="rounded-xl border border-ink-800 bg-ink-900/70 p-3">
               <div className="flex items-center gap-2 text-ink-200"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-ink-800 text-[10px] font-semibold text-ink-300">{i + 1}</span>{st.icon}<span className="text-[12px] font-semibold">{st.title}</span></div>

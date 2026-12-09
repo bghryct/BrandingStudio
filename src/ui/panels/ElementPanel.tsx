@@ -1,10 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { Draft } from 'immer';
-import {
-  FlipHorizontal2, FlipVertical2, ArrowUpToLine, ArrowDownToLine, Copy, Trash, Upload, Lock, LockOpen, Plus, X, Dices,
-  AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
-  Fingerprint, Box, Megaphone, BookOpen, PackageCheck,
-} from 'lucide-react';
+import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, ArrowDownToLine, ArrowUpToLine, BookOpen, Box, Clapperboard, Copy, Dices, Fingerprint, FlipHorizontal2, FlipVertical2, Lock, LockOpen, Megaphone, PackageCheck, Plus, Trash, Upload, X } from 'lucide-react';
 import { useStore } from '../../store/store';
 import { findElement, surfaceElementsDraft, productOf } from '../../model/surfaces';
 import type {
@@ -55,10 +51,11 @@ export function ElementPanel() {
 }
 
 /** Next steps for the whole brand, as one-click actions. */
-const NEXT: { view: 'identity' | '3d' | 'book' | 'social' | 'deliver'; icon: React.ReactNode; title: string; text: string }[] = [
+const NEXT: { view: 'identity' | '3d' | 'book' | 'social' | 'film' | 'deliver'; icon: React.ReactNode; title: string; text: string }[] = [
   { view: 'identity', icon: <Fingerprint size={15} />, title: 'Refine the identity', text: 'Logo, colour and type, large' },
   { view: '3d', icon: <Box size={15} />, title: 'See it in 3D', text: 'Photoreal mockups, stills, video' },
   { view: 'social', icon: <Megaphone size={15} />, title: 'Make social posts', text: 'Every platform, every size' },
+  { view: 'film', icon: <Clapperboard size={15} />, title: 'Cut a brand film', text: 'Logo, 3D, posts and footage, with music' },
   { view: 'book', icon: <BookOpen size={15} />, title: 'Write the brand book', text: 'Guidelines as a PDF' },
   { view: 'deliver', icon: <PackageCheck size={15} />, title: 'Deliver the kit', text: 'Everything in one ZIP' },
 ];

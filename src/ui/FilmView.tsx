@@ -7,7 +7,7 @@
  * the timeline below holds the clips in order (drag to reorder, click to edit), the inspector on
  * the right edits the selected clip or the film's music.
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import clsx from 'clsx';
 import {
   AlertTriangle, Box, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Copy, Download, Image as ImageIcon, Megaphone, Music, Pause, Play, Plus,
@@ -313,18 +313,27 @@ export default function FilmView() {
 /* -------------------------------------------------------------------------- */
 
 function EmptyFilm({ project, onMake, onFiles }: { project: Project; onMake: () => void; onFiles: (f: File[]) => void }) {
-  const products = project.products.filter((p) => !isPost(p)).length;
-  const posts = project.products.filter(isPost).length;
-  const steps: [React.ReactNode, string, string][] = [
-    [<Sparkles size={14} />, 'Logo sting', 'opens and closes the film'],
-    [<Box size={14} />, `${Math.min(4, products)} product${Math.min(4, products) === 1 ? '' : 's'} in 3D`, 'each with its own camera move and a caption'],
-    [<Megaphone size={14} />, posts ? `${Math.min(2, posts)} social post${Math.min(2, posts) === 1 ? '' : 's'}` : 'Your posts', posts ? 'animated' : 'once you add a social kit'],
-    [<Video size={14} />, 'Your footage and photos', 'drop them in, then trim'],
-    [<Music size={14} />, 'Music', 'faded out at the end'],
-  ];
+  // The cut "Make a brand film" would make, shown as a filmstrip before anything is created.
+  const cut = useMemo(() => autoReel(project), [project]);
+  const products = cut.clips.filter((c) => c.kind === 'product').length;
+  const posts = cut.clips.filter((c) => c.kind === 'post').length;
+  const photos = cut.clips.filter((c) => c.kind === 'image').length;
+  const parts = [
+    'a logo sting',
+    project.brand.tagline ? 'the tagline' : '',
+    products ? `${products} product${products === 1 ? '' : 's'} in 3D` : '',
+    photos ? `${photos} mood photo${photos === 1 ? '' : 's'}` : '',
+    posts ? `${posts} animated post${posts === 1 ? '' : 's'}` : '',
+  ].filter(Boolean);
+  const said = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
+  const perfs = (
+    <div className="flex gap-[7px] overflow-hidden px-2" aria-hidden>
+      {Array.from({ length: 64 }, (_, i) => <span key={i} className="h-[5px] w-[9px] shrink-0 rounded-[1.5px] bg-ink-700" />)}
+    </div>
+  );
   return (
-    <div className="flex min-h-0 flex-1 items-center justify-center p-8">
-      <div className="w-full max-w-[560px] rounded-2xl border border-ink-700 bg-ink-900/80 p-7 shadow-2xl">
+    <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-8">
+      <div className="w-full max-w-[760px] rounded-2xl border border-ink-700 bg-ink-900/80 p-7 shadow-2xl">
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-rubric/15 text-rubric"><Clapperboard size={20} /></span>
           <div>
@@ -332,19 +341,30 @@ function EmptyFilm({ project, onMake, onFiles }: { project: Project; onMake: () 
             <p className="text-[12px] text-ink-400">For reels, stories, ads, YouTube and the pitch: one video, in the brand’s colours and type.</p>
           </div>
         </div>
-        <ul className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {steps.map(([icon, title, hint]) => (
-            <li key={title} className="flex items-start gap-2.5 rounded-lg border border-ink-700/80 bg-ink-850 px-3 py-2">
-              <span className="mt-0.5 text-ink-300">{icon}</span>
-              <span className="min-w-0"><span className="block text-[12px] font-medium text-ink-100">{title}</span><span className="block text-[11px] text-ink-400">{hint}</span></span>
-            </li>
-          ))}
-        </ul>
-        <div className="mt-6 flex flex-wrap items-center gap-2">
-          <Button variant="primary" onClick={onMake} className="h-8 px-3.5 text-[12.5px]"><Sparkles size={14} /> Make a brand film</Button>
-          <Button onClick={() => void pickFiles('video/*,image/*,audio/*').then((f) => f.length && onFiles(f))}><Upload size={13} /> Start from my own videos and photos</Button>
+        <div className="mt-5 space-y-1.5 overflow-hidden rounded-xl bg-black/50 py-2">
+          {perfs}
+          <div className="scroll-thin flex gap-1.5 overflow-x-auto px-2 pb-0.5">
+            {cut.clips.map((c, i) => (
+              <div key={c.id} className="w-[104px] shrink-0 overflow-hidden rounded-[5px] bg-ink-850 ring-1 ring-white/5">
+                <ClipThumb project={project} clip={c} />
+                <div className="flex items-baseline gap-1 px-1.5 py-1 text-[10px]">
+                  <span className="text-ink-500 tabular-nums">{i + 1}</span>
+                  <span className="min-w-0 flex-1 truncate text-ink-200">{clipLabel(project, c)}</span>
+                  <span className="text-ink-500 tabular-nums">{c.seconds}s</span>
+                </div>
+              </div>
+            ))}
+          </div>
+          {perfs}
         </div>
-        <p className="mt-3 text-[11px] text-ink-500">Or drop videos, photos and music anywhere here.</p>
+        <p className="mt-3 text-[12px] leading-relaxed text-ink-300">
+          A {Math.round(reelSeconds(cut))}-second first cut from what the brand already has: {said}, closing on the logo. Then reorder, retime and recaption anything, and add your own footage, photos and music.
+        </p>
+        <div className="mt-5 flex flex-wrap items-center gap-2">
+          <Button variant="primary" onClick={onMake} className="h-8 px-3.5 text-[12.5px]"><Sparkles size={14} /> Make this film</Button>
+          <Button onClick={() => void pickFiles('video/*,image/*,audio/*').then((f) => f.length && onFiles(f))}><Upload size={13} /> Start from my own videos and photos</Button>
+          <span className="ml-auto flex items-center gap-1.5 text-[11px] text-ink-500"><Video size={12} /><Music size={12} /> Or drop videos, photos and music anywhere here.</span>
+        </div>
       </div>
     </div>
   );
