@@ -119,6 +119,7 @@ function css(m: Model, url: (p: string) => string): string {
   --secondary: ${c.secondary}; --accent: ${c.accent};
   --deep: ${deep}; --on-deep: ${onColour(deep)};
   --head: ${stack(kit.fonts.headline)}; --body: ${stack(kit.fonts.body)}; --accent-font: ${stack(kit.fonts.accent)};
+  --quote: ${/capitals/i.test(getFamily(kit.fonts.headline).classification ?? '') ? 'var(--body)' : 'var(--head)'};
   --head-weight: ${headWeight};
   --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --side: 268px; --r: 18px;
@@ -187,7 +188,7 @@ main { margin-left: var(--side); }
 .rule { border-top: 2px solid var(--hi); padding-top: 16px; }
 .rule h4 { font-size: 19px; margin-bottom: 6px; }
 .rule p { color: var(--muted); font-size: 15px; }
-.quote { font-family: var(--head); font-size: clamp(24px, 2.6vw, 34px); line-height: 1.25; letter-spacing: -.01em; max-width: 30ch; }
+.quote { font-family: var(--quote); font-size: clamp(24px, 2.6vw, 34px); line-height: 1.25; letter-spacing: -.01em; max-width: 30ch; }
 ul.list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
 ul.list li { display: flex; gap: 12px; align-items: flex-start; font-size: 15.5px; }
 .note { font-size: 13px; color: var(--muted); margin-top: 14px; }

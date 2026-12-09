@@ -161,6 +161,10 @@ function css(m: SiteModel, url: (p: string) => string): string {
   // The colour for headings and details: the primary where it reads on the background.
   const pop = contrast(c.primary, bg) >= 3 ? c.primary : contrast(c.accent, bg) >= 3 ? c.accent : ink;
   const deep = luminance(c.neutral) < 0.06 ? c.neutral : '#151418';
+  // Buttons in the first brand colour that stands out from what they sit on (a black primary on
+  // the dark contact panel, or a pale one on a light page, would all but vanish).
+  const standout = (ground: string) => [c.primary, c.accent, c.secondary].find((x) => contrast(x, ground) >= 3) ?? onColour(ground);
+  const btn = standout(bg), cta = standout(deep);
   const faces = m.fonts.map((f) => `@font-face { font-family: '${f.family.replace(/'/g, '')}'; src: url('${url(f.path)}') format('${f.format}'); font-weight: ${f.weight}; font-style: ${f.italic ? 'italic' : 'normal'}; font-display: swap; }`).join('\n');
   return `${faces}
 :root {
@@ -169,11 +173,16 @@ function css(m: SiteModel, url: (p: string) => string): string {
   --accent: ${c.accent}; --on-accent: ${onColour(c.accent)};
   --secondary: ${c.secondary};
   --deep: ${deep}; --on-deep: ${onColour(deep)};
+  --btn: ${btn}; --on-btn: ${onColour(btn)};
+  --cta: ${cta}; --on-cta: ${onColour(cta)};
   --muted: color-mix(in srgb, var(--ink) 66%, var(--bg));
   --line: color-mix(in srgb, var(--ink) 14%, transparent);
   --tint: color-mix(in srgb, var(--primary) 8%, var(--bg));
   --head: ${stack(kit.fonts.headline)};
   --body: ${stack(kit.fonts.body)};
+  /* A headline face of capitals only (inscriptional, signage) sets headings; a sentence-long
+     statement in it reads as shouting, so statements take the body face. */
+  --quote: ${/capitals/i.test(getFamily(kit.fonts.headline).classification ?? '') ? 'var(--body)' : 'var(--head)'};
   --accent-font: ${stack(kit.fonts.accent)};
   --radius: 20px; --max: 1180px;
 }
@@ -192,8 +201,8 @@ header.site nav { display: flex; gap: 30px; margin-left: auto; font-size: 15px; 
 header.site nav a { text-decoration: none; opacity: .78; transition: opacity .2s; }
 header.site nav a:hover { opacity: 1; }
 
-.btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 24px; border-radius: 999px; background: var(--primary); color: var(--on-primary); font-weight: 600; font-size: 15px; text-decoration: none; transition: transform .2s, box-shadow .2s; }
-.btn:hover { transform: translateY(-2px); box-shadow: 0 14px 28px -14px var(--primary); }
+.btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 24px; border-radius: 999px; background: var(--btn); color: var(--on-btn); font-weight: 600; font-size: 15px; text-decoration: none; transition: transform .2s, box-shadow .2s; }
+.btn:hover { transform: translateY(-2px); box-shadow: 0 14px 28px -14px var(--btn); }
 .btn.ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line); }
 .btn.small { padding: 10px 18px; font-size: 14px; }
 
@@ -236,7 +245,7 @@ section { padding: 104px 0; }
 
 .story { background: var(--tint); }
 .story .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 72px; align-items: start; }
-.story blockquote { margin: 18px 0 0; font-family: var(--head); font-size: clamp(26px, 3vw, 40px); line-height: 1.18; letter-spacing: -.012em; color: var(--ink); }
+.story blockquote { margin: 18px 0 0; font-family: var(--quote); font-size: clamp(26px, 3vw, 40px); line-height: 1.18; letter-spacing: -.012em; color: var(--ink); }
 .story .mission { font-size: 18px; color: var(--muted); margin-top: 8px; }
 .values { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 30px; margin-top: 56px; }
 .value { border-top: 2px solid var(--pop); padding-top: 18px; }
@@ -250,6 +259,8 @@ section { padding: 104px 0; }
 .contact dt { color: color-mix(in srgb, var(--on-deep) 60%, var(--deep)); }
 .contact dd { margin: 0; }
 .contact a { text-decoration: none; border-bottom: 1px solid color-mix(in srgb, var(--on-deep) 35%, transparent); }
+.contact .btn { background: var(--cta); color: var(--on-cta); border-bottom: 0; }
+.contact .btn:hover { box-shadow: 0 14px 28px -14px var(--cta); }
 
 footer.site { padding: 44px 0 56px; font-size: 14px; color: var(--muted); }
 footer.site .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px; }
