@@ -14,6 +14,7 @@ import {
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Backdrop, DEFAULT_BACKDROP, glowCove, isSurface, resolveBackdrop, type ResolvedBackdrop } from './backdrop';
+import { luminance } from '../lib/color';
 import { ContactShadow } from './contactShadow';
 import { LightRig, resolveLighting, type ResolvedLighting } from './lighting';
 import { createCanvas } from './texutil';
@@ -479,7 +480,10 @@ export class ProductScene {
 
   setLighting(o: LightingOptions): void {
     this.lightingOpts = o.preset ? { ...o } : { ...this.lightingOpts, ...o };
+    const wasGlow = this.stage.glow;
     this.applyLighting();
+    // The lighting darkens or lifts the set, which can turn glass's automatic glow on or off.
+    if (this.stage.glow !== wasGlow) this.applyBackdrop();
   }
 
   setBackdrop(o: BackdropOptions): void {
@@ -726,8 +730,20 @@ export class ProductScene {
     this.dew.setLights(dir(this.lights.key), dir(this.lights.rim));
   }
 
-  private applyBackdrop(): void {
+  /**
+   * The backdrop as set, but glass (a perfume, a bottle of beer) on a dark solid set always gets a
+   * soft glow behind it: glass and liquid only read against light, and on Spotlight or Noir a
+   * flacon was a black shape with its name lost in it. Photographers backlight glass for this.
+   */
+  private get stage(): ResolvedBackdrop {
     const st = this.backdropState;
+    const glassy = this.slots.some((sl) => sl.traits.glass);
+    const dark = st.preset === 'solid' && st.showGround && luminance(st.color) * Math.min(1, this.lighting.backdrop) < 0.05;
+    return glassy && dark && st.glow < 0.5 ? { ...st, glow: 0.5 } : st;
+  }
+
+  private applyBackdrop(): void {
+    const st = this.stage;
     this.backdrop.build(st, this.span, 8);
     this.ground.material.colorWrite = st.showGround;
     this.ground.material.depthWrite = st.showGround;
@@ -1134,7 +1150,8 @@ export class ProductScene {
       const bgLive = this.scene.background;
       this.scene.background = new Color(this.backdropState.color).multiplyScalar(Math.max(0, Math.min(1, this.lighting.backdrop)));
       restore.push(() => { this.scene.background = bgLive; });
-      if (this.backdropState.glow > 0 && this.backdropState.showGround) {
+      const stage = this.stage;
+      if (stage.glow > 0 && stage.showGround) {
         const cam = this.camera.position, c = this.center;
         const turn = Math.atan2(cam.x - c.x, cam.z - c.z);
         // The live pool's centre is just below the middle of the frame and reaches about 0.59 of
@@ -1146,7 +1163,7 @@ export class ProductScene {
         const t = d.z < -1e-6 ? (wallZ - eye.z) / d.z : 0;
         const centreY = Math.max(this.span * 0.3, c.y + eye.y + d.y * t);
         const width = 2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.aspect * Math.max(1, eye.z - wallZ);
-        cove = glowCove(this.backdropState, this.span, this.lighting.backdrop, centreY, width * 0.586);
+        cove = glowCove(stage, this.span, this.lighting.backdrop, centreY, width * 0.586);
         cove.position.set(c.x, -0.004, c.z);
         cove.rotation.y = turn;
         this.scene.add(cove);

@@ -310,7 +310,7 @@ export function buildPerfume(input: ModelInput): ProductModel {
 
   return {
     group,
-    info: { faceLens: true },
+    info: { faceLens: true, glass: true },
     pose: () => undefined,
     applyTextures(tex) {
       for (const d of decos) {

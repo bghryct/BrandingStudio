@@ -36,7 +36,7 @@ export interface Sample {
   cam: CameraKey | null;
 }
 
-export interface ProductTraits { lying?: boolean; spread?: boolean; elevation?: number; rollRadius?: number; round?: boolean; faceLens?: boolean; mounted?: boolean; hasFold?: boolean; hasOpen?: boolean; canPour?: boolean; drink?: boolean }
+export interface ProductTraits { lying?: boolean; spread?: boolean; elevation?: number; rollRadius?: number; round?: boolean; faceLens?: boolean; glass?: boolean; mounted?: boolean; hasFold?: boolean; hasOpen?: boolean; canPour?: boolean; drink?: boolean }
 
 export const ANIMATIONS: { id: Exclude<AnimationMode, 'none'>; label: string; duration: number; description: string }[] = [
   { id: 'turntable', label: 'Turntable', duration: 8, description: 'A full 360° turn on the spot.' },

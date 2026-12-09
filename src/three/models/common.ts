@@ -53,6 +53,8 @@ export interface ProductModel {
     round?: boolean;
     /** Its label is on the front face (a flacon): in a line-up it turns to the lens like a round pack. */
     faceLens?: boolean;
+    /** Clear glass with liquid inside: on a dark set it needs light behind it to read at all. */
+    glass?: boolean;
     /** Fixed to a wall (a reception sign): seen nearly front-on and never turned round. Meshes
      *  flagged `userData.surround` (the wall) fill the view but don't set its frame. */
     mounted?: boolean;

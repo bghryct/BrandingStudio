@@ -255,6 +255,7 @@ export function buildBottle(input: ModelInput): ProductModel {
     group,
     info: {
       rollRadius: L.R,
+      glass: true,
       dew: { profile: prof, y0: mm(3), y1: Math.min(H, cl.low) - mm(2), materials: wet, lift: mm(0.35) },
       pour: { mouth: new Vector3(0, H + mm(1), 0), radius: L.R, height: H, stream: mm(4.2) },
     },
