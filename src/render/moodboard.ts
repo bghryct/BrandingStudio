@@ -5,10 +5,10 @@
  * brand pattern and a texture, a soft colour field, the headline type, the tone words, the claim
  * and the icons. Display-list primitives, so it shows on screen and exports as SVG or PNG.
  */
-import type { Element, Project } from '../model/types';
+import type { Element, Product, Project } from '../model/types';
 import type { Prim } from './primitives';
 import { multiply, rectPath, scale, translate } from './primitives';
-import { compileElementLocal, compileSurface, elementMatrix, type CompileContext } from './compile';
+import { anchorOffsetOf, compileElementLocal, compileSurface, elementMatrix, type CompileContext } from './compile';
 import { makeGradient, makeLogo, makePattern, makeText, textStyle } from '../model/factory';
 import { dielineOf, surfaceOf } from '../products';
 import { luminance, mix } from '../lib/color';
@@ -31,6 +31,29 @@ const cell = (c: number, r: number, cs = 1, rs = 1): Box => ({ x: M + c * (CW + 
 const contrast = (a: string, b: string) => { const la = luminance(a), lb = luminance(b); return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05); };
 
 /** The reference images of the mood board that are still in the project. */
+/**
+ * The front of a product's first surface, for a close-up: the product with only the artwork that
+ * reaches the front panel (a can's side copy and barcode left out), and the box round the front's
+ * type and logo. Without a front panel, the whole surface.
+ */
+function frontOf(p: Product, sid: string): { product: Product; box: { x: number; y: number; w: number; h: number } } {
+  const sf = surfaceOf(p, sid)!;
+  const art = p.surfaces[sid];
+  const face = sf.panels.find((x) => x.role === 'face');
+  const area = face ?? { x: 0, y: 0, w: sf.w, h: sf.h };
+  if (!art || !face) return { product: p, box: area };
+  // On the surface (an item anchored to a panel is placed from that panel's corner).
+  const at = (e: Element) => { const o = anchorOffsetOf(e, sf); return { x: e.x + o.x, y: e.y + o.y, w: e.w, h: e.h }; };
+  const touches = (e: Element) => { const r = at(e); return r.x < area.x + area.w && r.x + r.w > area.x && r.y < area.y + area.h && r.y + r.h > area.y; };
+  const elements = art.elements.filter((e) => !e.hidden && touches(e));
+  const inside = (e: Element) => { const r = at(e), cx = r.x + r.w / 2, cy = r.y + r.h / 2; return cx > area.x && cx < area.x + area.w && cy > area.y && cy < area.y + area.h; };
+  const content = elements.filter((e) => (e.type === 'text' || e.type === 'logo') && inside(e) && e.w * e.h < 0.6 * area.w * area.h).map(at);
+  if (!content.length) return { product: { ...p, surfaces: { ...p.surfaces, [sid]: { ...art, elements } } }, box: area };
+  const x0 = Math.min(...content.map((e) => e.x)), y0 = Math.min(...content.map((e) => e.y));
+  const x1 = Math.max(...content.map((e) => e.x + e.w)), y1 = Math.max(...content.map((e) => e.y + e.h));
+  return { product: { ...p, surfaces: { ...p.surfaces, [sid]: { ...art, elements } } }, box: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } };
+}
+
 export function moodImages(project: Project): string[] {
   return (project.book?.mood?.images ?? []).filter((id) => project.assets[id]?.kind === 'image');
 }
@@ -89,14 +112,23 @@ export function moodPrims(project: Project, o: { mockups?: Record<string, string
       cover(tile(b, mix(paper, ink, 0.1)), pic.href, MOCKUP_SIZE.w, MOCKUP_SIZE.h, b);
       return;
     }
-    // A close-up of the artwork: its middle, cropped to fill the tile.
+    // A close-up of the artwork: the front framed on its type and logo, with nothing from the
+    // other panels at its edges.
     const p = printed[pic.i % printed.length];
     const s0 = dielineOf(p).surfaces[0];
     const sf = surfaceOf(p, s0.id)!;
     const art = p.surfaces[s0.id];
-    const to = tile(b, art?.background ?? mix(paper, ink, 0.07));
-    const sc = Math.max(b.w / sf.w, b.h / sf.h) * 1.35;
-    to.push({ t: 'group', matrix: multiply(translate(b.x + (b.w - sf.w * sc) / 2, b.y + (b.h - sf.h * sc) / 2), scale(sc)), children: compileSurface(project, p, s0.id, { substrate: true }) });
+    // The tile is the artwork's own ground (its colour, else its stock), so where a wide label is
+    // shown whole the margin round it reads as more of the same.
+    const clear = !sf.substrate || /^#0{6}00$/i.test(sf.substrate) || sf.substrate === 'transparent';
+    const to = tile(b, art?.background ?? (clear ? sf.clearOn : sf.substrate) ?? mix(paper, ink, 0.07));
+    const f = frontOf(p, s0.id);
+    const sc = Math.min(b.w / (f.box.w * 1.12), b.h / (f.box.h * 1.12));
+    // Centred on the front's content, never past the artwork's edge; centred whole if it is smaller.
+    const at = (lo: number, size: number, span: number, mid: number) =>
+      size * sc <= span ? lo + (span - size * sc) / 2 : Math.min(lo, Math.max(lo + span - size * sc, lo + span / 2 - mid * sc));
+    const tx = at(b.x, sf.w, b.w, f.box.x + f.box.w / 2), ty = at(b.y, sf.h, b.h, f.box.y + f.box.h / 2);
+    to.push({ t: 'group', matrix: multiply(translate(tx, ty), scale(sc)), children: compileSurface(project, f.product, s0.id, { substrate: true }) });
   };
 
   const book = resolveBook(project);
