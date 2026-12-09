@@ -2,7 +2,7 @@
 
 export type LightingPreset =
   | 'studio' | 'soft-box' | 'window' | 'golden-hour' | 'dramatic' | 'top-down' | 'overcast' | 'gallery' | 'night'
-  | 'spotlight' | 'rim' | 'neon' | 'sunset' | 'noir' | 'beauty';
+  | 'spotlight' | 'rim' | 'neon' | 'sunset' | 'noir' | 'beauty' | 'dappled';
 
 export interface LightingOptions {
   preset?: LightingPreset;

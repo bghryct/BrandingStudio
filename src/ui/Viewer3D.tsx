@@ -29,6 +29,7 @@ const LIGHTS: { id: LightingPreset; label: string }[] = [
   { id: 'overcast', label: 'Overcast' }, { id: 'gallery', label: 'Gallery' }, { id: 'night', label: 'Night' },
   { id: 'spotlight', label: 'Spotlight' }, { id: 'rim', label: 'Rim light' }, { id: 'neon', label: 'Neon' },
   { id: 'sunset', label: 'Sunset' }, { id: 'noir', label: 'Noir' }, { id: 'beauty', label: 'Beauty' },
+  { id: 'dappled', label: 'Dappled' },
 ];
 
 const BACKDROPS: { id: BackdropPreset; label: string; color: string; color2: string }[] = [
@@ -495,6 +496,7 @@ const LOOKS: { id: string; label: string; swatch: string; set: Parameters<Return
   { id: 'golden', label: 'Golden hour', swatch: '#e9b36a', set: { lighting: 'golden-hour', light: {}, glow: 0, backdrop: 'linen', ground: true, env: 'auto', dew: 0, ice: 0, mono: false } },
   { id: 'luxe', label: 'Dark luxe', swatch: 'radial-gradient(ellipse 70% 90% at 50% 75%, #7a5f3a, #2a231c 45%, #121115 80%)', set: { lighting: 'dramatic', light: {}, backdrop: 'solid', color: '#18171b', color2: '#0d0c0f', glow: 0.85, ground: true, env: 'auto', dew: 0, ice: 0, iceBed: false, glass: false, mono: false } },
   { id: 'gallery', label: 'Gallery', swatch: '#b9b6b0', set: { lighting: 'gallery', light: {}, glow: 0, backdrop: 'concrete', ground: true, env: 'auto', dew: 0, ice: 0, mono: false } },
+  { id: 'dappled', label: 'Dappled sun', swatch: 'radial-gradient(ellipse 26% 14% at 28% 30%, #7a6a4c 55%, transparent 62%), radial-gradient(ellipse 20% 11% at 70% 64%, #7a6a4c 55%, transparent 62%), radial-gradient(ellipse 16% 9% at 40% 78%, #7a6a4c 55%, transparent 62%), #f2dfb8', set: { lighting: 'dappled', light: {}, glow: 0, backdrop: 'paper', color: '#f1e8d8', color2: '#dccdb4', ground: true, env: 'auto', dew: 0, ice: 0, mono: false } },
   { id: 'kitchen', label: 'Wood table', swatch: '#a87a52', set: { lighting: 'window', light: {}, glow: 0, backdrop: 'wood', ground: true, env: 'auto', mono: false } },
   { id: 'marble', label: 'Marble', swatch: '#ecebe8', set: { lighting: 'overcast', light: {}, glow: 0, backdrop: 'marble', ground: true, env: 'auto', dew: 0, ice: 0, mono: false } },
   { id: 'spot', label: 'Spotlight', swatch: 'radial-gradient(circle at 50% 30%, #6b6a70, #111014 70%)', set: { lighting: 'spotlight', light: {}, glow: 0, backdrop: 'solid', color: '#141317', color2: '#08070a', ground: true, env: 'auto', dew: 0, ice: 0, mono: false } },

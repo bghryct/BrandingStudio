@@ -6,8 +6,9 @@
 import { CanvasTexture, Color, DirectionalLight, SRGBColorSpace, SpotLight, Vector3, type Object3D, type Texture } from 'three';
 import type { LightingOptions, LightingPreset } from './types';
 import { context2d, createCanvas } from './texutil';
+import { rng } from '../lib/random';
 
-export type Gobo = 'blinds';
+export type Gobo = 'blinds' | 'leaves';
 
 export interface ResolvedLighting {
   preset: LightingPreset;
@@ -76,6 +77,9 @@ const LOOKS: Record<LightingPreset, Look> = {
   // The sun on the horizon: a deep orange key raking in low, a violet sky fill, a pink edge, very long shadows.
   'sunset': { intensity: 1.45, azimuth: -105, elevation: 6, warmth: 0, exposure: 1.02, shadowSoftness: 0.2, ambient: 0.36, fill: 0.22, rim: 0.5, rimColor: '#ff9ec0', spot: 1.1, backdrop: 0.5, key: 0.3, keyColor: '#ff9b45', fillColor: '#4a5cff', rimAz: 215, rimEl: 14, spotAtKey: true, spotAngle: 0.55, spotPenumbra: 1, spotDist: 3 },
   // Film noir: hard cold light through venetian blinds, stripes across product and wall, black shadows.
+  // Low warm sun through foliage: the spot stands in for the sun with a leaf gobo, leaving dappled
+  // light and leaf shadows over the product and the set; a trace of key keeps its cast shadow.
+  'dappled': { intensity: 1.1, azimuth: -60, elevation: 34, warmth: 0.7, exposure: 1.05, shadowSoftness: 0.15, ambient: 0.32, fill: 0.06, rim: 0.3, rimColor: '#ffd9a8', spot: 1.7, backdrop: 0.95, key: 0.18, spotAtKey: true, spotAngle: 0.55, spotPenumbra: 0.4, spotDist: 3.2, spotColor: '#ffd49a', gobo: 'leaves' },
   'noir': { intensity: 1.1, azimuth: -80, elevation: 30, warmth: -0.15, exposure: 1.06, shadowSoftness: 0, ambient: 0.08, fill: 0, rim: 0.4, rimColor: '#e9eef7', spot: 1.1, backdrop: 0.1, key: 0.04, rimEl: 14, spotAtKey: true, spotAngle: 0.42, spotPenumbra: 0.06, spotDist: 3, spotColor: '#e4ebf5', gobo: 'blinds' },
   // Beauty light for glass and perfume: a big soft key above the lens, crisp strip highlights, a clean rim.
   'beauty': { intensity: 0.95, azimuth: -35, elevation: 55, warmth: 0.02, exposure: 1, shadowSoftness: 1, ambient: 0.6, fill: 0.25, rim: 0.85, rimColor: '#ffffff', spot: 0, backdrop: 0.6 },
@@ -156,6 +160,49 @@ function blinds(): Texture {
   return t;
 }
 
+let leavesTexture: Texture | null = null;
+
+/**
+ * Foliage as a spot light gobo: sunlight with out-of-focus leaf shadows
+ * (sprays of leaves over the whole throw, with open sun between).
+ */
+function leaves(): Texture {
+  if (leavesTexture) return leavesTexture;
+  const S = 512;
+  const c = createCanvas(S, S);
+  const ctx = context2d(c);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, S, S);
+  const r = rng(4021);
+  ctx.filter = 'blur(5px)';
+  ctx.fillStyle = '#000';
+  const leaf = (x: number, y: number, len: number, a: number) => {
+    const w = len * (0.32 + 0.12 * r());
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(a);
+    ctx.beginPath();
+    ctx.moveTo(-len / 2, 0);
+    ctx.quadraticCurveTo(0, -w, len / 2, 0);
+    ctx.quadraticCurveTo(0, w, -len / 2, 0);
+    ctx.fill();
+    ctx.restore();
+  };
+  // Sprays of leaves: each a few leaves fanning from a twig, spread over the whole throw.
+  for (let i = 0; i < 26; i++) {
+    const x = S * r(), y = S * r(), dir = r() * Math.PI * 2;
+    for (let k = 0; k < 5; k++) {
+      const a = dir + (k - 2) * 0.5 + (r() - 0.5) * 0.3, len = S * (0.06 + 0.05 * r());
+      leaf(x + Math.cos(a) * len * 0.55, y + Math.sin(a) * len * 0.55, len, a);
+    }
+  }
+  ctx.filter = 'none';
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  leavesTexture = t;
+  return t;
+}
+
 export class LightRig {
   readonly key = new DirectionalLight(0xffffff, 2.6);
   readonly fill = new DirectionalLight(0xffffff, 0.4);
@@ -222,7 +269,7 @@ export class LightRig {
     this.spot.angle = l.spotAngle ?? 0.42;
     this.spot.penumbra = l.spotPenumbra ?? 0.75;
     this.spot.distance = 0;
-    this.spot.map = l.gobo === 'blinds' ? blinds() : null;
+    this.spot.map = l.gobo === 'blinds' ? blinds() : l.gobo === 'leaves' ? leaves() : null;
     if (l.spotAtKey) place(this.spot, l.azimuth, l.elevation, span * (l.spotDist ?? 2.4));
     else place(this.spot, l.azimuth * 0.3, 82, span * (l.spotDist ?? 2.4));
     this.spot.shadow.camera.near = span * 0.2;
