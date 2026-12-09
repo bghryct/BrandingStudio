@@ -31,6 +31,11 @@ const LOOK_NAMES: Record<string, string> = {
   citrus: 'Playful', roastery: 'Crafted', lumiere: 'Luxe', botanics: 'Natural', hopline: 'Bold', kollektiv: 'Street',
 };
 
+/** "Playful": the style alone, where room is short (a toolbar). */
+export function lookName(id: string): string {
+  return LOOK_NAMES[id] ?? BRAND_PRESETS.find((b) => b.id === id)?.label ?? id;
+}
+
 /** "Playful (as Citrus & Co.)": the style, then the starter it comes from. */
 export function lookLabel(id: string): string {
   const p = BRAND_PRESETS.find((b) => b.id === id);
