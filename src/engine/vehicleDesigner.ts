@@ -60,12 +60,14 @@ export function designVan(product: Product, surface: DielineSurface, input: Desi
   const contactSize = mm(120);
   const contactText = (box: Box, color: string, align: 'left' | 'center' | 'right', stacked = false) =>
     text(pc, contactLine(pc, stacked), box, { name: 'Website and phone', font: pc.bodyFont, weight: 600, size: contactSize, lead: contactSize * 1.25, color, align, valign: 'middle', tracking: 20 });
-  /** What the brand does, on the cab door just under the window, clear of the front wheel and of `right` (left-side x). */
+  /** What the brand does (its tagline), on the cab door just under the window, clear of the front wheel and of `right` (left-side x). */
   const doorText = (color: string, right: number, mirror: boolean) => {
     const s = g.size;
     const x = mm(s.base[0] + 380), w = Math.min(mm(s.cab - 120), right) - x;
     const b: Box = { x: mirror ? W - x - w : x, y: mm(s.roof - s.belt + 160), w, h: mm(240) };
-    text(pc, pc.copy.descriptor, b, { name: 'Descriptor', font: pc.bodyFont, weight: 600, size: mm(68), lead: mm(84), color, align: 'center', caps: true, tracking: 120, valign: 'top' });
+    // The brand's tagline ("Brewing company"), not a product's descriptor ("India pale ale · 6.4% abv").
+    const what = pc.kit.tagline.trim() || pc.copy.descriptor;
+    text(pc, what, b, { name: 'Tagline', font: pc.bodyFont, weight: 600, size: mm(68), lead: mm(84), color, align: 'center', caps: true, tracking: 120, valign: 'top' });
   };
 
   if (surface.id === 'left' || surface.id === 'right') {

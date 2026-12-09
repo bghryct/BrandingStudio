@@ -41,6 +41,8 @@ export function designFolder(product: Product, surface: DielineSurface, input: D
     return { x: p.x - l, y: y0, w: p.w + l + r, h: y1 - y0 };
   };
   const all: Box = { x: -pc.bleed, y: -pc.bleed, w: pc.W + 2 * pc.bleed, h: pc.H + 2 * pc.bleed };
+  // What the company does, under the logo: its tagline, not one product's descriptor.
+  const what = pc.kit.tagline.trim() || pc.copy.descriptor;
   const claim = (() => { const c = (pc.copy.claim || pc.kit.tagline || '').trim(); return c && !/[.!?]$/.test(c) ? `${c}.` : c; })();
 
   if (surface.id === 'outside') {
@@ -56,7 +58,7 @@ export function designFolder(product: Product, surface: DielineSurface, input: D
     }
     const ink = pal.ink(ground), pop = pal.pop(ground);
     if (scheme === 0) {
-      text(pc, pc.copy.descriptor, { x: fb.x, y: fb.y, w: fb.w, h: body * 2.6 }, { name: 'Descriptor', font: pc.bodyFont, weight: 700, size: body * 0.86, lead: body * 1.1, color: pop, align: 'center', caps: true, tracking: 220 });
+      text(pc, what, { x: fb.x, y: fb.y, w: fb.w, h: body * 2.6 }, { name: 'Descriptor', font: pc.bodyFont, weight: 700, size: body * 0.86, lead: body * 1.1, color: pop, align: 'center', caps: true, tracking: 220 });
       const lh = Math.min(fb.w * 0.8, front.h * 0.28);
       logo(pc, 'stacked', { x: fb.x, y: front.h * 0.27, w: fb.w, h: lh }, ink, pop, { name: 'Logo', finish: look.foil ?? 'none' });
       if (claim) stack(pc, { x: fb.x, y: front.h * 0.27 + lh + head, w: fb.w, h: fb.y + fb.h - body * 3 - (front.h * 0.27 + lh + head) }, [
@@ -84,7 +86,7 @@ export function designFolder(product: Product, surface: DielineSurface, input: D
       logo(pc, 'mark', { x: front.x + front.w - s * 0.62, y: front.h - s * 0.74, w: s, h: s }, pop, null, { name: 'Big mark', opacity: contrast(pop, ground) > 1.6 ? 0.9 : 0.35 });
       const lh = Math.min(fb.w * 0.55, mm2(15, P));
       logoIn(pc, 'lockup', { x: fb.x, y: fb.y, w: fb.w, h: lh }, lh, 'left', ink, pop, { name: 'Lockup' });
-      text(pc, pc.copy.descriptor, { x: fb.x, y: fb.y + lh + body * 1.6, w: fb.w * 0.7, h: body * 2.6 }, { name: 'Descriptor', font: pc.bodyFont, weight: 700, size: body * 0.86, lead: body * 1.15, color: ink, caps: true, tracking: 200, opacity: 0.85 });
+      text(pc, what, { x: fb.x, y: fb.y + lh + body * 1.6, w: fb.w * 0.7, h: body * 2.6 }, { name: 'Descriptor', font: pc.bodyFont, weight: 700, size: body * 0.86, lead: body * 1.15, color: ink, caps: true, tracking: 200, opacity: 0.85 });
     }
     // The back: the mark and the way to get in touch (scheme 1 has the mark in its band).
     if (scheme !== 1) {
