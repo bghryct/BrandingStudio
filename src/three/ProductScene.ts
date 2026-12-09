@@ -125,6 +125,27 @@ export const REFRESH_OFF: RefreshOptions = { dew: DEW_OFF, ice: 0, iceBed: false
 import type { ProductModel } from './models';
 
 export const SCENE_UNITS_PER_PT = 1 / mm(10);
+/** Whether an object counts for framing: shown and not surroundings (`userData.surround`: the wall
+ *  a sign is on), or a hidden box that stands for what will be shown (`userData.frame`). */
+const frames = (o: Object3D) => !o.userData.surround && (o.visible || !!o.userData.frame);
+
+/** The box of what a model shows. */
+function contentBox(o: Object3D, box: Box3): Box3 {
+  if (!frames(o)) return box;
+  o.updateWorldMatrix(true, false);
+  const im = o as InstancedMesh;
+  const geo = (o as Mesh).geometry as Mesh['geometry'] | undefined;
+  if (im.isInstancedMesh) {
+    if (!im.boundingBox) im.computeBoundingBox();
+    if (im.boundingBox && !im.boundingBox.isEmpty()) box.union(im.boundingBox.clone().applyMatrix4(o.matrixWorld));
+  } else if (geo) {
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    if (geo.boundingBox && !geo.boundingBox.isEmpty()) box.union(geo.boundingBox.clone().applyMatrix4(o.matrixWorld));
+  }
+  for (const c of o.children) contentBox(c, box);
+  return box;
+}
+
 const MARGIN = 1.12;
 /** Free space the default framing leaves around the product, per side (fraction of the frame). */
 const PAD = 0.11;
@@ -280,7 +301,7 @@ export class ProductScene {
     for (const m of models) {
       m.pose({ fold: 1, open: 0, roll: 0 });
       m.group.updateMatrixWorld(true);
-      const b = new Box3().setFromObject(m.group);
+      const b = contentBox(m.group, new Box3());
       const size = b.getSize(new Vector3());
       sizes.push(size);
       mids.push(b.getCenter(new Vector3()));
@@ -309,7 +330,9 @@ export class ProductScene {
     // A round pack on its own rests nearly square on to its label (which wraps away from a three-
     // quarter view); boxes, flat things and line-ups keep the three-quarter view.
     const round = this.slots.length === 1 && !t.lying && !!(t.rollRadius || t.round);
-    this.restCam = { az: round ? -0.16 : -0.5, el: this.flatLay ? 0.86 : t.lying ? 0.62 : 0.22, zoom: 1 };
+    // A sign on a wall is seen nearly square on, from about eye level.
+    const mounted = this.slots.length === 1 && !!t.mounted;
+    this.restCam = { az: mounted ? -0.24 : round ? -0.16 : -0.5, el: this.flatLay ? 0.86 : t.lying ? 0.62 : mounted ? 0.08 : 0.22, zoom: 1 };
     this.placeShadowFrustum();
     this.applyLighting();
     this.applyBackdrop();
@@ -742,7 +765,7 @@ export class ProductScene {
   /** World corners of the content (squared in plan for stable, rotation-proof framing). */
   private measure(stable: boolean): void {
     const box = new Box3();
-    for (const s of this.slots) box.expandByObject(s.motion);
+    for (const s of this.slots) contentBox(s.motion, box);
     for (const o of this.extras) if (o.visible) box.expandByObject(o);
     if (box.isEmpty()) box.set(new Vector3(-5, 0, -5), new Vector3(5, 10, 5));
     this.tight.copy(box);
@@ -766,16 +789,18 @@ export class ProductScene {
     // (much tighter than the world box around things set at an angle, such as two flyers).
     if (!squared && this.slots.length) {
       const hull: Vector3[] = [];
-      const add = (root: Object3D) => root.traverseVisible((o) => {
+      const add = (o: Object3D): void => {
+        if (!frames(o)) return;
         const m = o as Mesh;
-        if (!m.isMesh) return;
         const im = o as InstancedMesh;
-        if (im.isInstancedMesh) { if (!im.boundingBox) im.computeBoundingBox(); }
-        else if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
-        const b = im.isInstancedMesh ? im.boundingBox : m.geometry.boundingBox;
-        if (!b || b.isEmpty()) return;
-        for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) hull.push(new Vector3(x, y, z).applyMatrix4(m.matrixWorld));
-      });
+        if (m.isMesh) {
+          if (im.isInstancedMesh) { if (!im.boundingBox) im.computeBoundingBox(); }
+          else if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+          const b = im.isInstancedMesh ? im.boundingBox : m.geometry.boundingBox;
+          if (b && !b.isEmpty()) for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) hull.push(new Vector3(x, y, z).applyMatrix4(m.matrixWorld));
+        }
+        for (const c of o.children) add(c);
+      };
       for (const sl of this.slots) add(sl.motion);
       for (const o of this.extras) if (o.visible) add(o);
       if (hull.length) this.corners = sweep ? [...hull, ...this.corners] : hull;

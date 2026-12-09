@@ -36,7 +36,7 @@ export interface Sample {
   cam: CameraKey | null;
 }
 
-export interface ProductTraits { lying?: boolean; rollRadius?: number; round?: boolean; hasFold?: boolean; hasOpen?: boolean; canPour?: boolean; drink?: boolean }
+export interface ProductTraits { lying?: boolean; rollRadius?: number; round?: boolean; mounted?: boolean; hasFold?: boolean; hasOpen?: boolean; canPour?: boolean; drink?: boolean }
 
 export const ANIMATIONS: { id: Exclude<AnimationMode, 'none'>; label: string; duration: number; description: string }[] = [
   { id: 'turntable', label: 'Turntable', duration: 8, description: 'A full 360° turn on the spot.' },
@@ -62,6 +62,8 @@ export function animationsFor(templateModes: string[], traits: ProductTraits): t
   if (!traits.rollRadius) allowed.delete('roll');
   if (!traits.hasFold) allowed.delete('fold');
   if (!traits.hasOpen) { allowed.delete('slide'); allowed.delete('open'); allowed.delete('spin'); }
+  // Something fixed to a wall doesn't turn or float; the camera moves instead.
+  if (traits.mounted) { allowed.delete('turntable'); allowed.delete('float'); allowed.delete('sway'); }
   const order = [...templateModes, ...generic, 'pour', 'fizz'];
   return order.filter((v, i) => allowed.has(v) && order.indexOf(v) === i).map((id) => ANIMATIONS.find((a) => a.id === id)!).filter(Boolean);
 }
@@ -70,7 +72,7 @@ export function restSample(traits: ProductTraits, fold = 1, open = 0): Sample {
   return { spin: 0, tilt: 0, lift: 0, lying: 0, travel: 0, fold, open, pour: -1, cam: null };
 }
 
-const baseEl = (traits: ProductTraits) => (traits.lying ? 0.62 : 0.2);
+const baseEl = (traits: ProductTraits) => (traits.lying ? 0.62 : traits.mounted ? 0.1 : 0.2);
 
 export function sampleTimeline(mode: AnimationMode, t: number, duration: number, traits: ProductTraits, loop: boolean): Sample {
   const d = Math.max(0.1, duration);
@@ -80,8 +82,13 @@ export function sampleTimeline(mode: AnimationMode, t: number, duration: number,
   const el = baseEl(traits);
   switch (mode) {
     case 'turntable':
-      s.spin = p * Math.PI * 2;
-      s.cam = { az: 0, el: el * 0.9, zoom: 1, stable: true };
+      // (Stills at an angle are turntable frames.) A wall sign stays put: the camera swings
+      // across in front of it instead, back to the front where a turn would show the wall's back.
+      if (traits.mounted) s.cam = { az: -0.9 * Math.sin(p * Math.PI * 2), el, zoom: 1 };
+      else {
+        s.spin = p * Math.PI * 2;
+        s.cam = { az: 0, el: el * 0.9, zoom: 1, stable: true };
+      }
       break;
     case 'hero': {
       const k = easeInOutCubic(p);

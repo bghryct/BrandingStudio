@@ -398,6 +398,6 @@ export function rangeable(template: string): boolean {
 export function rangeNoun(template: string): { one: string; many: string } {
   if (template === 'perfume') return { one: 'scent', many: 'scents' };
   if (template === 'squeeze-tube') return { one: 'variant', many: 'variants' };
-  if (['tee', 'hoodie', 'cap', 'tote', 'paper-bag', 'mug', 'water-bottle', 'notebook', 'poster', 'rollup', 'flyer', 'billboard', 'shop-sign', 'aboard', 'menu', 'booth', 'van', 'umbrella', 'lanyard', 'greeting-card', 'brochure', 'sticker', 'swing-tag'].includes(template)) return { one: 'colourway', many: 'colourways' };
+  if (['tee', 'hoodie', 'cap', 'tote', 'paper-bag', 'mug', 'water-bottle', 'notebook', 'poster', 'rollup', 'flyer', 'billboard', 'shop-sign', 'aboard', 'reception', 'menu', 'booth', 'van', 'umbrella', 'lanyard', 'greeting-card', 'brochure', 'sticker', 'swing-tag'].includes(template)) return { one: 'colourway', many: 'colourways' };
   return { one: 'flavour', many: 'flavours' };
 }

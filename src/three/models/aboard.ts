@@ -16,11 +16,12 @@ import { context2d, createCanvas } from '../texutil';
 import { rng } from '../../lib/random';
 import { Bag, type ModelInput, type ProductModel } from './common';
 
-let grain: HTMLCanvasElement | null = null;
+const grains = new Map<string, HTMLCanvasElement>();
 
 /** Oak grain running down the canvas (tiles both ways): soft bands and darker late-wood lines. */
-function oakGrain(base: string): HTMLCanvasElement {
-  if (grain) return grain;
+export function oakGrain(base: string): HTMLCanvasElement {
+  const hit = grains.get(base);
+  if (hit) return hit;
   const S = 512, n = 64;
   const c = createCanvas(S, S), ctx = context2d(c, true), img = ctx.createImageData(S, S);
   const r = rng(31);
@@ -44,7 +45,7 @@ function oakGrain(base: string): HTMLCanvasElement {
     img.data[o] = Math.min(255, col.r * 255 * shade); img.data[o + 1] = Math.min(255, col.g * 255 * shade); img.data[o + 2] = Math.min(255, col.b * 255 * shade); img.data[o + 3] = 255;
   }
   ctx.putImageData(img, 0, 0);
-  grain = c;
+  grains.set(base, c);
   return c;
 }
 
