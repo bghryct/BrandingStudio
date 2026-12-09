@@ -357,6 +357,7 @@ export class ProductScene {
     if (this.flatLay) this.span = this.layFlat() * SCENE_UNITS_PER_PT;
     const mixed = !this.flatLay && this.slots.some((s) => s.traits.lying) && this.slots.some((s) => !s.traits.lying);
     if (mixed) this.span = this.composeMixed() * SCENE_UNITS_PER_PT;
+    else if (!this.flatLay) { const w = this.composeTiered(); if (w) this.span = Math.max(w, maxDim) * SCENE_UNITS_PER_PT; }
     const t = this.slots[0]?.traits ?? {};
     // A round pack on its own rests nearly square on to its label (which wraps away from a three-
     // quarter view); boxes, flat things and line-ups keep the three-quarter view.
@@ -596,24 +597,70 @@ export class ProductScene {
    * sizes the flat pieces lay edge on to the camera between the packs. Returns the set's width (pt).
    */
   private composeMixed(): number {
-    const pyramid = (list: Slot[], big: (s: Slot) => number) => {
-      const out: Slot[] = [];
-      [...list].sort((a, b) => big(b) - big(a)).forEach((sl, i) => (i % 2 ? out.unshift(sl) : out.push(sl)));
-      return out;
-    };
-    const row = (list: Slot[], gap: number, z: number) => {
-      let x = 0;
-      for (const sl of list) { sl.x = x + sl.size.x / 2 - sl.mid.x; sl.z = z - sl.mid.z; x += sl.size.x + gap; }
-      const w = x - gap;
-      for (const sl of list) sl.x -= w / 2;
-      return w;
-    };
+    const { pyramid, row } = ProductScene;
     const standing = this.slots.filter((sl) => !sl.traits.lying), flat = this.slots.filter((sl) => sl.traits.lying);
+    // Standing pieces of very different sizes in two rows (see composeTiered), the flat ones in front.
+    const tiers = ProductScene.tiers(standing);
     const reach = Math.max(...standing.map((sl) => Math.max(sl.size.x, sl.size.z)));
-    const back = row(pyramid(standing, (sl) => sl.size.y), reach * 0.18, 0);
-    const deepBack = Math.max(...standing.map((sl) => sl.size.z)), deepFront = Math.max(...flat.map((sl) => sl.size.z));
-    const front = row(pyramid(flat, (sl) => sl.size.x * sl.size.z), reach * 0.12, deepBack / 2 + reach * 0.15 + deepFront / 2);
-    return Math.max(back, front);
+    let width: number, edge: number, near: number;
+    if (tiers) {
+      width = Math.max(tiers.back, tiers.front); edge = tiers.edge; near = tiers.reachSmall;
+    } else {
+      width = row(pyramid(standing, (sl) => sl.size.y), reach * 0.18, 0);
+      edge = Math.max(...standing.map((sl) => sl.size.z)) / 2; near = reach;
+    }
+    const deepFront = Math.max(...flat.map((sl) => sl.size.z));
+    const front = row(pyramid(flat, (sl) => sl.size.x * sl.size.z), near * 0.12, edge + near * 0.15 + deepFront / 2);
+    return Math.max(width, front);
+  }
+
+  /**
+   * Standing pieces in two rows when their sizes differ widely: the large ones behind, tallest in
+   * the middle, the small ones in a row in front, each row spaced by its own sizes. Null when the
+   * sizes are close enough for one row. `edge` is the front row's near edge (z, pt).
+   */
+  private static tiers(list: Slot[]): { back: number; front: number; edge: number; reachSmall: number } | null {
+    if (list.length < 3) return null;
+    const h = (sl: Slot) => sl.size.y;
+    const tallest = Math.max(...list.map(h));
+    const big = list.filter((sl) => h(sl) >= tallest * 0.45), small = list.filter((sl) => h(sl) < tallest * 0.45);
+    if (!big.length || !small.length || tallest < 2.5 * Math.min(...small.map(h))) return null;
+    const { pyramid, row } = ProductScene;
+    const reachBig = Math.max(...big.map((sl) => Math.max(sl.size.x, sl.size.z)));
+    const reachSmall = Math.max(...small.map((sl) => Math.max(sl.size.x, sl.size.z)));
+    const back = row(pyramid(big, h), reachBig * 0.1, 0);
+    const deepBack = Math.max(...big.map((sl) => sl.size.z)), deepFront = Math.max(...small.map((sl) => sl.size.z));
+    const z = deepBack / 2 + reachSmall * 0.5 + deepFront / 2;
+    const front = row(pyramid(small, h), reachSmall * 0.3, z);
+    return { back, front, edge: z + deepFront / 2, reachSmall };
+  }
+
+  /** The tallest in the middle, stepping down to each side. */
+  private static pyramid(list: Slot[], big: (s: Slot) => number): Slot[] {
+    const out: Slot[] = [];
+    [...list].sort((a, b) => big(b) - big(a)).forEach((sl, i) => (i % 2 ? out.unshift(sl) : out.push(sl)));
+    return out;
+  }
+
+  /** Set the slots in a row centred on x = 0 at depth z; returns the row's width (pt). */
+  private static row(list: Slot[], gap: number, z: number): number {
+    let x = 0;
+    for (const sl of list) { sl.x = x + sl.size.x / 2 - sl.mid.x; sl.z = z - sl.mid.z; x += sl.size.x + gap; }
+    const w = x - gap;
+    for (const sl of list) sl.x -= w / 2;
+    return w;
+  }
+
+  /**
+   * A standing line-up of very different sizes (a can, a bottle and a pint beside a T-shirt and a
+   * tote) in two rows, as a photographer sets it: the large pieces behind, tallest in the middle,
+   * and the small packs in a row in front, each row spaced by its own sizes. In one row, spaced
+   * for the T-shirt, the packs were specks at one end. Returns the set's width (pt), or 0 when the
+   * sizes are close enough for one row (a range of flavours keeps its order).
+   */
+  private composeTiered(): number {
+    const t = ProductScene.tiers(this.slots);
+    return t ? Math.max(t.back, t.front) : 0;
   }
 
   private layFlat(): number {
