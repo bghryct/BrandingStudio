@@ -240,6 +240,31 @@ export function buildPouch(input: ModelInput): ProductModel {
     bag.mesh(geo, mat, group);
     finish.set(sid, pouchFinish(bag, s, box, g));
   }
+  // The degassing valve: a moulded disc on the front, its flange flat on the film, a raised ring and
+  // a domed centre with the vent holes. Tilted to the puffed film's slope where it sits.
+  if (g.valve) {
+    // The print maps the dieline's top `visible` mm onto the face (v = 1 at the top seal).
+    const v = 1 - g.valveY / visible, vy = v * Hv, dv = 0.004;
+    const z = depth(0.5, v) / 2 + mm(0.12);
+    const slope = (depth(0.5, v + dv) - depth(0.5, v - dv)) / 2 / (2 * dv * Hv);
+    const R = g.valveR, k = R / mm(11);
+    const prof: [number, number][] = [[0, R], [mm(0.3), R - mm(0.15)], [mm(0.45), R - mm(0.9) * k], [mm(0.5), mm(7) * k], [mm(1.1), mm(6.4) * k], [mm(1.5), mm(5.7) * k], [mm(1.6), mm(5.2) * k], [mm(1.75), mm(4.2) * k], [mm(2.15), mm(2.4) * k], [mm(2.3), 0]];
+    // White on white and silver films, black on kraft and black.
+    const light = new Color(film.color).getHSL({ h: 0, s: 0, l: 0 }, SRGBColorSpace).l > 0.6;
+    const plastic = new MeshPhysicalMaterial({ color: new Color(light ? '#f1f0ec' : '#1a1a1c'), roughness: 0.42, clearcoat: 0.3, clearcoatRoughness: 0.3 });
+    const valve = new Group();
+    bag.mesh(revolve(prof, 64), plastic, valve);
+    const holeMat = new MeshStandardMaterial({ color: new Color(light ? '#3a3a3c' : '#000000'), roughness: 0.8 });
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2, r = mm(1.35) * k;
+      const hole = new CircleGeometry(mm(0.32) * k, 12);
+      hole.rotateX(-Math.PI / 2).translate(r * Math.sin(a), mm(2.22) + mm(0.02), r * Math.cos(a));
+      bag.mesh(hole, holeMat, valve, false);
+    }
+    valve.rotation.x = Math.PI / 2 + Math.atan(slope);
+    valve.position.set(0, vy, z);
+    group.add(valve);
+  }
   // Bottom gusset footprint.
   const foot = new CircleGeometry(1, 48);
   foot.scale(g.W * 0.47, g.G * 0.46, 1).rotateX(Math.PI / 2).translate(0, mm(0.2), 0);

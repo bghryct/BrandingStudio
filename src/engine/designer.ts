@@ -121,14 +121,19 @@ function margin(p: DielinePanel) {
   return Math.max(p.safe, clamp(Math.min(p.w, p.h) * 0.08, mm(2), mm(14)));
 }
 
-function hero(p: DielinePanel, c: Ctx, readable = 1): Element[] {
+/**
+ * `top` / `bottom`: room kept clear at the top and foot of the panel (a pouch's valve, and the
+ * gusset its foot folds into): the logo, the name and the size line keep inside; grounds still
+ * fill the panel.
+ */
+function hero(p: DielinePanel, c: Ctx, readable = 1, top = 0, bottom = 0): Element[] {
   const { kit, look } = c.input;
   const out: Element[] = [];
   const m = margin(p);
   // On a wrap whose front is half the way round, only its middle faces you: `readable` keeps the
   // logo, the name and the disc there (bands and grounds still run edge to edge).
   const mx = Math.max(m, (p.w * (1 - readable)) / 2);
-  const w = p.w - 2 * mx, h = p.h - 2 * m;
+  const w = p.w - 2 * mx, h = p.h - 2 * m - top - bottom;
   if (w < mm(10) || h < mm(10)) return out;
   const wide = p.w > p.h * 1.25;
   const left = look.layout === 'stack';
@@ -142,8 +147,8 @@ function hero(p: DielinePanel, c: Ctx, readable = 1): Element[] {
   const logoBoxH = stacked ? logoH * 1.55 : logoH;
   const logoW = Math.min(w * (left ? 0.62 : 0.78), logoH * (stacked ? 2.2 : 4.4));
   const sizeH = c.size ? descSize * 1.6 : 0;
-  const y0 = m + logoBoxH + h * 0.06;
-  const y1 = p.h - m - sizeH - h * 0.04;
+  const y0 = m + top + logoBoxH + h * 0.06;
+  const y1 = p.h - m - bottom - sizeH - h * 0.04;
   const stageH = Math.max(h * 0.3, y1 - y0);
   const stageC = y0 + stageH / 2;
   let nameW = w, nameH = stageH * 0.5, nameX = mx;
@@ -164,7 +169,7 @@ function hero(p: DielinePanel, c: Ctx, readable = 1): Element[] {
     nameH = bh * 0.52;
   } else if (look.layout === 'frame') {
     const fm = m * 0.55;
-    out.push(makeShape({ name: 'Frame', shape: 'rect', x: fm, y: fm, w: p.w - 2 * fm, h: p.h - 2 * fm, fill: null, stroke: c.pop, strokeWidth: clamp(Math.min(p.w, p.h) * 0.006, 0.5, 1.5), anchor: p.id, finish: look.foil ?? 'none' }));
+    out.push(makeShape({ name: 'Frame', shape: 'rect', x: fm, y: fm, w: p.w - 2 * fm, h: p.h - bottom - 2 * fm, fill: null, stroke: c.pop, strokeWidth: clamp(Math.min(p.w, p.h) * 0.006, 0.5, 1.5), anchor: p.id, finish: look.foil ?? 'none' }));
     out.push(makeRule({ name: 'Rule', x: cx - w * 0.12, y: stageC - stageH * 0.34, w: w * 0.24, h: 4, stroke: c.pop, strokeWidth: 0.75, anchor: p.id, finish: look.foil ?? 'none' }));
   } else if (look.layout === 'split') {
     const top = stageC + stageH * 0.08;
@@ -175,7 +180,7 @@ function hero(p: DielinePanel, c: Ctx, readable = 1): Element[] {
     out.push(makeLogo({ name: 'Watermark', variant: 'mark', x: p.w - s * 0.72, y: p.h - s * 0.8, w: s, h: s, color: c.pop, color2: c.bg, opacity: 0.22, anchor: p.id }));
   }
   // Logo.
-  out.push(makeLogo({ name: 'Logo', variant: stacked ? 'stacked' : 'lockup', x: left ? mx : cx - logoW / 2, y: m, w: logoW, h: logoBoxH, color: c.ink, anchor: p.id, finish: look.foil ?? 'none' }));
+  out.push(makeLogo({ name: 'Logo', variant: stacked ? 'stacked' : 'lockup', x: left ? mx : cx - logoW / 2, y: m + top, w: logoW, h: logoBoxH, color: c.ink, anchor: p.id, finish: look.foil ?? 'none' }));
   // Product name and descriptor in the stage. On a small label (a perfume's, a tube's) the
   // descriptor goes when it can't be set in two lines of 5 pt: shrunk further it crowded into the
   // size line and out of the disc, and the name has the stage to itself.
@@ -188,7 +193,7 @@ function hero(p: DielinePanel, c: Ctx, readable = 1): Element[] {
     tracking: look.caps ? 30 : -10, textTransform: look.caps ? 'uppercase' : 'none', fontSize: nameSize, leading: nameSize * 0.98,
   }, { name: 'Product name', anchor: p.id, autoFit: true, verticalAlign: withDesc ? 'bottom' : 'middle' }));
   if (withDesc) out.push(txt(desc, nameX, nameY + nameH + descSize * 0.5, nameW, descSize * 2.7, { ...descStyle, color: descInk }, { name: 'Descriptor', anchor: p.id, autoFit: true }));
-  if (c.size) out.push(txt(c.size, mx, p.h - m - sizeH, w, sizeH, { ...descStyle, fontSize: descSize * 0.85, weight: 500, tracking: 80, color: look.layout === 'split' ? c.pal.ink(c.pal.secondary) : c.ink }, { name: 'Size', anchor: p.id }));
+  if (c.size) out.push(txt(c.size, mx, p.h - m - bottom - sizeH, w, sizeH, { ...descStyle, fontSize: descSize * 0.85, weight: 500, tracking: 80, color: look.layout === 'split' ? c.pal.ink(c.pal.secondary) : c.ink }, { name: 'Size', anchor: p.id }));
   return out;
 }
 
@@ -869,9 +874,18 @@ export function designSurface(product: Product, surface: DielineSurface, input: 
       // other) are laid out in their reading frame and turned into place afterwards.
       const turn = p0.read === 90 || p0.read === 270 ? p0.read : 0;
       const p: DielinePanel = turn ? { ...p0, w: p0.h, h: p0.w } : p0;
+      // A coffee pouch's valve is sealed over the print near the top: the logo and the name start
+      // below it, so they aren't hidden under the valve.
+      const valve = !turn && tpl === 'pouch' ? surface.zones.find((z) => z.kind === 'nonprint' && /valve/i.test(z.label)) : undefined;
+      const below = valve ? Math.max(...valve.poly.map((q) => q.y)) - p.y + mm(2) - margin(p) : 0;
+      const top = below > 0 && below < p.h * 0.4 ? below : 0;
+      // Its foot folds into the bottom gusset: nothing there shows on the shelf.
+      const gusset = !turn && tpl === 'pouch' ? surface.zones.find((z) => z.kind === 'distortion' && /gusset/i.test(z.label)) : undefined;
+      const foot = gusset ? p.y + p.h - Math.min(...gusset.poly.map((q) => q.y)) : 0;
+      const bottom = foot > 0 && foot < p.h * 0.4 ? foot : 0;
       switch (roleOf(tpl, surface, p)) {
         // A standing squeeze tube's front is half the way round it, across the panel.
-        case 'hero': els.push(...hero(p, c, tpl === 'squeeze-tube' && !turn ? 0.62 : 1)); break;
+        case 'hero': els.push(...hero(p, c, tpl === 'squeeze-tube' && !turn ? 0.62 : 1, top, bottom)); break;
         case 'back': els.push(...back(p, c)); break;
         case 'side': els.push(...(tpl === 'can' && p.id === 'back-l' && hasNutrition(c) ? canNutrition(p, c) : side(p, c))); break;
         case 'lid': els.push(...lid(p, c)); break;

@@ -322,6 +322,8 @@ export const useStore = create<State>((set, get) => ({
       const fill = guessJarFill(`${brand.name} ${brandCopy(brand).descriptor} ${brand.tagline}`);
       if (fill) options = { ...options, fillKind: fill };
     }
+    // A roaster's pouch gets the one-way valve fresh beans need.
+    if (templateId === 'pouch' && options.valve === undefined && guessJarFill(`${get().project.brand.name} ${brandCopy(get().project.brand).descriptor} ${get().project.brand.tagline}`) === 'beans') options = { ...options, valve: true };
     const p = makeProduct(templateId, undefined, options);
     const count = get().project.products.filter((x) => x.template === templateId).length;
     if (count) p.name = `${p.name} ${count + 1}`;

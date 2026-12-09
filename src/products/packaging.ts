@@ -92,7 +92,11 @@ export function pouchGeometry(o: Opts) {
   // 150 mm gusset on an 80 mm pouch put its fold above the panel and squashed the 3D pouch flat).
   const maxG = Math.max(mm(10), Math.min(H * 0.45, H - (zip ? zipY + mm(12) : top + mm(20))));
   const G = Math.min(num(o, 'gusset', mm(40)), maxG);
-  return { W, H, G, side: mm(5), top, zip, zipY, notchY: mm(16) };
+  // A one-way degassing valve (coffee): a moulded disc heat-sealed over a pinhole, centred under the
+  // zipper. Smaller on a narrow pouch.
+  const valveR = Math.min(mm(11), W * 0.09);
+  const valve = bool(o, 'valve', false), valveY = (zip ? zipY : top) + mm(10) + valveR;
+  return { W, H, G, side: mm(5), top, zip, zipY, notchY: mm(16), valve, valveY, valveR };
 }
 
 export const POUCH_FILMS = [
@@ -115,6 +119,7 @@ function pouch(o: Opts): Dieline {
       zone('seal', 'Side seal', rectPoly(W - side, top, side, H - top)),
       zone('distortion', 'Bottom gusset (folds under)', rectPoly(side, H - G, W - 2 * side, G)),
     ];
+    if (g.valve && id === 'front') zones.push(zone('nonprint', 'Degassing valve (sealed over the print)', ellipsePoly(W / 2, g.valveY, g.valveR + mm(2), g.valveR + mm(2))));
     const folds = [fold(0, H - G, W, H - G, 'reverse')];
     if (g.zip) folds.push(fold(side, g.zipY, W - side, g.zipY, 'perf'));
     const notch = [{ x: 0, y: g.notchY - mm(2.5) }, { x: mm(3.5), y: g.notchY }, { x: 0, y: g.notchY + mm(2.5) }];
@@ -125,7 +130,7 @@ function pouch(o: Opts): Dieline {
       panels: [panel('panel', label, 0, 0, W, H, 'face', mm(8))],
       zones, dims: [dim(0, H, W, H, mm(8), `W ${fmtMm(W)}`), dim(W, 0, W, H, mm(8), `H ${fmtMm(H)}`), dim(W, H - G, W, H, mm(20), `Gusset ${fmtMm(G)}`)],
       substrate: film.color, defaultGround: ground,
-      notes: ['Seals, the zipper track and the tear notch stay clear of critical copy; the bottom of the panel folds into the gusset.'],
+      notes: ['Seals, the zipper track and the tear notch stay clear of critical copy; the bottom of the panel folds into the gusset.', ...(g.valve && id === 'front' ? [`The degassing valve (Ø ${fmtMm(g.valveR * 2)}) is sealed over the print, centred ${fmtMm(g.valveY)} from the top: keep copy off it.`] : [])],
     };
   };
   return {
@@ -145,6 +150,7 @@ export const POUCH_TEMPLATE: ProductTemplate = {
     { key: 'gusset', label: 'Bottom gusset', group: 'Size', kind: 'length', default: mm(40), min: mm(15), max: mm(150) },
     { key: 'zipper', label: 'Zipper', group: 'Construction', kind: 'toggle', default: true },
     { key: 'notch', label: 'Tear notches', group: 'Construction', kind: 'toggle', default: true },
+    { key: 'valve', label: 'Degassing valve (coffee)', group: 'Construction', kind: 'toggle', default: false },
     { key: 'film', label: 'Film', group: 'Material', kind: 'select', default: 'matte', choices: POUCH_FILMS.map((f) => ({ value: f.value, label: f.label })) },
   ],
   dieline: pouch,
