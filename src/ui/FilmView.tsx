@@ -21,7 +21,8 @@ import { SurfaceThumb } from './thumbs';
 import { cachedMockups, renderMockups, staleMockups } from '../render/book/mockups';
 import { importFiles } from './importFiles';
 import { importMedia, isAudioFile, isVideoFile, mediaUrl } from '../engine/media';
-import { cssFamily } from '../engine/fonts';
+import { cssFamily, useFontStore } from '../engine/fonts';
+import { logoPreviewSvg, logoVariantsOf, type LogoColourway } from '../export/logoPack';
 import { brandColors, onColor } from '../engine/generators/logo';
 import { MOTION_GROUNDS, MOTION_STYLES } from '../export/logoMotion';
 import {
@@ -690,10 +691,28 @@ function ClipThumb({ project, clip, still }: { project: Project; clip: ReelClip;
   }
   if (clip.kind === 'video') return url ? <video src={`${url}#t=${(clip.start ?? 0) + 0.1}`} muted preload="metadata" className={clsx(cls, 'object-cover')} /> : <div className={clsx(cls, 'bg-ink-800')} />;
   const ground = clip.kind === 'title' ? colors[clip.fill ?? 'neutral'] ?? colors.neutral : clip.ground === 'dark' ? '#16151a' : clip.ground === 'light' ? colors.background : colors.primary;
+  if (clip.kind === 'logo') return <LogoThumb project={project} ground={ground} colourway={clip.ground === 'dark' ? 'white' : clip.ground === 'light' ? 'full-colour' : 'on-primary'} className={cls} />;
   const text = clip.kind === 'title' ? (clip.title || project.brand.tagline || project.brand.name) : project.brand.name;
   return (
     <div className={clsx(cls, 'flex items-center justify-center px-2 text-center leading-tight')} style={{ background: ground, color: onColor(ground), fontFamily: cssFamily(project.brand.fonts.headline) }}>
-      <span className={clsx('line-clamp-3', clip.kind === 'logo' ? 'text-[13px] font-bold' : 'text-[10.5px] font-semibold')}>{text}</span>
+      <span className="line-clamp-3 text-[10.5px] font-semibold">{text}</span>
+    </div>
+  );
+}
+
+/** A logo clip as the sting opens: the stacked logo (mark over name) on its ground, not the name in plain type. */
+function LogoThumb({ project, ground, colourway, className }: { project: Project; ground: string; colourway: LogoColourway; className: string }) {
+  const version = useFontStore((s) => s.version);
+  const pv = useMemo(() => {
+    const variants = logoVariantsOf(project);
+    const variant = (variants.find((v) => v.id === 'stacked') ?? variants[0]).id;
+    try { return logoPreviewSvg(project, variant, colourway); } catch { return null; }
+  }, [project.brand, project.assets, colourway, version]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className={clsx(className, 'flex items-center justify-center')} style={{ background: ground }}>
+      {pv
+        ? <svg viewBox={`${pv.box.x} ${pv.box.y} ${pv.box.w} ${pv.box.h}`} className="h-[70%] w-[80%]" preserveAspectRatio="xMidYMid meet" aria-hidden><g dangerouslySetInnerHTML={{ __html: pv.markup }} /></svg>
+        : <span className="text-[13px] font-bold" style={{ color: onColor(ground), fontFamily: cssFamily(project.brand.fonts.headline) }}>{project.brand.name}</span>}
     </div>
   );
 }
