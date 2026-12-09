@@ -1096,8 +1096,9 @@ export class ProductScene {
       }
     }
     const hidden: Object3D[] = [this.ground, this.contact.group];
-    // Raster stand-ins that only cast shadows (garment hem caps) would be solid to the tracer.
-    this.scene.traverse((x) => { if (x.userData.shadowOnly) hidden.push(x); });
+    // Raster stand-ins that only cast shadows (garment hem caps) would be solid to the tracer, and
+    // live-only touches (a beer's rising bubbles, instanced) it can't take.
+    this.scene.traverse((x) => { if (x.userData.shadowOnly || x.userData.liveOnly) hidden.push(x); });
     // Raster tricks with a physical twin for the tracer (a frame's glass: an additive reflection
     // live, thin transmissive glass in the photo).
     this.scene.traverse((x) => {

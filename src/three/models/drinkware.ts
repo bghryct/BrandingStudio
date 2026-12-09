@@ -3,7 +3,7 @@
  * snap-on lid, optional kraft sleeve) and a ceramic mug (glazed body, sublimation wrap that stops
  * short of the handle, coloured interior and handle).
  */
-import { BackSide, CanvasTexture, CatmullRomCurve3, CircleGeometry, Color, DoubleSide, FrontSide, Group, InstancedMesh, Matrix4, MeshPhysicalMaterial, NoColorSpace, RepeatWrapping, SphereGeometry, SRGBColorSpace, TubeGeometry, Vector3 } from 'three';
+import { BackSide, BufferGeometry, CanvasTexture, Float32BufferAttribute, CatmullRomCurve3, CircleGeometry, Color, DoubleSide, FrontSide, Group, InstancedMesh, Matrix4, MeshPhysicalMaterial, NoColorSpace, RepeatWrapping, SphereGeometry, SRGBColorSpace, TubeGeometry, Vector3 } from 'three';
 import { liquidMaterial, polishedGlass } from '../glass/materials';
 import { outOfGlass } from './bottle';
 import { createCanvas, context2d } from '../texutil';
@@ -240,6 +240,9 @@ export function buildPint(input: ModelInput): ProductModel {
     const mesh = bag.mesh(revolve(live, 128), glass, group);
     mesh.userData.photoGeometry = bag.add(revolve(prof, 128));
   } else bag.mesh(revolve(prof, 128), glass, group);
+  // Condensation (the Ice cold look) beads where the cold beer is, up to the head.
+  const dewProf: [number, number][] = [];
+  for (let i = 0; i <= 40; i++) { const y = (top * i) / 40; dewProf.push([y, rAt(y)]); }
 
   // The pour: the beer as a volume (deep in the middle, light at the rim), a head of foam domed a
   // little under the rim, and in the lighter beers streams of bubbles rising from the base.
@@ -278,6 +281,7 @@ export function buildPint(input: ModelInput): ProductModel {
         }
       }
       inst.castShadow = false;
+      inst.userData.liveOnly = true;
       group.add(inst);
     }
   }
@@ -290,12 +294,46 @@ export function buildPint(input: ModelInput): ProductModel {
   const geo = revolve(band, 160, uv);
   const mat = printMaterial({ side: FrontSide, bumpScale: 0.4 });
   outOfGlass(mat);
-  bag.mesh(geo, mat, group, false);
+  const bandMesh = bag.mesh(geo, mat, group, false);
   const under = printMaterial({ side: BackSide, bumpScale: 0.4 });
-  bag.mesh(geo, under, group, false);
+  // The tracer sees both faces of the band itself (its twin below): the underside is live-only.
+  bag.mesh(geo, under, group, false).userData.liveOnly = true;
+  let twin: MeshPhysicalMaterial | null = null, inkGeo: BufferGeometry | null = null;
+  // The photo's band: only the cells of a fine grid that carry ink. A whole band round the glass,
+  // however clear, upset the tracer's paths through the glass and the beer (a veil over the band
+  // and a darker beer above and below it).
+  const inkOnly = (alpha: HTMLCanvasElement | OffscreenCanvas): BufferGeometry | null => {
+    const W = alpha.width, Hh = alpha.height;
+    const data = (alpha.getContext('2d') as CanvasRenderingContext2D | null)?.getImageData(0, 0, W, Hh).data;
+    if (!data) return null;
+    const at = (u: number, v: number) => data[4 * (Math.min(Hh - 1, Math.max(0, Math.floor((1 - v) * Hh))) * W + Math.min(W - 1, Math.max(0, Math.floor(u * W)))) + 1] / 255; // an alpha map's coverage is its green
+    const NU = 480, NV = 80, pos: number[] = [], nrm: number[] = [], uvs: number[] = [];
+    const vert = (f: number, t: number) => {
+      const y = g.y0 + (g.y1 - g.y0) * t, r = rAt(y) + mm(0.06), phi = -Math.PI + 2 * Math.PI * f;
+      const [u, v] = uv(f, 0, y);
+      pos.push(r * Math.sin(phi), y, r * Math.cos(phi)); nrm.push(Math.sin(phi), 0, Math.cos(phi)); uvs.push(u, v);
+    };
+    for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) {
+      const f0 = i / NU, f1 = (i + 1) / NU, t0 = j / NV, t1 = (j + 1) / NV;
+      let ink = 0;
+      for (const [f, t] of [[f0, t0], [f1, t0], [f0, t1], [f1, t1], [(f0 + f1) / 2, (t0 + t1) / 2]]) {
+        const [u, v] = uv(f, 0, g.y0 + (g.y1 - g.y0) * t);
+        ink = Math.max(ink, u >= 0 && u <= 1 && v >= 0 && v <= 1 ? at(u, v) : 0);
+      }
+      if (ink < 0.05) continue;
+      vert(f0, t0); vert(f1, t0); vert(f1, t1);
+      vert(f0, t0); vert(f1, t1); vert(f0, t1);
+    }
+    if (!pos.length) return null;
+    const geo = new BufferGeometry();
+    geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new Float32BufferAttribute(nrm, 3));
+    geo.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
+    return geo;
+  };
   return {
     group,
-    info: { rollRadius: g.rTop },
+    info: { rollRadius: g.rTop, ...(beer ? { dew: { profile: dewProf, y0: mm(5), y1: yL, materials: [glass, mat] } } : {}) },
     pose: () => undefined,
     applyTextures(tex) {
       const t = tex[s.id];
@@ -312,7 +350,19 @@ export function buildPint(input: ModelInput): ProductModel {
         if (deco === 'etched') { m.map = null; m.color.set('#eef3f4'); m.opacity = 0.75; m.roughness = 1; }
         m.needsUpdate = true;
       }
+      // The photo's band: no transmission of its own and cut by its alpha, so the clear glass
+      // between the ink is clear (as traced, the live material's trace of transmission veiled the
+      // beer behind the whole band).
+      twin?.dispose(); inkGeo?.dispose();
+      twin = mat.clone();
+      twin.transmission = 0; twin.side = DoubleSide; twin.transparent = true; twin.alphaTest = 0.5; twin.alphaHash = false;
+      if (deco === 'etched') { twin.alphaTest = 0.02; twin.opacity = 0.8; }
+      bandMesh.userData.photoMaterial = twin;
+      inkGeo = c.alpha?.image ? inkOnly(c.alpha.image as HTMLCanvasElement) : null;
+      bandMesh.userData.photoGeometry = inkGeo ?? undefined;
+      // No ink at all: the photo leaves the band out.
+      bandMesh.userData.liveOnly = !inkGeo;
     },
-    dispose: () => bag.dispose(),
+    dispose: () => { twin?.dispose(); inkGeo?.dispose(); bag.dispose(); },
   };
 }
