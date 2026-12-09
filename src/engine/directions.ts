@@ -34,7 +34,10 @@ export const CATEGORIES: { id: string; label: string; starter: string }[] = [
 
 export interface Direction {
   id: string;
+  /** The concept's name, as a studio names the routes it presents ("High ground"). */
   title: string;
+  /** The personality it answers ("Natural", or "Bold × Calm" for a blend). */
+  mood: string;
   why: string;
   kit: BrandKit;
 }
@@ -153,6 +156,12 @@ const FONT_NAMES: Record<string, string> = {
   'madimi-one': 'Madimi One', cinzel: 'Cinzel', 'space-grotesk': 'Space Grotesk', inter: 'Inter', 'ibm-plex-mono': 'IBM Plex Mono',
 };
 const MARK_NAMES: Partial<Record<LogoMark, string>> = { none: 'a pure wordmark', ring: 'an orbit', circle: 'a monogram circle', square: 'a monogram square' };
+/** A name for a route, from its mark: what a studio would call the concept when it presents it. */
+const CONCEPTS: Record<LogoMark, string> = {
+  circle: 'Full circle', leaf: 'Fresh leaf', wave: 'High tide', star: 'North star', drop: 'Rainfall', bolt: 'Live wire', sun: 'Morning sun',
+  diamond: 'Cut glass', arch: 'Archway', square: 'Square one', hexagon: 'Honeycomb', shield: 'The crest', mountain: 'High ground', flower: 'In bloom',
+  flame: 'Slow burn', crown: 'Coronation', heart: 'Soft spot', ring: 'Orbit', spark: 'First spark', none: 'Pure type',
+};
 const article = (w: string) => (/^[aeiou]/i.test(w) ? 'an' : 'a');
 
 /** Three directions for a name and one or two personality words. */
@@ -194,9 +203,12 @@ export function brandDirections(input: { name: string; personalities: Personalit
     const label = PERSONALITIES.find((p) => p.id === trait)!.label;
     const markName = MARK_NAMES[mark] ?? `${article(mark)} ${mark} mark`;
     const lum = luminance(roles.primary);
+    const concept = CONCEPTS[mark] ?? label;
     out.push({
       id: `${trait}-${i}`,
-      title: i === 2 && traits.length === 2 ? `${label} × ${PERSONALITIES.find((p) => p.id === traits[1])!.label}` : i > 0 && traits.length === 1 ? `${label}, another way` : label,
+      // Marks run out only in long rounds: a repeat takes its colour to stay apart.
+      title: out.some((o) => o.title === concept) ? `${concept}, ${pal[0].name.toLowerCase()}` : concept,
+      mood: i === 2 && traits.length === 2 ? `${label} × ${PERSONALITIES.find((p) => p.id === traits[1])!.label}` : label,
       why: `${pal[0].name}${lum < 0.08 ? ' as a deep ground' : ''} ${DESCRIBE[scheme]}; ${FONT_NAMES[fonts[0]] ?? fonts[0]}${caps ? ' in spaced capitals' : ''} over ${FONT_NAMES[fonts[1]] ?? fonts[1]}; ${markName}.`,
       kit,
     });

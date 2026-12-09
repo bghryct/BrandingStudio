@@ -42,8 +42,9 @@ function DirectionCard({ d, onPick, busy }: { d: Direction; onPick: () => void; 
       </div>
       <div className="flex h-6">{kit.palette.map((s) => <span key={s.id} title={`${s.name} ${s.hex}`} className="flex-1" style={{ background: s.hex }} />)}</div>
       <div className="flex flex-1 flex-col p-3">
-        <div className="flex items-baseline gap-2">
-          <span className="text-[13px] font-semibold text-ink-100">{d.title}</span>
+        <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-rubric">{d.mood}</div>
+        <div className="mt-0.5 flex items-baseline gap-2">
+          <span className="text-[14px] font-semibold text-ink-100">{d.title}</span>
           <span className="truncate text-[10.5px] text-ink-500">{kit.palette.slice(0, 3).map((s) => s.name).join(' · ')}</span>
         </div>
         <div className="mt-2 flex items-baseline gap-2 text-ink-200">
@@ -96,7 +97,7 @@ export function DirectionsFlow({ onDone }: { onDone: () => void }) {
       const trait = (d.id.split('-')[0] as Personality) || 'bold';
       await redesignAllProducts(LOOK[trait] ?? 'citrus');
       s.setView('identity');
-      s.notify(`${kit.name}: ${d.title.toLowerCase()} direction, with ${project.products.length} products designed. Refine anything here.`);
+      s.notify(`${kit.name}: the “${d.title}” direction (${d.mood.toLowerCase()}), with ${project.products.length} products designed. Refine anything here.`);
       onDone();
     } finally {
       setBusy(false);
