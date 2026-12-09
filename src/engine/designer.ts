@@ -21,6 +21,7 @@ import { noodleGeometry } from '../products/noodles';
 import { squeezeGeometry } from '../products/squeeze';
 import { jarGeometry } from '../products/packaging';
 import { perfumeCapacity } from '../products/perfume';
+import { copyForVariant } from '../model/variants';
 import { envelopeGeometry, envelopeReturnBox, greetingGeometry, stickerGeometry, swingTagGeometry } from '../products/stationery';
 import { designPromo, PROMO_TEMPLATES } from './promoDesigner';
 import { designMenu, designBoardBack, designSign } from './environmentDesigner';
@@ -967,7 +968,9 @@ export function designSurface(product: Product, surface: DielineSurface, input: 
 }
 
 /** Design every surface of a product (replaces its artwork). */
-export function designProduct(product: Product, input: DesignInput): Record<string, SurfaceArt> {
+export function designProduct(product: Product, input0: DesignInput): Record<string, SurfaceArt> {
+  // A product name can carry its own descriptor ("Pils — Czech-style lager"): this product's.
+  const input = { ...input0, copy: copyForVariant(input0.copy, input0.variant) };
   const out: Record<string, SurfaceArt> = {};
   for (const s of dielineOf(product).surfaces) out[s.id] = designSurface(product, s, input);
   return out;

@@ -409,8 +409,13 @@ export type LogoMark = 'circle' | 'leaf' | 'wave' | 'star' | 'drop' | 'bolt' | '
 
 /** The brand's words, used by every generated design (packaging, print, posts, the brand book). */
 export interface BrandCopy {
-  /** Product, flavour or range names: one per product, in order. */
+  /**
+   * Product, flavour or range names: one per product, in order. A name may say what that product
+   * is after a dash ("Pils — Czech-style lager"); see model/variants.
+   */
   variants: string[];
+  /** Each name's own descriptor, in the same order ('' = the brand's descriptor); see model/variants. */
+  variantDescriptors?: string[];
   /** What the product is, in a few words ("Sparkling citrus water"). */
   descriptor: string;
   /** A short story for backs of packs, posts and posters. */

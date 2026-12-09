@@ -1,3 +1,4 @@
+import { copyForVariant } from '../model/variants';
 import React, { useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { ArrowRight, Check, Plus, RotateCcw, Shuffle, Stamp, Trash, Upload, Wand2, X } from 'lucide-react';
@@ -343,7 +344,7 @@ function CopyPreview({ kit, copy }: { kit: BrandKit; copy: BrandCopy }) {
   const head = cssFamily(kit.fonts.headline), body = cssFamily(kit.fonts.body), accent = cssFamily(kit.fonts.accent);
   return (
     <div className="flex h-full min-h-[300px] flex-col rounded-xl border border-ink-700 p-5" style={{ background: bg, color: ink }}>
-      <div className="text-[9.5px] uppercase tracking-[0.22em] opacity-70" style={{ fontFamily: body }}>{copy.descriptor}</div>
+      <div className="text-[9.5px] uppercase tracking-[0.22em] opacity-70" style={{ fontFamily: body }}>{copyForVariant(copy, 0).descriptor}</div>
       <div className="mt-1 text-[28px] font-bold leading-[1.05] tracking-tight" style={{ fontFamily: head, color: luminance(hi) > 0.8 ? ink : hi }}>{copy.variants[0] ?? kit.name}</div>
       <div className="mt-1 text-[10.5px] opacity-70" style={{ fontFamily: body }}>{copy.variants.slice(1, 4).join('  ·  ')}</div>
       {/* Blackletter and script capitals don't run together: those faces set the claim as written. */}
@@ -377,8 +378,8 @@ function CopyCard({ kit, onRedesign, productCount }: { kit: BrandKit; onRedesign
     }>
       <div className="grid gap-4 lg:grid-cols-[1fr_1fr_300px]" onFocusCapture={() => s().checkpoint()}>
         <div className="space-y-2.5">
-          <TextInput label="Product names · one per line" multiline rows={4} value={(own.variants ?? []).join('\n')} placeholder={sug.variants.join('\n')} onChange={(v) => set((c) => { c.variants = v.split('\n'); })} />
-          <TextInput label="What it is" {...text('descriptor')} />
+          <TextInput label="Product names · one per line" hint="Add what one is after a dash: “Pils — Czech-style lager”" multiline rows={4} value={(own.variants ?? []).join('\n')} placeholder={sug.variants.join('\n')} onChange={(v) => set((c) => { c.variants = v.split('\n'); })} />
+          <TextInput label="What it is" hint={copy.variantDescriptors?.some(Boolean) ? 'For the brand, and any product without its own above.' : undefined} {...text('descriptor')} />
           <TextInput label="Claim or slogan" {...text('claim')} />
           <TextInput label="Story" multiline rows={4} {...text('blurb')} />
         </div>

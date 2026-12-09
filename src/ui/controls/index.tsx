@@ -291,8 +291,8 @@ export function Segmented<T extends string>({ value, options, onChange, size = '
   );
 }
 
-export function TextInput({ label, value, onChange, placeholder, multiline, rows = 3, className, mono }: {
-  label?: string; value: string; onChange: (v: string) => void; placeholder?: string; multiline?: boolean; rows?: number; className?: string; mono?: boolean;
+export function TextInput({ label, hint, value, onChange, placeholder, multiline, rows = 3, className, mono }: {
+  label?: string; hint?: string; value: string; onChange: (v: string) => void; placeholder?: string; multiline?: boolean; rows?: number; className?: string; mono?: boolean;
 }) {
   const cls = clsx('w-full rounded-[5px] border border-ink-700 bg-ink-900 px-2 text-[11.5px] text-ink-100 outline-none focus:border-ink-400', mono && 'font-mono');
   return (
@@ -301,6 +301,7 @@ export function TextInput({ label, value, onChange, placeholder, multiline, rows
       {multiline
         ? <textarea className={clsx(cls, 'mt-0.5 py-1.5 leading-relaxed scroll-thin')} rows={rows} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
         : <input className={clsx(cls, 'mt-0.5 h-7')} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />}
+      {hint && <span className="mt-1 block text-[10.5px] leading-snug text-ink-500">{hint}</span>}
     </label>
   );
 }

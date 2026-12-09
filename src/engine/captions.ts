@@ -5,6 +5,7 @@
  * its page title and meta description; an email header a subject line and preheader; display ads
  * Google's headline and description sizes. Each part carries the platform's length limit.
  */
+import { copyForVariant } from '../model/variants';
 import type { Product, Project } from '../model/types';
 import { brandCopy } from '../model/brands';
 import { optionsOf } from '../products';
@@ -59,9 +60,10 @@ export const variantIndex = (p: Product) => {
 /** The words for one post, by platform. */
 export function captionFor(project: Project, product: Product): CaptionPart[] {
   const kit = project.brand;
-  const copy = brandCopy(kit);
-  const f = socialFormat(optionsOf(product));
   const k = variantIndex(product);
+  // The post's product: its own descriptor, if its name line gives one.
+  const copy = copyForVariant(brandCopy(kit), k);
+  const f = socialFormat(optionsOf(product));
   const name = kit.name.trim() || 'Our brand';
   const variant = copy.variants.length ? copy.variants[k % copy.variants.length] : name;
   const claim = copy.claim.trim() || kit.tagline.trim() || name;

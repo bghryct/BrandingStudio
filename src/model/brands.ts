@@ -3,6 +3,7 @@
  * logo mark), product copy, a visual "look" for the generative designer, and the product range
  * the brand would typically launch with.
  */
+import { splitNames } from './variants';
 import type { BrandCopy, BrandKit, OptionValue, PatternKind, Swatch } from './types';
 import { mm } from './units';
 
@@ -89,8 +90,8 @@ export const BRAND_PRESETS: BrandPreset[] = [
       propagate: true,
     },
     copy: {
-      variants: ['Harbour Blend', 'Ethiopia Guji', 'Colombia Huila', 'Night Shift'],
-      descriptor: 'Whole bean · medium roast',
+      variants: ['Harbour Blend — Whole bean · medium roast', 'Ethiopia Guji — Whole bean · light roast', 'Colombia Huila — Whole bean · medium roast', 'Night Shift — Whole bean · dark roast'],
+      descriptor: 'Whole bean coffee',
       blurb: 'Roasted in small batches on the harbour front. Notes of stone fruit, cocoa and toasted almond. Brew it slowly.',
       ingredients: '100% arabica coffee. Roasted on 14.10. Best before 14.04. Store cool and dry; reseal after opening. Net wt 250 g.',
       web: 'nordhavn.example', claim: 'Roasted to order',
@@ -159,8 +160,8 @@ export const BRAND_PRESETS: BrandPreset[] = [
       propagate: true,
     },
     copy: {
-      variants: ['Rosehip Night Balm', 'Calendula Cleanser', 'Sea Fennel Serum', 'Oat Body Butter'],
-      descriptor: 'Restoring face balm',
+      variants: ['Rosehip Night Balm — Restoring face balm', 'Calendula Cleanser — Gentle cream cleanser', 'Sea Fennel Serum — Brightening face serum', 'Rosehip Face Oil — Nourishing face oil'],
+      descriptor: 'Small-batch skincare',
       blurb: 'A rich balm of cold-pressed rosehip, calendula and shea that melts into the skin overnight. Free from synthetic fragrance.',
       ingredients: 'Butyrospermum parkii butter, Rosa canina fruit oil, Calendula officinalis flower extract, tocopherol, Helianthus annuus seed oil. 60 ml.',
       web: 'verdant.example', claim: 'Vegan · cruelty free',
@@ -171,10 +172,10 @@ export const BRAND_PRESETS: BrandPreset[] = [
       { template: 'jar', name: 'Balm jar', options: { lid: 'wood', fillKind: 'cream', contents: '#e9d6b8', stock: 'white' } },
       { template: 'squeeze-tube', name: 'Cleanser tube', options: { size: '100', finish: 'soft', cap: 'flip', capColor: 'white' } },
       { template: 'bottle', name: 'Face serum', options: { shape: 'boston', glass: 'amber', liquidColor: '#e2b45c', closure: 'dropper', closureColor: '#c9a456', closureFinish: 'metallic', bulbColor: '#1d1d1f', frontW: mm(40), frontH: mm(34), frontY: mm(9), backW: mm(34), backH: mm(30), backY: mm(11), neckLabel: false } },
-      { template: 'tuck-reverse', name: 'Serum carton', options: { length: mm(45), width: mm(45), depth: mm(120), board: 'sbs' } },
       { template: 'bottle', name: 'Apothecary oil', options: { shape: 'apothecary', glass: 'amber', liquidColor: '#c8862a', frontW: mm(84), frontH: mm(62), frontY: mm(18), backW: mm(70), backH: mm(50), backY: mm(24), neckLabel: false } },
       { template: 'tube', name: 'Gift tube', options: { material: 'white' } },
       { template: 'tote', name: 'Linen tote', options: { fabric: 'natural' } },
+      { template: 'tuck-reverse', name: 'Serum carton', options: { length: mm(45), width: mm(45), depth: mm(120), board: 'sbs' } },
     ],
   },
   {
@@ -195,8 +196,8 @@ export const BRAND_PRESETS: BrandPreset[] = [
       propagate: true,
     },
     copy: {
-      variants: ['West Coast IPA', 'Hazy Pale', 'Night Porter', 'Pils'],
-      descriptor: 'India pale ale · 6.4% abv',
+      variants: ['West Coast IPA — India pale ale · 6.4% abv', 'Hazy Pale — Hazy pale ale · 5.2% abv', 'Night Porter — Robust porter · 5.8% abv', 'Pils — Czech-style pilsner · 4.8% abv'],
+      descriptor: 'Independent craft beer',
       blurb: 'Brewed with Citra, Mosaic and Simcoe, dry hopped twice. Big pine and grapefruit, clean bitter finish.',
       ingredients: 'Water, barley malt, oats, hops, yeast. Contains gluten (barley, oats). 6.4% vol. 473 ml.',
       web: 'hopline.example', claim: 'Independent & local',
@@ -284,17 +285,19 @@ const filled = (v: unknown): v is string => typeof v === 'string' && v.trim() !=
 export function brandCopy(kit: BrandKit): BrandCopy {
   const base = suggestedBrandCopy(kit);
   const own = kit.copy;
-  if (!own) return base;
+  if (!own) return splitNames(base);
   const variants = Array.isArray(own.variants) ? own.variants.filter(filled).map((v) => v.trim()) : [];
   const ct = own.contact;
   const pick = (k: 'descriptor' | 'blurb' | 'ingredients' | 'web' | 'claim') => (filled(own[k]) ? own[k]!.trim() : base[k]);
   const contact = { ...base.contact };
   if (ct) for (const k of ['name', 'title', 'phone', 'email', 'address'] as const) if (filled(ct[k])) contact[k] = ct[k].trim();
-  return {
+  // A name's own descriptor ("Pils — Czech-style lager") goes alongside it: each design of that
+  // product takes it (designProduct); everything that lists the names gets just the names.
+  return splitNames({
     variants: variants.length ? variants : base.variants,
     descriptor: pick('descriptor'), blurb: pick('blurb'), ingredients: pick('ingredients'), web: pick('web'), claim: pick('claim'),
     contact,
-  };
+  });
 }
 
 /** Only the copy that is really the brand's (its own words, or a starter brand's): no defaults. */
