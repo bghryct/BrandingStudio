@@ -509,6 +509,8 @@ export interface Asset {
   src: string;
   width: number;
   height: number;
+  /** Made by the app (a 3D shot placed on a post), not uploaded: kept out of the client's library. */
+  generated?: boolean;
 }
 
 export interface UploadedFontMeta {

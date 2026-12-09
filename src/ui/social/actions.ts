@@ -9,7 +9,7 @@ import { designProduct, type DesignInput } from '../../engine/designer';
 import { preparePromoFonts, promoFamily } from '../../engine/promoDesigner';
 import { placeShot, shotTarget } from '../../engine/promo/shot';
 import { BRAND_PRESETS, brandCopy, type BrandPreset } from '../../model/brands';
-import { SOCIAL_FORMATS, socialFormat, type SocialFormat } from '../../products/social';
+import { SOCIAL_FORMATS, SOCIAL_KIT, socialFormat, type SocialFormat } from '../../products/social';
 import { dielineOf, getTemplate, optionsOf } from '../../products';
 import { uid } from '../../lib/random';
 import { exportSocialImage } from '../../export/social';
@@ -163,7 +163,7 @@ export async function addProductShot(postId: string, sourceId: string, o: { hist
   const { renderProductStill } = await import('../../three/offscreen');
   const still = await renderProductStill(project, src, w, h, { transparent: true, angle: 18 });
   const cut = cropToContent(still);
-  const asset: Asset = { id: uid('img'), kind: 'image', name: `${src.name} · 3D shot`, mime: 'image/png', src: cut.toDataURL('image/png'), width: cut.width, height: cut.height };
+  const asset: Asset = { id: uid('img'), kind: 'image', name: `${src.name} · 3D shot`, mime: 'image/png', src: cut.toDataURL('image/png'), width: cut.width, height: cut.height, generated: true };
   // The post may have changed while the shot rendered: place it into the current design.
   const now = s().project.products.find((x) => x.id === postId);
   if (!now) return;
@@ -229,3 +229,28 @@ export function stageCasting(project: Project, postIds: string[]): { postId: str
   }
   return out;
 }
+
+/**
+ * Add the social media kit (ten formats, one undo step), then render the brand's own products onto
+ * the posts built round a product stage; the shots fold into the kit's undo step.
+ */
+export async function addSocialKit(look: string, o: {
+  onAdded?: (ids: string[], shots: number) => void;
+  mark?: (postId: string, text: string | null) => void;
+  onError?: (e: unknown) => void;
+} = {}): Promise<string[]> {
+  const ids = await addFormats(SOCIAL_KIT, look);
+  const cast = stageCasting(s().project, ids);
+  o.onAdded?.(ids, cast.length);
+  for (const c of cast) {
+    o.mark?.(c.postId, 'Rendering the 3D shot…');
+    try { await addProductShot(c.postId, c.sourceId, { history: false }); }
+    catch (e) { o.onError?.(e); }
+    finally { o.mark?.(c.postId, null); }
+  }
+  return ids;
+}
+
+/** The notice for a kit just added. */
+export const kitAddedNote = (n: number, shots: number) =>
+  `Social media kit added: ${n} formats designed from your brand kit${shots ? `; ${shots === 1 ? 'one gets' : `${shots} get`} a 3D shot of your products` : ''}. ⌘Z to undo.`;

@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import {
-  PenTool, Palette, BookOpen, Printer, Layers, Rotate3d, Clapperboard, Megaphone, FileCode2, Boxes, Globe, Presentation, PackageCheck, Images,
+  PenTool, Palette, BookOpen, Printer, Layers, Rotate3d, Clapperboard, Megaphone, FileCode2, Boxes, Globe, Presentation, PackageCheck, Images, LoaderCircle,
 } from 'lucide-react';
+import { addSocialKit, defaultLook, kitAddedNote } from './social/actions';
 import type { Product, Project } from '../model/types';
 import type { VideoSupport } from '../export/video';
 import { useStore } from '../store/store';
@@ -304,9 +305,9 @@ export default function DeliverView() {
 
             {/* 08 Social */}
             <Card n="08" icon={<Megaphone size={15} />} title="Social" files={byGroup.social} on={plan.social.on} onToggle={(on) => set('social', { on })}
-              desc="Posts, stories, covers and banners at each platform's exact pixel size, double size for retina screens, and a motion version of each for stories, reels and video feeds.">
-              <ProductPicker {...picker('social', social)}
-                empty={<div className="space-y-2"><div>No social posts yet. Add a social media kit in the Social view, then come back.</div><Button onClick={() => useStore.getState().setView('social')}><Megaphone size={13} /> Open Social</Button></div>} />
+              desc="Posts, stories, covers and banners at each platform's exact pixel size, double size for retina screens, and a motion version of each for stories, reels and video feeds."
+              disabledNote={social.length ? undefined : <SocialKitOffer onAdded={() => set('social', { on: true })} />}>
+              <ProductPicker {...picker('social', social)} empty={<SocialKitOffer onAdded={() => set('social', { on: true })} />} />
               {social.length > 0 && (
                 <div className="flex flex-wrap gap-x-8 gap-y-3">
                   <Field label="Formats">
@@ -363,6 +364,30 @@ export default function DeliverView() {
         onDownload={() => { if (run?.result) downloadResult(run.result); }}
         onReset={() => useDeliverRun.getState().set(null, null)}
       />
+    </div>
+  );
+}
+
+/** A brand with no posts yet: design the social media kit from here, with the products on it in 3D. */
+function SocialKitOffer({ onAdded }: { onAdded: () => void }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const notify = useStore.getState().notify;
+  const add = async () => {
+    setBusy('Designing ten formats…');
+    try {
+      await addSocialKit(defaultLook(useStore.getState().project), {
+        onAdded: (ids, shots) => { onAdded(); notify(kitAddedNote(ids.length, shots)); if (shots) setBusy('Rendering your products onto them…'); },
+        onError: (e) => notify(`The 3D shot could not be rendered: ${(e as Error)?.message ?? e}`, 'error'),
+      });
+    } catch (e) { notify(`The kit could not be added: ${(e as Error)?.message ?? e}`, 'error'); }
+    finally { setBusy(null); }
+  };
+  return (
+    <div className="flex items-center gap-3 rounded-lg border border-dashed border-ink-700 px-3 py-3 text-left">
+      <p className="min-w-0 flex-1 text-[11.5px] leading-snug text-ink-400">No posts yet. The social media kit designs ten formats from the brand kit, for Instagram, TikTok, Facebook, X, LinkedIn, YouTube, Pinterest, link previews and email, with your products on them in 3D.</p>
+      <Button variant="primary" onClick={() => void add()} disabled={!!busy} className="shrink-0">
+        {busy ? <><LoaderCircle size={13} className="animate-spin" /> {busy}</> : <><Megaphone size={13} /> Add the social media kit</>}
+      </Button>
     </div>
   );
 }

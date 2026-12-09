@@ -82,11 +82,11 @@ export interface PackagePlan {
   source: { on: boolean };
 }
 
-/** What the library holds: uploaded pictures, and uploaded video and audio. */
+/** What the library holds: uploaded pictures, and uploaded video and audio (not the app's own 3D shots). */
 export function libraryOf(project: Project) {
   const media = project.media ?? [];
   return {
-    images: Object.values(project.assets ?? {}).filter((a) => a && typeof a.src === 'string' && a.src),
+    images: Object.values(project.assets ?? {}).filter((a) => a && typeof a.src === 'string' && a.src && !a.generated && !/ · 3D shot$/.test(a.name)),
     footage: media.filter((m) => m.kind === 'video'),
     music: media.filter((m) => m.kind === 'audio'),
   };

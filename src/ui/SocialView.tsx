@@ -13,7 +13,7 @@ import { EmptyState } from './social/EmptyState';
 import { FormatPicker, GROUPS } from './social/FormatPicker';
 import { Popover, MenuItem, MenuLabel } from './social/Popover';
 import {
-  addFormats, addProductShot, defaultLook, downloadAll, downloadPost, formatOf, isSocial, openInDesign, redesign, restyleAll, stageCasting, variantOf,
+  addFormats, addProductShot, addSocialKit, defaultLook, downloadAll, downloadPost, formatOf, isSocial, kitAddedNote, openInDesign, redesign, restyleAll, variantOf,
 } from './social/actions';
 
 const LOOKS = BRAND_PRESETS.map((b) => ({ value: b.id, label: `Look: ${b.label}` }));
@@ -52,14 +52,11 @@ export default function SocialView() {
 
   const addKit = async () => {
     try {
-      const ids = await addFormats(SOCIAL_KIT, look);
-      // Posts built round a product stage get the brand's own products on it, in 3D.
-      const cast = stageCasting(s().project, ids);
-      s().notify(`Social media kit added: ${ids.length} formats designed from your brand kit${cast.length ? `; ${cast.length === 1 ? 'one gets' : `${cast.length} get`} a 3D shot of your products` : ''}. ⌘Z to undo.`);
-      for (const c of cast) {
-        mark(c.postId, 'Rendering the 3D shot…');
-        try { await addProductShot(c.postId, c.sourceId, { history: false }); } catch (e) { fail('The 3D shot could not be rendered', e); } finally { mark(c.postId, null); }
-      }
+      await addSocialKit(look, {
+        onAdded: (ids, shots) => s().notify(kitAddedNote(ids.length, shots)),
+        mark,
+        onError: (e) => fail('The 3D shot could not be rendered', e),
+      });
     } catch (e) { fail('The kit could not be added', e); }
   };
   const addOne = async (id: string) => {
