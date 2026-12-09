@@ -205,9 +205,35 @@ export function nameOnPack(product: Product, names: string[]): string {
   return [...names].sort((a, b) => b.length - a.length).find((n) => n.trim() && texts.some((t) => t.includes(n.toLowerCase()))) ?? '';
 }
 
+/** The first line of a product's artwork named `name`, a line set in two read as one. */
+function lineOnPack(product: Product, name: string): string {
+  for (const art of Object.values(product.surfaces)) {
+    for (const e of art.elements) {
+      if (e.type === 'text' && e.name === name && !e.hidden && e.text.trim()) return e.text.trim().replace(/\s*\n\s*/g, ' · ').replace(/\s+/g, ' ');
+    }
+  }
+  return '';
+}
+
+const SIZE_AFTER = /^\s*·\s*[\d.,]+\s*(ml|cl|l|g|kg|oz|fl\.?\s?oz)\b/i;
+
+/**
+ * What a product is, as its own pack says it ("Scented candle"), else `fallback` (the copy's line).
+ * The copy's line wins when it is the pack's with more after it, but a size written into the copy
+ * gives way to the one the pack prints: "Eau de parfum · 50 ml" on a 75 ml flacon reads
+ * "Eau de parfum · 75 ml".
+ */
+export function packDescriptor(product: Product, fallback: string): string {
+  const own = lineOnPack(product, 'Descriptor');
+  if (!own) return fallback;
+  if (!fallback.toLowerCase().startsWith(own.toLowerCase())) return own;
+  const size = lineOnPack(product, 'Size').split(' · ')[0];
+  return size && SIZE_AFTER.test(fallback.slice(own.length)) ? `${own} · ${size}` : fallback;
+}
+
 /**
  * How a product is named to customers: the name on its pack and what it is ("West Coast IPA",
- * "India pale ale · 6.4% abv"), or, with no product name on it (a tee, a tote), its own name and
+ * "India pale ale · 6.4% abv", or what its pack says it is), or, with no product name on it (a tee, a tote), its own name and
  * kind. Two packs of one product (a jar and its gift tube) say which is which.
  */
 export function shownAs(products: Product[], copy: BrandCopy): Map<string, { title: string; sub: string }> {
@@ -216,7 +242,8 @@ export function shownAs(products: Product[], copy: BrandCopy): Map<string, { tit
     const kind = getTemplate(p.template).name;
     const onPack = nameOnPack(p, copy.variants);
     const i = onPack ? copy.variants.indexOf(onPack) : -1;
-    out.set(p.id, onPack ? { title: onPack, sub: (i >= 0 ? copy.variantDescriptors?.[i] : '') || copy.descriptor || kind } : { title: p.name, sub: kind });
+    const said = (i >= 0 ? copy.variantDescriptors?.[i] : '') || copy.descriptor;
+    out.set(p.id, onPack ? { title: onPack, sub: (said ? packDescriptor(p, said) : '') || kind } : { title: p.name, sub: kind });
   }
   const seen = new Map<string, number>();
   for (const v of out.values()) seen.set(v.title, (seen.get(v.title) ?? 0) + 1);

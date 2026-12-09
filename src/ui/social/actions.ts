@@ -3,7 +3,7 @@
  * switch a post's format, export images, and place a 3D shot of another product into a post.
  */
 import { create } from 'zustand';
-import type { Asset, Product, Project } from '../../model/types';
+import type { Asset, BrandCopy, Product, Project, SurfaceArt } from '../../model/types';
 import { useStore } from '../../store/store';
 import { makeProduct } from '../../model/factory';
 import { designProduct, type DesignInput } from '../../engine/designer';
@@ -16,6 +16,7 @@ import { uid } from '../../lib/random';
 import { exportSocialImage } from '../../export/social';
 import { downloadBlob } from '../projectIO';
 import { cropToContent } from '../../lib/crop';
+import { packDescriptor } from '../../engine/flavours';
 import { useDesignStyle } from '../panels/ProductPanel';
 
 /** Posts with work under way (a 3D shot rendering), by id: their cards say so, whichever view started it. */
@@ -176,12 +177,35 @@ export async function addProductShot(postId: string, sourceId: string, o: { hist
   // The post may have changed while the shot rendered: place it into the current design.
   const now = s().project.products.find((x) => x.id === postId);
   if (!now) return;
-  const placed = placeShot(now.surfaces[surface.id] ?? art, surface, asset);
+  const placed = sayWhatItIs(placeShot(now.surfaces[surface.id] ?? art, surface, asset), src, brandCopy(s().project.brand));
   s().update((d) => {
     d.assets[asset.id] = asset;
     const q = d.products.find((x) => x.id === postId);
     if (q) q.surfaces[surface.id] = placed as typeof q.surfaces[string];
   }, o);
+}
+
+/**
+ * A post says what the product on its stage is as that product's pack does: a candle cast onto a
+ * post about Ambre Noir makes its "Eau de parfum · 50 ml" read "Scented candle". Only the copy's
+ * own lines are swapped; anything typed into the post stays.
+ */
+function sayWhatItIs(art: SurfaceArt, src: Product, copy: BrandCopy): SurfaceArt {
+  const lines = [copy.descriptor, ...(copy.variantDescriptors ?? [])].filter((d) => d && d.trim().length >= 3).sort((a, b) => b.length - a.length);
+  let changed = false;
+  const elements = art.elements.map((e) => {
+    if (e.type !== 'text') return e;
+    for (const d of lines) {
+      const i = e.text.toLowerCase().indexOf(d.toLowerCase());
+      if (i < 0) continue;
+      const want = packDescriptor(src, d);
+      if (want === d) return e;
+      changed = true;
+      return { ...e, text: e.text.slice(0, i) + want + e.text.slice(i + d.length) };
+    }
+    return e;
+  });
+  return changed ? { ...art, elements } : art;
 }
 
 /** Things a post can show in 3D: packs, bags, garments, drinkware and merchandise (not print or posts). */
