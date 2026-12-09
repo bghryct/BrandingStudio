@@ -109,6 +109,8 @@ function side(o: Opts, id: 'left' | 'right'): DielineSurface {
   const seam = (xmm: number, z0: number, z1: number) => rectPoly(mx(mm(xmm)) - mm(6), mm(s.roof - z1), mm(12), mm(z1 - z0));
   const seams = [zone('seam', 'Cab door gap', seam(s.cab, s.sill + 60, s.winTop + 40))];
   if (id === 'right') seams.push(zone('seam', 'Sliding door gap', seam(s.cab + 1350, s.sill + 60, s.roof - 140)));
+  // The sliding door's rail runs in a channel along the rear quarter: the wrap is cut along it.
+  if (id === 'right') seams.push(zone('seam', 'Sliding door rail', rectPoly(mx(mm(s.cab + 1350), mm(s.L - 180 - s.cab - 1350)), mm(s.roof - (s.belt - 60)) - mm(7), mm(s.L - 180 - s.cab - 1350), mm(14))));
   // The wheels, drawn around the sheet for context.
   const wheels = [s.fx, s.rx].map((ax) => {
     const c = to([ax, s.tyre]);
