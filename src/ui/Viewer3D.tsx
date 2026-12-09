@@ -44,6 +44,17 @@ const BACKDROPS: { id: BackdropPreset; label: string; color: string; color2: str
   { id: 'transparent', label: 'Transparent', color: '#00000000', color2: '#00000000' },
 ];
 
+/**
+ * A look that names a surface (Wood table, Marble) without colours takes the surface's own, as
+ * picking it from the backdrop list does: otherwise the wood kept the last set's grey and the
+ * planks came out bleached.
+ */
+function withSurface<T extends { backdrop?: string; color?: string; color2?: string }>(set: T): T {
+  if (set.color || !set.backdrop) return set;
+  const b = BACKDROPS.find((x) => x.id === set.backdrop);
+  return b && b.id !== 'studio-sweep' && b.id !== 'solid' && b.id !== 'gradient' ? { ...set, color: b.color, color2: b.color2 } : set;
+}
+
 const ORIENTATIONS = [
   { id: 'landscape', label: 'Landscape 3:2', w: 3, h: 2 },
   { id: 'wide', label: 'Wide 16:9', w: 16, h: 9 },
@@ -507,7 +518,7 @@ function ScenePanel({ anims, mode, posed, startMode, drink }: { anims: typeof AN
           {LOOKS.map((l) => {
             const on = Object.entries(l.set).every(([k, v]) => typeof v === 'object' || (st as unknown as Record<string, unknown>)[k] === v);
             return (
-              <button key={l.id} type="button" title={l.label} onClick={() => st.set(l.set)} className={clsx('flex flex-col items-center gap-1 rounded-md border p-1 transition', on ? 'border-rubric bg-rubric/15' : 'border-ink-700 hover:border-ink-500')}>
+              <button key={l.id} type="button" title={l.label} onClick={() => st.set(withSurface(l.set))} className={clsx('flex flex-col items-center gap-1 rounded-md border p-1 transition', on ? 'border-rubric bg-rubric/15' : 'border-ink-700 hover:border-ink-500')}>
                 <span className="h-8 w-full rounded shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)]" style={{ background: l.swatch }} />
                 <span className={clsx('w-full truncate text-center text-[10.5px]', on ? 'text-ink-100' : 'text-ink-300')}>{l.label}</span>
               </button>
