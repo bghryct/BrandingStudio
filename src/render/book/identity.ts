@@ -221,7 +221,7 @@ export function logoPages(b: Book, no: string): Draft[] {
   const sc = pg.sc;
   const head = getFamily(b.font.head).name;
   const intro = uploadedLogo(b)
-    ? `The primary logo is the master artwork of ${b.brand.name}. Reproduce it only from the original files, on light grounds or reversed out of ${swatchName(b, b.pal.primary)}.`
+    ? `The primary logo is the master artwork of ${b.brand.name.replace(/\.+$/, '')}. Reproduce it only from the original files, on light grounds or reversed out of ${swatchName(b, b.pal.primary)}.`
     : `The lockup pairs the ${markName(b)} mark with the wordmark set in ${head}. It is the first choice wherever there is room: on light grounds, or reversed out of ${swatchName(b, b.pal.primary)}.`;
   header(pg, no, 'Logo', 'Primary logo', intro);
   const bottom = contentBottom(b) - 34;

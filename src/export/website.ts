@@ -209,8 +209,8 @@ h2 { font-size: clamp(34px, 4.2vw, 56px); line-height: 1.04; letter-spacing: -.0
 .stage { position: relative; aspect-ratio: 1; display: grid; place-items: center; }
 .stage::before { content: ''; position: absolute; inset: 5%; border-radius: 50%; background: var(--primary); }
 .stage::after { content: ''; position: absolute; width: 22%; aspect-ratio: 1; right: 2%; top: 6%; border-radius: 50%; background: var(--accent); opacity: .9; }
-.stage img { position: relative; z-index: 1; width: 74%; height: 84%; object-fit: contain; filter: drop-shadow(0 34px 38px rgba(0,0,0,.28)); animation: float 7s ease-in-out infinite; }
-.stage img.logo-hero { width: 58%; height: 58%; filter: none; animation: none; }
+.stage img { position: absolute; z-index: 1; left: 13%; top: 8%; width: 74%; height: 84%; object-fit: contain; filter: drop-shadow(0 34px 38px rgba(0,0,0,.28)); animation: float 7s ease-in-out infinite; }
+.stage img.logo-hero { left: 21%; top: 21%; width: 58%; height: 58%; filter: none; animation: none; }
 @keyframes float { 50% { transform: translateY(-12px); } }
 
 .band { background: var(--primary); color: var(--on-primary); overflow: hidden; white-space: nowrap; padding: 20px 0; font-family: var(--head); font-size: clamp(22px, 2.6vw, 32px); font-weight: 700; letter-spacing: -.01em; }
@@ -220,11 +220,15 @@ h2 { font-size: clamp(34px, 4.2vw, 56px); line-height: 1.04; letter-spacing: -.0
 
 section { padding: 104px 0; }
 .intro { max-width: 640px; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 22px; margin-top: 44px; }
+/* The range: a short last row is centred rather than left hanging (5 products: 3 + 2). */
+.grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 22px; margin-top: 44px; }
+.grid > .card { flex: 0 0 calc((100% - (var(--cols, 4) - 1) * 22px) / var(--cols, 4)); min-width: 0; }
 .card { background: var(--tint); border-radius: var(--radius); padding: 22px 22px 26px; display: flex; flex-direction: column; gap: 4px; transition: transform .3s; }
 .card:hover { transform: translateY(-5px); }
-.card .shot { aspect-ratio: 4 / 5; display: grid; place-items: center; margin-bottom: 14px; overflow: hidden; }
-.card .shot > img { width: 88%; height: 92%; object-fit: contain; filter: drop-shadow(0 18px 20px rgba(0,0,0,.2)); }
+/* Absolutely placed: a percentage height on a grid item doesn't resolve, so a tall bottle drew at its
+   own height and the box cut it off at the shoulder. */
+.card .shot { position: relative; aspect-ratio: 4 / 5; display: grid; place-items: center; margin-bottom: 14px; }
+.card .shot > img { position: absolute; left: 6%; top: 4%; width: 88%; height: 92%; object-fit: contain; filter: drop-shadow(0 18px 20px rgba(0,0,0,.2)); }
 .card .shot .ph { width: 58%; aspect-ratio: 1; border-radius: 50%; background: var(--primary); display: grid; place-items: center; }
 .card .shot .ph img { width: 62%; height: 62%; object-fit: contain; }
 .card h3 { font-size: 21px; line-height: 1.2; margin: 0; letter-spacing: -.01em; }
@@ -257,6 +261,10 @@ footer.site img { height: 30px; width: auto; }
   .hero { padding-top: 32px; }
   section { padding: 76px 0; }
   .stage { max-width: 480px; margin: 0 auto; width: 100%; }
+  .grid > .card { flex-basis: calc((100% - 22px) / 2); }
+}
+@media (max-width: 520px) {
+  .grid > .card { flex-basis: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
@@ -339,7 +347,7 @@ ${styles}
 ${m.products.length ? `  <section id="range">
     <div class="wrap">
       <div class="intro"><div class="eyebrow">The range</div><h2>${esc(tagline || `Made by ${name}`)}</h2></div>
-      <div class="grid">
+      <div class="grid" style="--cols: ${m.products.length <= 3 ? 3 : m.products.length === 4 ? 4 : m.products.length <= 6 ? 3 : 4}">
 ${cards}
       </div>
     </div>
@@ -358,7 +366,7 @@ ${values}
   <section class="contact" id="contact">
     <div class="wrap">
       <div class="panel">
-        <div><div class="eyebrow" style="color: var(--accent)">Say hello</div><h2>${esc(ct.name ? `Talk to ${ct.name.split(' ')[0]}` : `Talk to ${name}`)}</h2><p class="lead">${esc(ct.title ? `${ct.title} at ${name}. ` : '')}Questions, wholesale, collaborations: we read everything.</p>${ct.email ? `<div class="actions"><a class="btn" href="mailto:${esc(ct.email)}">Write to us</a></div>` : ''}</div>
+        <div><div class="eyebrow" style="color: var(--accent)">Say hello</div><h2>${esc(ct.name ? `Talk to ${ct.name.split(' ')[0]}` : `Talk to ${name}`)}</h2><p class="lead">${esc(ct.title ? `${ct.title} at ${name.replace(/\.+$/, '')}. ` : '')}Questions, wholesale, collaborations: we read everything.</p>${ct.email ? `<div class="actions"><a class="btn" href="mailto:${esc(ct.email)}">Write to us</a></div>` : ''}</div>
         <dl>
           ${contactRows}
         </dl>

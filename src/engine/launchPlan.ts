@@ -225,7 +225,7 @@ function message(w: Words, phase: Phase, n: number, offset: number, launchDay: s
       const i = n;
       const k = Math.floor(n / Math.max(1, range)) % 3;
       if (k === 1 && range > 1) return { title: `${v(i)} or ${v(i + 1)}?`, text: `${v(i)} or ${v(i + 1)}? Tell us in the comments.`, variant: i % range, poll: true };
-      if (k === 2) return { title: `${v(i)}`, text: `${v(i)}, from ${w.name}. ${stop(w.claim)}`, variant: i % range };
+      if (k === 2) return { title: `${v(i)}`, text: `${stop(`${v(i)}, from ${w.name}`)} ${stop(w.claim)}`, variant: i % range };
       const second = [w.story, stop(w.claim), w.tagline ? stop(w.tagline) : w.story][i % 3];
       return { title: `Meet ${v(i)}`, text: `Meet ${v(i)}. ${second}`, variant: i % range };
     }

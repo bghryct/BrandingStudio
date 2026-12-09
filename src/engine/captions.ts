@@ -69,7 +69,7 @@ export function captionFor(project: Project, product: Product): CaptionPart[] {
   const web = copy.web ? webShown(copy.web) : '';
   const tagline = kit.tagline.trim();
   // A different opening for each variant of the layout, from the brand's own words only.
-  const hooks = [stop(claim), `Meet ${variant}.`, tagline ? stop(tagline) : `New from ${name}.`, `${variant}: ${claim.replace(/[.!]$/, '')}.`];
+  const hooks = [stop(claim), `Meet ${variant}.`, tagline ? stop(tagline) : stop(`New from ${name}`), `${variant}: ${claim.replace(/[.!]$/, '')}.`];
   const hook = hooks[k % hooks.length];
 
   switch (f.id) {
