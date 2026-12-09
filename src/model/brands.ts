@@ -135,6 +135,7 @@ export const BRAND_PRESETS: BrandPreset[] = [
     products: [
       { template: 'perfume', name: 'Eau de parfum', options: { shape: 'rect', deco: 'screen', glass: 'flint', capMaterial: 'gold', liquidColor: '#e8c67f' } },
       { template: 'tuck-straight', name: 'Perfume carton', options: { length: mm(66), width: mm(40), depth: mm(110), board: 'black', finish: 'soft-touch' } },
+      { template: 'jar', name: 'Scented candle', options: { diameter: mm(80), height: mm(92), labelH: mm(46), labelY: mm(20), fillKind: 'wax', contents: '#f1ebe0', fill: 0.82, lid: 'none' } },
       { template: 'card', name: 'Business card', options: { stock: 'black', finish: 'soft-touch', corners: 'round' } },
       { template: 'letterhead', name: 'Letterhead', options: { stock: 'cotton' } },
       { template: 'tote', name: 'Boutique tote', options: { fabric: 'black', weave: 'canvas' } },

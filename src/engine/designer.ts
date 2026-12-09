@@ -19,6 +19,7 @@ import { bottleDef } from '../products/bottles';
 import { cupGeometry } from '../products/drinkware';
 import { noodleGeometry } from '../products/noodles';
 import { squeezeGeometry } from '../products/squeeze';
+import { jarGeometry } from '../products/packaging';
 import { envelopeGeometry, envelopeReturnBox, greetingGeometry, stickerGeometry, swingTagGeometry } from '../products/stationery';
 import { designPromo, PROMO_TEMPLATES } from './promoDesigner';
 import { designMenu, designBoardBack, designSign } from './environmentDesigner';
@@ -97,7 +98,22 @@ function sizeLabel(product: Product): string {
     // No ℮: most faces lack it, and a stand-in "e" set in capitals read as a stray E.
     case 'perfume': return '50 ml · 1.7 fl oz';
     case 'squeeze-tube': { const s = squeezeGeometry(o).size; return `${s.ml} ml · ${s.oz}`; }
-    case 'jar': return '60 ml · 2 fl oz';
+    case 'jar': {
+      // What the jar holds, from its size and fill: sold by weight, a cream by volume, a candle
+      // by weight and burn time.
+      const g = jarGeometry(o);
+      const ml = Math.PI * Math.pow(g.D / 2 / mm(1) - 3.2, 2) * ((g.H - g.shoulder) / mm(1)) * Number(o.fill ?? 0.88) / 1000;
+      const round = (v: number, to: number) => Math.max(to, Math.round(v / to) * to);
+      const oz = (gr: number) => `${(gr / 28.35).toFixed(gr < 284 ? 1 : 0)} oz`;
+      switch (String(o.fillKind ?? 'honey')) {
+        case 'cream': { const v = round(ml, ml < 100 ? 5 : 10); return `${v} ml · ${(v / 29.57).toFixed(1)} fl oz`; }
+        case 'beans': { const w = round(ml * 0.38, 5); return `Net wt ${w} g · ${oz(w)}`; }
+        case 'granules': { const w = round(ml * 0.62, 5); return `Net wt ${w} g · ${oz(w)}`; }
+        case 'wax': { const w = round(ml * 0.86, 5); return `${w} g · ${oz(w)} · ${round(w * 0.2, 5)} h burn`; }
+        case 'jam': { const w = round(ml * 1.3, 10); return `${w} g · ${oz(w)}`; }
+        default: { const w = round(ml * 1.42, 10); return `${w} g · ${oz(w)}`; }
+      }
+    }
     case 'pouch': return 'Net wt 250 g · 8.8 oz';
     case 'noodles': { const s = noodleGeometry(o).size; return `Net wt ${s.g} g · ${s.oz}`; }
     default: return '';
@@ -184,7 +200,9 @@ function hero(p: DielinePanel, c: Ctx, readable = 1, top = 0, bottom = 0): Eleme
   // Product name and descriptor in the stage. On a small label (a perfume's, a tube's) the
   // descriptor goes when it can't be set in two lines of 5 pt: shrunk further it crowded into the
   // size line and out of the disc, and the name has the stage to itself.
-  const desc = c.input.copy.descriptor;
+  // A candle says it's a candle (a perfume house's own descriptor names its scent).
+  const candle = c.product.template === 'jar' && optionsOf(c.product).fillKind === 'wax';
+  const desc = candle && !/candle/i.test(c.input.copy.descriptor) ? 'Scented candle' : c.input.copy.descriptor;
   const withDesc = !!desc.trim() && linesAt(desc, kit.fonts.body, 5, 140, nameW) <= 2;
   const nameSize = clamp(Math.min(nameH * 0.62, nameW * 0.22), 7, 110);
   const nameY = withDesc ? stageC - nameH * 0.62 : stageC - nameH / 2;
