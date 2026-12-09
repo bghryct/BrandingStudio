@@ -75,7 +75,7 @@ export function DirectionsFlow({ onDone }: { onDone: () => void }) {
     const byKind = NAME_KINDS.map((k) => ideas.filter((n) => n.kind === k.id));
     return [0, 1].flatMap((i) => byKind.map((g) => g[i])).filter(Boolean).slice(0, 12);
   }, [nameSeed, what, category, traits]);
-  const directions = useMemo(() => (shown ? brandDirections({ name, personalities: traits, seed }) : []), [shown, name, traits, seed]);
+  const directions = useMemo(() => (shown ? brandDirections({ name, about: what, personalities: traits, seed }) : []), [shown, name, what, traits, seed]);
 
   const toggle = (p: Personality) => setTraits((t) => (t.includes(p) ? t.filter((x) => x !== p) : [...t, p].slice(-2)));
 

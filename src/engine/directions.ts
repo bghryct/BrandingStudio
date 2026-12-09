@@ -164,8 +164,35 @@ const CONCEPTS: Record<LogoMark, string> = {
 };
 const article = (w: string) => (/^[aeiou]/i.test(w) ? 'an' : 'a');
 
-/** Three directions for a name and one or two personality words. */
-export function brandDirections(input: { name: string; personalities: Personality[]; seed?: number }): Direction[] {
+/**
+ * Marks that say something about the brand, from the words in its name and what it is: "Ember &
+ * Oak, small-batch hot sauce" suggests a flame and a leaf. In order of the words' first mention.
+ */
+const MARK_WORDS: [LogoMark, RegExp][] = [
+  ['flame', /\b(ember\w*|fire\w*|flame\w*|blaze\w*|burn\w*|smok\w*|hot sauce|chil[ie]\w*|spic\w*|heat|pepper\w*|candle\w*|forge|torch|bbq|grill\w*)\b/],
+  ['leaf', /\b(oak\w*|leaf|leaves|tree\w*|herb\w*|botan\w*|garden\w*|tea|matcha|forest\w*|grove|sage|olive\w*|verd\w*|green\w*|plant\w*|vegan|organic)\b/],
+  ['drop', /\b(water|drop\w*|oil|serum\w*|rain\w*|dew|aqua\w*|honey|syrup|ink)\b/],
+  ['sun', /\b(sun\w*|citrus|orange\w*|lemon\w*|summer|solar|sol|morning|dawn|daybreak)\b/],
+  ['mountain', /\b(mountain\w*|peak\w*|alp\w*|ridge|summit|hill\w*|highland\w*|trail\w*|outdoor\w*)\b/],
+  ['wave', /\b(sea|ocean\w*|wave\w*|surf\w*|coast\w*|harbou?r\w*|tide\w*|marine|bay|shore|nordic|fjord)\b/],
+  ['star', /\b(star\w*|night\w*|nova|astro\w*|cosm\w*|galax\w*|luna\w*|moon\w*)\b/],
+  ['bolt', /\b(bolt|volt\w*|electr\w*|energy|power\w*|charge\w*|flash\w*)\b/],
+  ['crown', /\b(crown\w*|king\w*|queen\w*|royal\w*|regal|maison|imperial)\b/],
+  ['heart', /\b(heart\w*|love\w*|lovely|amour|sweetheart)\b/],
+  ['flower', /\b(flower\w*|bloom\w*|rose\w*|petal\w*|floral|blossom\w*|lily|jasmine|lavender|perfume\w*|fragrance\w*)\b/],
+  ['diamond', /\b(diamond\w*|gem\w*|jewel\w*|crystal\w*)\b/],
+  ['spark', /\b(spark\w*|glow\w*|shine\w*|bright\w*|fizz\w*)\b/],
+  ['arch', /\b(arch\w*|gate\w*|door\w*|home\w*|house|hearth|bakery|bake\w*)\b/],
+  ['shield', /\b(shield|guard\w*|safe\w*|secur\w*|protect\w*)\b/],
+];
+
+export function marksSuggested(text: string): LogoMark[] {
+  const t = text.toLowerCase();
+  return MARK_WORDS.map(([m, re]) => ({ m, at: t.search(re) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at).map((x) => x.m);
+}
+
+/** Three directions for a name and one or two personality words (and, optionally, what it is). */
+export function brandDirections(input: { name: string; about?: string; personalities: Personality[]; seed?: number }): Direction[] {
   const name = input.name.trim() || 'Your Brand';
   const traits: Personality[] = input.personalities.length ? input.personalities.slice(0, 2) : ['bold', 'calm', 'natural'];
   // Three concepts: each trait in turn, then the first again a different way.
@@ -174,6 +201,9 @@ export function brandDirections(input: { name: string; personalities: Personalit
   for (const ch of name.toLowerCase()) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
   const out: Direction[] = [];
   const usedMarks = new Set<LogoMark>(), usedFonts = new Set<string>();
+  // The first two directions take a mark the name or the product suggests, if any; the third
+  // keeps to its personality's own, so the set still shows a range.
+  const suggested = marksSuggested(`${name} ${input.about ?? ''}`);
   plan.forEach((trait, i) => {
     const r = RECIPES[trait];
     const rand = rng(hash + i * 7919 + traits.join('').length * 104729);
@@ -188,7 +218,8 @@ export function brandDirections(input: { name: string; personalities: Personalit
     const fonts = r.fonts.find((f) => !usedFonts.has(f[0])) ?? r.fonts[i % r.fonts.length];
     usedFonts.add(fonts[0]);
     const marks = r.marks.filter((m) => !usedMarks.has(m));
-    const mark = (marks.length ? marks : r.marks)[Math.floor(rand() * (marks.length || r.marks.length))];
+    const hinted = i < 2 && trait !== 'minimal' ? suggested.find((m) => !usedMarks.has(m)) : undefined;
+    const mark = hinted ?? (marks.length ? marks : r.marks)[Math.floor(rand() * (marks.length || r.marks.length))];
     usedMarks.add(mark);
     const caps = rand() < r.caps;
     const weight = Math.round((r.weight[0] + rand() * (r.weight[1] - r.weight[0])) / 50) * 50;
