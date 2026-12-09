@@ -310,7 +310,8 @@ export function buildPerfume(input: ModelInput): ProductModel {
 
   return {
     group,
-    info: { faceLens: true, glass: true },
+    // A round flacon's label wraps away from a three-quarter view: it rests nearly square on, as a can.
+    info: { faceLens: true, glass: true, round: g.face === 'wrap' },
     pose: () => undefined,
     applyTextures(tex) {
       for (const d of decos) {

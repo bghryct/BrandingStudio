@@ -61,8 +61,9 @@ export function flaconGeometry(o: Opts): FlaconGeom {
     case 'pebble': face = 'curved'; faceW = W * 0.72; band = [H * 0.2, H * 0.8]; break;
     default: break;
   }
-  // Flat front face width: rectangle minus the rounded edges; octagon side = W·tan(22.5°).
-  const decoW = Math.min(num(o, 'decoW', mm(38)), faceW * (shape === 'faceted' ? 0.98 : 0.94));
+  // Flat front face width: rectangle minus the rounded edges; octagon side = W·tan(22.5°). Round a
+  // slim column a label wider than a quarter turn has its ends turned away from the lens.
+  const decoW = Math.min(num(o, 'decoW', mm(38)), shape === 'column' ? Math.PI * W * 0.25 : faceW * (shape === 'faceted' ? 0.98 : 0.94));
   const decoH = Math.min(num(o, 'decoH', mm(30)), band[1] - band[0]);
   const decoY = Math.max(band[0], Math.min(num(o, 'decoY', mm(22)), band[1] - decoH));
   return { shape, W, D, H, round, faceW, collarD: mm(17), collarH: mm(7), decoW, decoH, decoY, face, faceZ, band, wall: mm(b.wall), base: mm(b.base), top: mm(7) };
