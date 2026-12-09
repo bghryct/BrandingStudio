@@ -316,6 +316,7 @@ export interface LogoMotionExport {
   fps?: number;
   signal?: AbortSignal;
   onProgress?: (fraction: number) => void;
+  onWarning?: (message: string) => void;
 }
 
 /** Render and encode the animation. */
@@ -324,9 +325,12 @@ export async function exportLogoMotion(project: Project, o: LogoMotionExport): P
   const size = MOTION_SIZES.find((s) => s.id === o.size) ?? MOTION_SIZES[0];
   // The encoders load only when a video is made.
   const { exportVideo } = await import('./video');
+  // The sonic logo under it (MP4 and WebM), timed so its last note lands as the name settles.
+  const sonic = project.brand.sonic;
+  const audio = sonic && !sonic.silent && o.format !== 'gif' ? await import('../engine/sonicLogo').then((m) => m.renderSonic(project, sonic, MOTION_SECONDS)) : null;
   return exportVideo(new LogoMotionScene(parts, o.style), {
     format: o.format, width: size.w, height: size.h, fps: o.fps ?? (o.format === 'gif' ? 25 : 30), duration: MOTION_SECONDS,
-    signal: o.signal, onProgress: o.onProgress,
+    signal: o.signal, onProgress: o.onProgress, audio, onWarning: o.onWarning,
   });
 }
 

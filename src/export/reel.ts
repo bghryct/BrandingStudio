@@ -690,6 +690,27 @@ export async function reelAudio(reel: Reel, seconds: number): Promise<AudioBuffe
   return off.startRendering();
 }
 
+/**
+ * The film's sound: its music; or, with none, the sonic logo, starting as the last logo sting does.
+ */
+export async function reelSoundtrack(project: Project, reel: Reel, seconds: number): Promise<AudioBuffer | null> {
+  if (reel.music) return reelAudio(reel, seconds);
+  const sonic = project.brand.sonic;
+  if (!sonic || sonic.silent) return null;
+  let i = -1;
+  reel.clips.forEach((c, k) => { if (c.kind === 'logo') i = k; });
+  if (i < 0) return null;
+  const at = clipStarts(reel)[i];
+  if (at >= seconds - 0.3) return null;
+  const { renderSonic } = await import('../engine/sonicLogo');
+  const sound = await renderSonic(project, sonic, Math.min(4.5, seconds - at));
+  const frames = Math.max(1, Math.ceil(seconds * AUDIO_RATE));
+  const out = new AudioBuffer({ numberOfChannels: 2, length: frames, sampleRate: AUDIO_RATE });
+  const from = Math.round(at * AUDIO_RATE);
+  for (let c = 0; c < 2; c++) out.getChannelData(c).set(sound.getChannelData(c).subarray(0, frames - from), from);
+  return out;
+}
+
 /** `<brand>-film-<ratio>.<ext>` */
 export const reelFileName = (project: Project, reel: Reel, ext: string) =>
   `${(project.brand.name || project.name || 'brand').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'brand'}-film-${reelFrame(reel).ratio.replace(':', 'x')}.${ext}`;

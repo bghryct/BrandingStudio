@@ -27,6 +27,7 @@ export function LogoMotionCard() {
   const [tagline, setTagline] = useState(true);
   const [format, setFormat] = useState<VideoFormat>('mp4');
   const [support, setSupport] = useState<VideoSupport | null>(null);
+  const sonic = project.brand.sonic;
   const [busy, setBusy] = useState<{ fraction: number; abort: AbortController } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const parts = useRef<MotionParts | null>(null);
@@ -99,7 +100,10 @@ export function LogoMotionCard() {
           <h2 className="text-[15px] font-semibold tracking-tight text-ink-100">Logo animation</h2>
           <p className="mt-0.5 text-[11.5px] text-ink-400">A {MOTION_SECONDS}-second sting for video intros, reels and presentations, made from the logo above.</p>
         </div>
-        <Button variant="ghost" title="Play from the start" onClick={() => { start.current = performance.now(); }}><Play size={12} /> Replay</Button>
+        <Button variant="ghost" title={sonic && !sonic.silent ? 'Play from the start, with the sonic logo' : 'Play from the start'} onClick={() => {
+          start.current = performance.now();
+          if (sonic && !sonic.silent) void import('./SonicLogoCard').then((m) => m.playSonicOnce(project, sonic, MOTION_SECONDS)).catch(() => undefined);
+        }}><Play size={12} /> Replay</Button>
       </div>
       <div className="grid gap-4 md:grid-cols-[1fr_260px]">
         <div className="flex items-center justify-center rounded-xl border border-ink-700 bg-ink-950 p-3" style={{ minHeight: 260 }}>
@@ -133,7 +137,7 @@ export function LogoMotionCard() {
               ? <Button className="flex-1" onClick={() => busy.abort.abort()} title="Stop">{Math.round(busy.fraction * 100)}% · Cancel</Button>
               : <Button variant="primary" className="flex-1" onClick={() => void download()}><Download size={12} /> Download</Button>}
           </div>
-          <p className="text-[10.5px] leading-snug text-ink-500">{sz.w} × {sz.h}, {fmt === 'gif' ? '25 fps, up to 800 px' : '30 fps'}. Made in this browser in a few seconds.</p>
+          <p className="text-[10.5px] leading-snug text-ink-500">{sz.w} × {sz.h}, {fmt === 'gif' ? '25 fps, up to 800 px' : `30 fps${sonic && !sonic.silent ? ', with the sonic logo' : ''}`}. Made in this browser in a few seconds.</p>
         </div>
       </div>
     </section>

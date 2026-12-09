@@ -423,9 +423,29 @@ export interface BrandCopy {
   contact: { name: string; title: string; phone: string; email: string; address: string };
 }
 
+export type SonicInstrument = 'bell' | 'glass' | 'marimba' | 'piano' | 'pluck' | 'synth';
+
+/** The sonic logo (Identity › Sonic logo): everything it is synthesised from. */
+export interface SonicSettings {
+  seed: number;
+  instrument: SonicInstrument;
+  /** The key's root, semitones above C. */
+  key: number;
+  /** Beats per minute. */
+  tempo: number;
+  /** Reverb, 0–1. */
+  space: number;
+  /** End on a chord under the last note. */
+  chord: boolean;
+  /** Left out of the logo animation and the brand film (unset: it plays under both). */
+  silent?: boolean;
+}
+
 export interface BrandKit {
   name: string;
   tagline: string;
+  /** The sonic logo, once one is chosen. */
+  sonic?: SonicSettings;
   /** The brand's own copy; fields left out follow the starter brand's, or a default from the name. */
   copy?: Partial<BrandCopy>;
   palette: Swatch[];

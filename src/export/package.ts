@@ -36,7 +36,7 @@ import { illustrationPackCount, writeIllustrationPack } from './illustrationPack
 import { writeLogoPack, logoPackCount, LOGO_COLOURWAYS, logoVariantsOf, canvasPng, DEFAULT_LOGO_PNG_SIZES } from './logoPack';
 import { paletteAse, paletteCss, paletteScss, paletteTokens, paletteTailwind, paletteTailwindTheme, paletteGpl, paletteCsv, swatchSheet, paletteColors } from './palette';
 import { brandColors } from '../engine/generators/logo';
-import { ReelScene, reelAudio, reelFileName, reelFrame, reelSeconds } from './reel';
+import { ReelScene, reelSoundtrack, reelFileName, reelFrame, reelSeconds } from './reel';
 
 /* -------------------------------------------------------------------------- */
 /* Plan                                                                        */
@@ -420,6 +420,17 @@ export function planItems(project: Project, plan: PackagePlan, env: PlanEnv = {}
     });
   }
 
+  const sonic = project.brand.sonic;
+  if (plan.logo.on && sonic) {
+    items.push({
+      id: 'logo:sonic', group: 'logo', label: 'Sonic logo', detail: 'WAV · 48 kHz stereo', files: 1, seconds: 1, heavy: false, weight: 1,
+      run: async (ctx) => {
+        const { renderSonic, wavBlob } = await import('../engine/sonicLogo');
+        await ctx.add(`Sonic logo/${brand}-sonic-logo.wav`, wavBlob(await renderSonic(project, sonic)));
+      },
+    });
+  }
+
   // 02 Colour
   if (plan.colour.on && (plan.colour.swatches || plan.colour.code || plan.colour.sheet || plan.colour.pattern)) {
     const c = plan.colour;
@@ -681,7 +692,7 @@ export function planItems(project: Project, plan: PackagePlan, env: PlanEnv = {}
         ctx.progress(0.01, 'Loading the clips');
         const scene = await ReelScene.create(project, reel);
         try {
-          const audio = format !== 'gif' && reel.music ? await reelAudio(reel, total).catch((e) => { ctx.warn(`The music couldn’t be read (${(e as Error)?.message ?? e}): the film is silent.`); return null; }) : null;
+          const audio = format !== 'gif' ? await reelSoundtrack(project, reel, total).catch((e) => { ctx.warn(`The ${reel.music ? 'music' : 'sonic logo'} couldn’t be made (${(e as Error)?.message ?? e}): the film is silent.`); return null; }) : null;
           const { exportVideo } = await import('./video');
           const blob = await exportVideo(scene, {
             format, width: f.w, height: f.h, fps: format === 'gif' ? 20 : 30, duration: total, audio, signal: ctx.signal,

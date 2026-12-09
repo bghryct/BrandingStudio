@@ -25,7 +25,7 @@ import { brandColors, onColor } from '../engine/generators/logo';
 import { MOTION_GROUNDS, MOTION_STYLES } from '../export/logoMotion';
 import {
   CLIP_KINDS, FILLS, MOVES, REEL_FRAMES, ReelScene, Stage, TRANSITIONS, autoReel, clipAnimations, clipAt, clipLabel, clipProblem, clipStarts, newClip,
-  reelAudio, reelFileName, reelFrame, reelSeconds,
+  reelSoundtrack, reelFileName, reelFrame, reelSeconds,
 } from '../export/reel';
 import type { VideoFormat } from '../export/video';
 
@@ -204,7 +204,7 @@ export default function FilmView() {
       const support = await getVideoSupport();
       const fmtOk: VideoFormat = format === 'mp4' && !support.mp4 ? (support.webm ? 'webm' : 'gif') : format === 'webm' && !support.webm ? (support.mp4 ? 'mp4' : 'gif') : format;
       scene = await ReelScene.create(proj, r);
-      const audio = fmtOk !== 'gif' && r.music ? await reelAudio(r, seconds).catch((e) => { warnings.push(`The music couldn’t be read (${(e as Error).message}), so the film is silent.`); return null; }) : null;
+      const audio = fmtOk !== 'gif' ? await reelSoundtrack(useStore.getState().project, r, seconds).catch((e) => { warnings.push(`The ${r.music ? 'music' : 'sonic logo'} couldn’t be made (${(e as Error).message}), so the film is silent.`); return null; }) : null;
       const f = reelFrame(r);
       const blob = await exportVideo(scene, {
         format: fmtOk, width: f.w, height: f.h, fps: fmtOk === 'gif' ? 20 : 30, duration: seconds, audio, signal: ctl.signal,

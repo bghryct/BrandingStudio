@@ -17,6 +17,7 @@ import { uid } from '../lib/random';
 import { BRAND_PRESETS, brandCopy, suggestedBrandCopy, type BrandCopy } from '../model/brands';
 import { redesignAllProducts } from './redesign';
 import { LogoMotionCard } from './LogoMotionCard';
+import { SonicLogoCard } from './SonicLogoCard';
 import { PatternCard } from './PatternCard';
 import { IconsCard } from './IconsCard';
 import { NamingCard } from './NamingCard';
@@ -432,6 +433,7 @@ export default function IdentityView() {
         <ResearchCard />
         <LogoCard kit={kit} />
         <LogoMotionCard />
+        <SonicLogoCard />
         <ColourCard kit={kit} />
         <TypeCard kit={kit} />
         <PatternCard />

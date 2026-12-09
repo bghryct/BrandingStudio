@@ -49,6 +49,7 @@ function repairQr(el: Obj): boolean {
   return fixed;
 }
 const UNITS: Unit[] = ['mm', 'cm', 'in', 'pt', 'pc', 'px'];
+const SONIC_INSTRUMENTS = new Set(['bell', 'glass', 'marimba', 'piano', 'pluck', 'synth']);
 
 /** A Branding Studio project, repaired; throws when the data isn't one at all. */
 export function normalizeProject(input: unknown, repairs: Repairs = { count: 0 }): Project {
@@ -77,6 +78,13 @@ export function normalizeProject(input: unknown, repairs: Repairs = { count: 0 }
   if (!isObj(b.logo)) { b.logo = { ...blank.brand.logo }; fix(); }
   b.logo = { ...blank.brand.logo, ...(b.logo as Obj) };
   if (typeof b.propagate !== 'boolean') b.propagate = true;
+  if (b.sonic != null) {
+    const so = b.sonic as Obj;
+    const num = (v: unknown, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+    if (!isObj(so) || !num(so.seed, 0, 2 ** 32) || !SONIC_INSTRUMENTS.has(so.instrument as string) || !num(so.key, 0, 11)
+      || !num(so.tempo, 40, 240) || !num(so.space, 0, 1) || typeof so.chord !== 'boolean' || (so.silent != null && typeof so.silent !== 'boolean')) { delete b.sonic; fix(); }
+    else so.key = Math.round(so.key as number);
+  }
   if (b.copy !== undefined) {
     if (!isObj(b.copy)) { delete b.copy; fix(); }
     else {

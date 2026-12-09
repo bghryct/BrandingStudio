@@ -21,6 +21,7 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 |---|---|---|
 | Logo: mark, wordmark, lockup, stacked, badge, monogram | Yes | Identity › Logo (twenty marks, six layouts), or an uploaded SVG or PNG |
 | Logo animation | Yes | Identity › Logo animation (MP4, WebM, GIF) |
+| Sonic logo | Yes | Identity › Sonic logo: four ideas from the name's syllables and the brand's personality, six instruments, key, tempo, space and a closing chord; WAV; plays under the logo animation and closes a brand film without music; brand book Motion page; Deliver (Sonic logo) |
 | Colour: palette, CMYK, spot references, harmonies, WCAG contrast | Yes | Identity › Colour |
 | Typography: three roles, pairings, the client's own fonts (CJK included) | Yes | Identity › Typography |
 | Brand pattern | Yes | Identity › Brand pattern |

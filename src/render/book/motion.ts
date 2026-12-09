@@ -6,6 +6,7 @@
  *
  * Drawn in vector from the logo artwork, so it prints as sharply as the rest of the book.
  */
+import { SONIC_INSTRUMENTS, noteNames } from '../../engine/sonicLogo';
 import type { MotionStyle } from '../../export/logoMotion';
 import type { Reel, ReelClipKind } from '../../model/types';
 import { getFamily } from '../../engine/fonts';
@@ -176,7 +177,9 @@ export function motionPages(b: Book, no: string): Draft[] {
     ['Transitions', `Cuts first. Fades between moods, slides between products and a wipe in ${accent} for the big moments. No spins, flips, page curls or glitches.`],
     ['Type on screen', `Captions in ${body} Bold on a ${primary} pill: a few words each, held long enough to read twice. Lower third on 9:16, clear of the platforms’ buttons.`],
     ['The logo', 'Only the sting takes the logo apart. Elsewhere it moves as one piece: never stretched, spun, recoloured or animated letter by letter.'],
-    ['Sound', 'Music under everything, faded out over the last two seconds. Every film must make sense with the sound off: the captions carry it.'],
+    ['Sound', b.brand.sonic
+      ? `The sonic logo (${(SONIC_INSTRUMENTS.find((i) => i.id === b.brand.sonic!.instrument)?.label ?? '').toLowerCase()}, ${noteNames(b.project, b.brand.sonic)}) plays under the sting and closes every film. Music under the rest, faded out at the end. Every film must still work with the sound off.`
+      : 'Music under everything, faded out over the last two seconds. Every film must make sense with the sound off: the captions carry it.'],
   ];
   const ry = ty0 + 22;
   const cw = (L.w - 2 * 12) / 3;
