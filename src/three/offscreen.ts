@@ -23,6 +23,7 @@ import { useScene3D } from '../ui/scene3d';
 import { exportVideo, type VideoFormat } from '../export/video';
 import { END_CARD_SECONDS, withEndCard, type MotionGround, type MotionStyle } from '../export/logoMotion';
 import { cssFamily, ensureProjectFonts } from '../engine/fonts';
+import { drinkFor } from '../engine/drink';
 
 export interface StillOptions {
   /** Turntable angle in degrees (0 = the product's front, as the 3D view frames it). */
@@ -47,6 +48,8 @@ export interface StudioVideoOptions {
 export class OffscreenStudio {
   private models: ProductModel[] = [];
   private disposed = false;
+  /** What is on set, for an Automatic drink (a beer can pours beer). */
+  private onSet: { project: Project; hero: Product | null } | null = null;
   private constructor(readonly scene: ProductScene, private readonly canvas: HTMLCanvasElement) {}
 
   /** A studio with the user's 3D settings applied (lighting, environment, backdrop, refreshments). */
@@ -65,16 +68,22 @@ export class OffscreenStudio {
   async applySettings(overrides: { transparent?: boolean } = {}): Promise<void> {
     const st = useScene3D.getState();
     const s = this.scene;
-    s.setRefresh({
-      dew: { amount: st.dew, size: st.dewSize, drips: st.drips, frost: st.dew > 0 ? st.frost : 0 },
-      ice: st.ice, iceBed: st.iceBed, glass: st.glass, liquid: st.liquid, liquidColor: st.liquidColor, glassIce: st.glassIce,
-    });
+    s.setRefresh(this.refreshOptions());
     s.setToneMapping(st.tone);
     s.setMono(!!st.mono);
     s.setLighting({ preset: st.lighting, ...st.light });
     s.setBackdrop(overrides.transparent ? { preset: 'transparent', color: st.color, color2: st.color2, showGround: false } : { preset: st.backdrop, color: st.color, color2: st.color2, showGround: st.ground, glow: st.glow });
     s.setCamera({ fov: st.fov });
     await s.setEnvironment(st.env === 'auto' ? autoEnv(st.lighting) : st.env);
+  }
+
+  private refreshOptions() {
+    const st = useScene3D.getState();
+    const drink = st.liquid === 'auto' ? drinkFor(this.onSet?.project ?? null, this.onSet?.hero) : { liquid: st.liquid, color: null, ice: undefined };
+    return {
+      dew: { amount: st.dew, size: st.dewSize, drips: st.drips, frost: st.dew > 0 ? st.frost : 0 },
+      ice: st.ice, iceBed: st.iceBed, glass: st.glass, liquid: drink.liquid, liquidColor: st.liquidColor ?? drink.color, glassIce: drink.ice === false ? 0 : st.glassIce,
+    };
   }
 
   /** Put products on set (the first is the hero; others line up beside it) with their artwork. */
@@ -85,6 +94,8 @@ export class OffscreenStudio {
     const brand = { name: project.brand.name, bodyFamily: cssFamily(project.brand.fonts.body) };
     this.models = products.map((p) => buildModel({ template: p.template, options: optionsOf(p), dieline: dielineOf(p), scale: SCENE_UNITS_PER_PT, anisotropy: 8, brand }));
     this.scene.setModels(this.models);
+    this.onSet = { project, hero: products[0] ?? null };
+    if (useScene3D.getState().liquid === 'auto') this.scene.setRefresh(this.refreshOptions());
     for (let i = 0; i < products.length; i++) {
       if (o.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
       const tex = await buildProductTextures(project, products[i], { maxPx: o.maxPx ?? (i === 0 ? 3200 : 1600) });

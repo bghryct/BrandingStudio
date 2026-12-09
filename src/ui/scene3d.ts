@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { AnimationMode, LightingPreset, LightingOptions, BackdropPreset, ToneMappingId } from '../three/types';
 import type { EnvPreset } from '../three/env';
-import type { LiquidKind } from '../three/pour';
+import type { DrinkSetting } from '../engine/drink';
 
 /** 3D scene settings, remembered per browser (kept apart from the viewer so the shell can toggle the panel without loading three.js). */
 interface SceneSettings {
@@ -37,9 +37,12 @@ interface SceneSettings {
   ice: number;
   iceBed: boolean;
   glass: boolean;
-  liquid: LiquidKind;
+  /** What a can or bottle pours: Automatic reads it off the product (beer for a beer can). */
+  liquid: DrinkSetting;
   liquidColor: string | null;
   glassIce: number;
+  /** Saved after Automatic existed (a saved Cola is then the user's own choice). */
+  drinkAuto: boolean;
 }
 
 const DEFAULTS: SceneSettings = {
@@ -47,13 +50,17 @@ const DEFAULTS: SceneSettings = {
   lighting: 'studio', light: {}, backdrop: 'studio-sweep', color: '#d8d8d6', color2: '#b4b3b0', ground: true, glow: 0,
   fov: 30, panel: true, lineup: false, lineupKind: 'all',
   env: 'auto', tone: 'neutral', mono: false,
-  dew: 0, dewSize: 1, drips: true, frost: 0.4, ice: 0, iceBed: false, glass: false, liquid: 'cola', liquidColor: null, glassIce: 2,
+  dew: 0, dewSize: 1, drips: true, frost: 0.4, ice: 0, iceBed: false, glass: false, liquid: 'auto', liquidColor: null, glassIce: 2, drinkAuto: true,
 };
 
 function load(): SceneSettings {
   try {
     const raw = localStorage.getItem('brs.scene3d');
-    return raw ? { ...DEFAULTS, ...JSON.parse(raw) } : DEFAULTS;
+    if (!raw) return DEFAULTS;
+    const saved = JSON.parse(raw);
+    // Cola was the drink before Automatic existed: settings saved with it move to Automatic once.
+    if (!saved.drinkAuto) { if (saved.liquid === 'cola') saved.liquid = 'auto'; saved.drinkAuto = true; }
+    return { ...DEFAULTS, ...saved };
   } catch {
     return DEFAULTS;
   }

@@ -11,6 +11,7 @@ import { buildProductTextures, surfaceDensity } from '../render/productTextures'
 import { autoEnv, ENV_PRESETS } from '../three/env';
 import { preloadAssets } from '../three/assets';
 import { LIQUIDS, type LiquidKind } from '../three/pour';
+import { drinkFor, type DrinkSetting } from '../engine/drink';
 import { cssFamily, useFontStore } from '../engine/fonts';
 import { exportVideo, getVideoSupport, type VideoFormat, type VideoSupport } from '../export/video';
 import { END_CARD_SECONDS, MOTION_GROUNDS, MOTION_STYLES, withEndCard, type MotionGround, type MotionStyle } from '../export/logoMotion';
@@ -179,9 +180,11 @@ export default function Viewer3D() {
     };
   }, []);
 
+  // Automatic: what the product on set says it is (a beer can pours beer).
+  const drink = st.liquid === 'auto' ? drinkFor(project, hero) : { liquid: st.liquid, color: null, ice: undefined };
   const refreshOpts = () => ({
     dew: { amount: st.dew, size: st.dewSize, drips: st.drips, frost: st.dew > 0 ? st.frost : 0 },
-    ice: st.ice, iceBed: st.iceBed, glass: st.glass, liquid: st.liquid, liquidColor: st.liquidColor, glassIce: st.glassIce,
+    ice: st.ice, iceBed: st.iceBed, glass: st.glass, liquid: drink.liquid, liquidColor: st.liquidColor ?? drink.color, glassIce: drink.ice === false ? 0 : st.glassIce,
   });
   function applyAll() {
     call((s) => s.setRefresh(refreshOpts()));
@@ -263,7 +266,7 @@ export default function Viewer3D() {
   useEffect(() => { call((s) => s.setEnvironment(st.env === 'auto' ? autoEnv(st.lighting) : st.env)); }, [st.env, st.lighting]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { call((s) => s.setToneMapping(st.tone)); }, [st.tone]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { call((s) => s.setMono(!!st.mono)); }, [st.mono]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { call((s) => s.setRefresh(refreshOpts())); }, [st.dew, st.dewSize, st.drips, st.frost, st.ice, st.iceBed, st.glass, st.liquid, st.liquidColor, st.glassIce]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { call((s) => s.setRefresh(refreshOpts())); }, [st.dew, st.dewSize, st.drips, st.frost, st.ice, st.iceBed, st.glass, drink.liquid, drink.color, drink.ice, st.liquidColor, st.glassIce]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { call((s) => s.setBackdrop({ preset: st.backdrop, color: st.color, color2: st.color2, showGround: st.ground, glow: st.glow })); }, [st.backdrop, st.color, st.color2, st.ground, st.glow]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { call((s) => s.setCamera({ fov: st.fov })); }, [st.fov]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { startMode(mode, playing); }, [mode, st.speed, st.loop]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -349,7 +352,7 @@ export default function Viewer3D() {
       {st.panel && (
         <aside className={clsx('scroll-thin w-[268px] shrink-0 overflow-y-auto border-r border-ink-700 bg-ink-850', narrow && 'absolute inset-y-0 left-0 z-10 max-w-[85%] shadow-2xl')}>
           <ProductPicker />
-          <ScenePanel anims={anims} mode={mode} posed={!!posed} startMode={(m) => startMode(m)} />
+          <ScenePanel anims={anims} mode={mode} posed={!!posed} startMode={(m) => startMode(m)} drink={drink} />
           <ExportPanel scene={sceneRef} wrap={wrapRef} title={`${project.brand.name}-${hero?.name ?? 'product'}`} mode={mode} duration={baseDuration / st.speed} prepare={(w, h) => sharpen(w, h)} onDone={() => { applyAll(); startMode(mode, playing); }} />
         </aside>
       )}
@@ -477,7 +480,7 @@ const LOOKS: { id: string; label: string; swatch: string; set: Parameters<Return
   { id: 'cutout', label: 'Cut-out', swatch: 'repeating-conic-gradient(#3a3940 0% 25%, #2b2a2f 0% 50%) 50% / 8px 8px', set: { lighting: 'studio', light: {}, glow: 0, backdrop: 'transparent', ground: false, mono: false } },
 ];
 
-function ScenePanel({ anims, mode, posed, startMode }: { anims: typeof ANIMATIONS; mode: AnimationMode; posed: boolean; startMode: (m: AnimationMode) => void }) {
+function ScenePanel({ anims, mode, posed, startMode, drink }: { anims: typeof ANIMATIONS; mode: AnimationMode; posed: boolean; startMode: (m: AnimationMode) => void; drink: ReturnType<typeof drinkFor> }) {
   const st = useScene3D();
   const light = (k: keyof LightingOptions, v: number) => st.set({ light: { ...st.light, [k]: v } });
   const L = resolveLighting({ preset: st.lighting, ...st.light });
@@ -565,8 +568,8 @@ function ScenePanel({ anims, mode, posed, startMode }: { anims: typeof ANIMATION
         <Slider label="Ice cubes around" value={st.ice} min={0} max={12} step={1} onChange={(v) => st.set({ ice: v })} format={(v) => (v ? String(Math.round(v)) : 'none')} />
         <Toggle label="Stand in crushed ice" checked={st.iceBed} onChange={(v) => st.set({ iceBed: v })} />
         <Toggle label="Glass on set (pour into it)" checked={st.glass} onChange={(v) => st.set({ glass: v })} />
-        <Select label="Drink" value={st.liquid} options={(Object.keys(LIQUIDS) as LiquidKind[]).map((k) => ({ value: k, label: LIQUIDS[k].label }))} onChange={(v) => st.set({ liquid: v as LiquidKind, liquidColor: null })} />
-        <ColorField label="Drink colour" value={st.liquidColor ?? LIQUIDS[st.liquid].color} onChange={(v) => st.set({ liquidColor: v || null })} />
+        <Select label="Drink" value={st.liquid} options={[{ value: 'auto', label: `Automatic · ${LIQUIDS[drink.liquid].label}` }, ...(Object.keys(LIQUIDS) as LiquidKind[]).map((k) => ({ value: k, label: LIQUIDS[k].label }))]} onChange={(v) => st.set({ liquid: v as DrinkSetting, liquidColor: null })} />
+        <ColorField label="Drink colour" value={st.liquidColor ?? drink.color ?? LIQUIDS[drink.liquid].color} onChange={(v) => st.set({ liquidColor: v || null })} />
         <Slider label="Ice in the glass" value={st.glassIce} min={0} max={5} step={1} onChange={(v) => st.set({ glassIce: v })} format={(v) => (v ? String(Math.round(v)) : 'none')} />
         <Hint>Pick the Pour or Fizz animation, or use the Pour slider under the view for a mid-pour still.</Hint>
       </Section>

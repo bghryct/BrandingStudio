@@ -1047,7 +1047,8 @@ export class ProductScene {
   }
 
   /** Video export: pose at t, render exactly w × h into the scene canvas and return it. */
-  renderFrame(t: number, width: number, height: number): HTMLCanvasElement {
+  /** `lift`: raise the picture by that share of its height (room for a caption under the product). */
+  renderFrame(t: number, width: number, height: number, lift = 0): HTMLCanvasElement {
     if (this.disposed) throw new DOMException('The 3D view was closed during the export.', 'AbortError');
     this.offline = true;
     const w = Math.max(2, Math.round(width)), h = Math.max(2, Math.round(height));
@@ -1060,7 +1061,9 @@ export class ProductScene {
       this.camera.position.copy(pos); this.controls.target.copy(tgt);
       this.refitUserCamera(liveAspect, w / h);
     }
+    if (lift) this.camera.setViewOffset(w, h, 0, Math.round(lift * h), w, h);
     this.renderNow();
+    if (lift) this.camera.clearViewOffset();
     return this.canvas;
   }
 

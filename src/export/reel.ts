@@ -360,7 +360,9 @@ class ProductSource implements Source {
     const st = stage.studio;
     if (!this.p) return missing(ctx, w, h, 'Pick a product');
     if (!st || stage.product !== this.p || stage.key !== this.key()) return missing(ctx, w, h, 'Setting up the 3D studio…');
-    ctx.drawImage(st.scene.renderFrame(lt, w, h), 0, 0, w, h);
+    // A caption sits a little below the middle: the product moves up to leave it room.
+    const lift = this.c.caption?.trim() ? (w < h ? 0.15 : 0.06) : 0;
+    ctx.drawImage(st.scene.renderFrame(lt, w, h, lift), 0, 0, w, h);
   }
 }
 
