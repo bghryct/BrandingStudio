@@ -576,6 +576,8 @@ export interface Project {
   research?: BrandResearch;
   /** The brand film (Film view; absent until a clip is added). */
   reel?: Reel;
+  /** The social launch plan (Social › Launch plan; absent until first changed: a default plan shows). */
+  launch?: LaunchSettings;
   /** Uploaded videos and music (the bytes are kept in the browser and embedded in project files). */
   media?: MediaMeta[];
 }
@@ -684,6 +686,23 @@ export interface BrandStrategy {
   y?: number;
   /** The positioning statement (empty: written from the rest). */
   statement?: string;
+}
+
+/**
+ * The social launch: the day it goes live and what was changed in the plan written for it. Slots are
+ * keyed `<days from launch>:<channel>` ("-3:stories", "0:instagram"), so they survive a new date.
+ */
+export interface LaunchSettings {
+  /** Launch day, YYYY-MM-DD (absent: a Thursday a week or more away). */
+  day?: string;
+  /** Weeks in the plan, the teaser week included. */
+  weeks?: number;
+  /** Channels left out of the plan. */
+  off?: string[];
+  /** Words rewritten by hand: `<slot>#<part>` → text. */
+  words?: Record<string, string>;
+  /** Artwork picked by hand: slot → social product id. */
+  art?: Record<string, string>;
 }
 
 export type ResearchKind = 'interview' | 'survey' | 'shelf' | 'desk';

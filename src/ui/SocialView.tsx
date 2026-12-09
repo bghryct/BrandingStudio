@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Download, Plus, RefreshCw, Sparkles } from 'lucide-react';
+import { CalendarDays, ChevronDown, Download, LayoutGrid, Plus, RefreshCw, Sparkles } from 'lucide-react';
 import { MotionDialog, useMotionPrefs } from './social/MotionDialog';
 import { MOTION_STYLES } from '../export/logoMotion';
 import { useStore } from '../store/store';
 import { BRAND_PRESETS } from '../model/brands';
 import { SOCIAL_KIT } from '../products/social';
-import { Button, Select, Toggle } from './controls';
+import { Button, Segmented, Select, Toggle } from './controls';
+import { LaunchPlan } from './social/LaunchPlan';
 import { useDesignStyle } from './panels/ProductPanel';
 import { SocialCard, type CardActions } from './social/SocialCard';
 import { EmptyState } from './social/EmptyState';
@@ -31,6 +32,7 @@ export default function SocialView() {
   const s = useStore.getState;
   const posts = useMemo(() => project.products.filter(isSocial), [project.products]);
   const [zones, setZones] = useStoredFlag('brs.social.zones', true);
+  const [planning, setPlanning] = useStoredFlag('brs.social.plan', false);
   const [look, setLookState] = useState(() => defaultLook(project));
   const setLook = (v: string) => { setLookState(v); useDesignStyle.setState({ style: v }); };
   const [busy, setBusy] = useState<Record<string, string>>({});
@@ -132,9 +134,17 @@ export default function SocialView() {
       <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink-700 bg-ink-900/85 px-5 py-3 backdrop-blur">
         <div className="min-w-0">
           <h2 className="text-[15px] font-semibold text-ink-100">Social media</h2>
-          <p className="text-[11px] text-ink-400">{posts.length} format{posts.length === 1 ? '' : 's'} at each platform’s exact size. Double-click a post to edit it in Design.</p>
+          <p className="text-[11px] text-ink-400">{planning
+            ? 'What goes out where and when, from the teaser week to the weeks after launch.'
+            : `${posts.length} format${posts.length === 1 ? '' : 's'} at each platform’s exact size. Double-click a post to edit it in Design.`}</p>
         </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="w-[214px]">
+          <Segmented value={planning ? 'plan' : 'posts'} onChange={(v) => setPlanning(v === 'plan')} options={[
+            { value: 'posts', label: <><LayoutGrid size={12} /> Posts</>, title: 'Every format, to design and export' },
+            { value: 'plan', label: <><CalendarDays size={12} /> Launch plan</>, title: 'The posts on a calendar: what goes out where and when' },
+          ]} />
+        </div>
+        {!planning && <div className="ml-auto flex flex-wrap items-center gap-2">
           <Toggle label="Safe zones" checked={zones} onChange={setZones} hint="Shade the areas each platform covers with its own interface" />
           <div className="w-44"><Select value={look} options={LOOKS} onChange={setLook} hint="The copy and layout style used when posts are designed" /></div>
           <Button title="Lay out every post again with this copy and look (⌘Z to undo)" onClick={() => { void restyleAll(look).then(() => s().notify('Every post was laid out again. ⌘Z to undo.')).catch((e) => fail('Restyle failed', e)); }}>
@@ -168,10 +178,10 @@ export default function SocialView() {
               </div>
             )}
           </Popover>
-        </div>
+        </div>}
       </header>
       {animating && <MotionDialog productId={animating} onClose={() => setAnimating(null)} />}
-      <div ref={scroller} className="scroll-thin min-h-0 flex-1 overflow-y-auto px-5 pb-12 pt-4">
+      {planning ? <LaunchPlan project={project} /> : <div ref={scroller} className="scroll-thin min-h-0 flex-1 overflow-y-auto px-5 pb-12 pt-4">
         <div className="flex flex-wrap items-start gap-x-8 gap-y-7">
         {groups.map(({ g, items }) => (
           <section key={g} className="min-w-0 max-w-full">
@@ -195,7 +205,7 @@ export default function SocialView() {
             <Button onClick={() => void addFormats(missingKit, look).catch((e) => fail('The formats could not be added', e))}><Plus size={12} /> Add the missing ones</Button>
           </div>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

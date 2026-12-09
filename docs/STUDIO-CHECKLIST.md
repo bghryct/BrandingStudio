@@ -83,6 +83,7 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 | Display ads | Yes | Social (four IAB sizes) |
 | Video call backgrounds | Yes | Social |
 | Captions, bios, titles within each platform's limits | Yes | Social › Caption & copy; Deliver (captions.txt) |
+| Launch plan: a content calendar from teasers to the weeks after launch | Yes | Social › Launch plan: every channel's posts and launch-day tasks by date and time, the artwork and words for each (changeable); calendar (.ics), spreadsheet (.csv), run sheet, launch kit ZIP; Deliver (08 Social / Launch plan) |
 | One-page website and newsletter email | Yes | Deliver › web |
 | Favicon, app icons, social avatar | Yes | Deliver › logo pack |
 

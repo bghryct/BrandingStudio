@@ -37,7 +37,8 @@ function tag(s: string): string {
   return `#${words.map((w) => w[0].toUpperCase() + w.slice(1)).join('')}`;
 }
 
-function hashtags(project: Project, variant: string, n: number): string {
+/** Up to n hashtags: the brand, the product, what it is, the other products. */
+export function hashtags(project: Project, variant: string, n: number): string {
   const kit = project.brand;
   const copy = brandCopy(kit);
   const raw = [kit.name, variant, copy.descriptor, ...copy.variants.filter((v) => v !== variant)];
@@ -50,7 +51,7 @@ function hashtags(project: Project, variant: string, n: number): string {
   return out.join(' ');
 }
 
-const variantIndex = (p: Product) => {
+export const variantIndex = (p: Product) => {
   const v = p.options?.promoVariant;
   return typeof v === 'number' && Number.isFinite(v) ? Math.abs(Math.round(v)) : 0;
 };

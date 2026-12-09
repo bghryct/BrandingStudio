@@ -789,6 +789,23 @@ export function planItems(project: Project, plan: PackagePlan, env: PlanEnv = {}
           await ctx.add('captions.txt', captionsText(project, posts));
         },
       });
+      // The launch plan, naming the artwork as this package does (the first image format and size
+      // chosen; the motion version for Reels and TikTok when videos are in the package).
+      items.push({
+        id: 'social:launch', group: 'social', label: 'Launch plan', detail: 'calendar · spreadsheet · run sheet', files: 3, seconds: 0, heavy: false, weight: 0.5,
+        run: async (ctx) => {
+          const { launchPlan, planCsv, planIcs, planText } = await import('../engine/launchPlan');
+          const s = plan.social;
+          const img = s.png ? 'png' : s.jpg ? 'jpg' : 'png';
+          const at2 = s.scales.length && !s.scales.includes(1) ? '@2x' : '';
+          const vid: VideoFormat = env.support ? (env.support.mp4 ? 'mp4' : env.support.webm ? 'webm' : 'gif') : 'mp4';
+          const name = (p: Product, video: boolean) => `${brand}-${fileOf(p)}${video && socialMotion !== 'none' ? `.${vid}` : `${at2}.${img}`}`;
+          const slots = launchPlan(project);
+          await ctx.add('Launch plan/calendar.ics', planIcs(project, slots, vid, name));
+          await ctx.add('Launch plan/plan.csv', planCsv(project, slots, vid, name));
+          await ctx.add('Launch plan/run-sheet.txt', planText(project, slots, vid, name));
+        },
+      });
     }
   }
 
@@ -1003,7 +1020,7 @@ const GROUP_BLURB: Record<GroupId, (plan: PackagePlan, project: Project, has: (r
   artwork: (plan) => `Flat artwork of every printed surface, with bleed and the dieline as separate layers${plan.artwork.svg ? ': SVG (type as outlines, 1 unit = 1 pt)' : ''}${plan.artwork.png ? `${plan.artwork.svg ? ' and' : ':'} PNG at ${plan.artwork.dpi} dpi` : ''}.`,
   mockups: (plan) => `3D product shots (${STILL_FRAMES.find((f) => f.value === plan.mockups.frame)?.label.toLowerCase()}), lit as in the 3D view${plan.mockups.background !== 'backdrop' ? '; "-cutout" files have a transparent background' : ''}.`,
   video: (plan) => `3D animations, ${plan.video.duration} s each${plan.video.format === 'gif' ? ', GIF loops' : plan.video.format === 'webm' ? ', WebM (VP9/VP8)' : ', MP4 (H.264)'}.`,
-  social: (plan) => `Social posts and banners at each platform's exact pixel size ("@2x" files are double size, for retina screens)${(plan.social.motion ?? 'none') !== 'none' ? ', a 6-second motion version of each (the video beside each image: the post comes together item by item, for stories, reels and video feeds)' : ''}, and captions.txt with the words for each: captions and hashtags, bios, titles, subject lines, ad headlines.`,
+  social: (plan) => `Social posts and banners at each platform's exact pixel size ("@2x" files are double size, for retina screens)${(plan.social.motion ?? 'none') !== 'none' ? ', a 6-second motion version of each (the video beside each image: the post comes together item by item, for stories, reels and video feeds)' : ''}, captions.txt with the words for each: captions and hashtags, bios, titles, subject lines, ad headlines; and the launch plan (Social › Launch plan) as a calendar to import, a spreadsheet and a day-by-day run sheet.`,
   web: () => 'A one-page website in the brand: open index.html to preview, upload the folder to any static host to publish (see its README.txt).',
   source: () => 'The project file: open it in Branding Studio (File › Open project) to edit everything in this kit.',
 };

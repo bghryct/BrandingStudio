@@ -142,6 +142,10 @@ export function normalizeProject(input: unknown, repairs: Repairs = { count: 0 }
     }
   }
 
+  if (p.launch != null) {
+    if (!isObj(p.launch)) { delete p.launch; fix(); }
+    else repairLaunch(p.launch as unknown as Obj, fix);
+  }
   if (p.research != null) {
     if (!isObj(p.research)) { delete p.research; fix(); }
     else repairResearch(p.research as unknown as Obj, fix);
@@ -238,6 +242,21 @@ const unit = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math
 
 /** Personas and competitors keep their text fields as strings; positions stay on the map. */
 const RESEARCH_KINDS = new Set(['interview', 'survey', 'shelf', 'desk']);
+function repairLaunch(l: Obj, fix: () => void) {
+  if (l.day != null && (typeof l.day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(l.day) || Number.isNaN(Date.parse(l.day)))) { delete l.day; fix(); }
+  if (l.weeks != null && (typeof l.weeks !== 'number' || !Number.isFinite(l.weeks) || l.weeks < 1 || l.weeks > 12)) { delete l.weeks; fix(); }
+  if (l.weeks != null && !Number.isInteger(l.weeks)) { l.weeks = Math.round(l.weeks as number); fix(); }
+  if (l.off != null) {
+    if (!Array.isArray(l.off)) { delete l.off; fix(); }
+    else if ((l.off as unknown[]).some((x) => typeof x !== 'string')) { l.off = (l.off as unknown[]).filter((x) => typeof x === 'string'); fix(); }
+  }
+  for (const k of ['words', 'art'] as const) {
+    if (l[k] == null) continue;
+    if (!isObj(l[k])) { delete l[k]; fix(); continue; }
+    for (const [key, v] of Object.entries(l[k] as Obj)) if (typeof v !== 'string') { delete (l[k] as Obj)[key]; fix(); }
+  }
+}
+
 function repairResearch(r: Obj, fix: () => void) {
   const raw = Array.isArray(r.notes) ? (r.notes as unknown[]) : [];
   if (!Array.isArray(r.notes)) fix();
