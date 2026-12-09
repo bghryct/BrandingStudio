@@ -10,7 +10,7 @@ import { preparePromoFonts, promoFamily } from '../../engine/promoDesigner';
 import { placeShot, shotTarget } from '../../engine/promo/shot';
 import { BRAND_PRESETS, brandCopy, type BrandPreset } from '../../model/brands';
 import { SOCIAL_FORMATS, socialFormat, type SocialFormat } from '../../products/social';
-import { dielineOf, optionsOf } from '../../products';
+import { dielineOf, getTemplate, optionsOf } from '../../products';
 import { uid } from '../../lib/random';
 import { exportSocialImage } from '../../export/social';
 import { downloadBlob } from '../projectIO';
@@ -146,7 +146,8 @@ export const shotSources = (project: Project) => project.products.filter((p) => 
  * Render a transparent 3D still of a product, add it as an asset and place it in a post: on the
  * layout's product stage, or in the emptiest part of the post.
  */
-export async function addProductShot(postId: string, sourceId: string): Promise<void> {
+/** `history: false` folds the shot into the last undo step (the kit it came with). */
+export async function addProductShot(postId: string, sourceId: string, o: { history?: boolean } = {}): Promise<void> {
   const project = s().project;
   const post = project.products.find((x) => x.id === postId);
   const src = project.products.find((x) => x.id === sourceId);
@@ -171,5 +172,60 @@ export async function addProductShot(postId: string, sourceId: string): Promise<
     d.assets[asset.id] = asset;
     const q = d.products.find((x) => x.id === postId);
     if (q) q.surfaces[surface.id] = placed as typeof q.surfaces[string];
-  });
+  }, o);
+}
+
+/** Things a post can show in 3D: packs, bags, garments, drinkware and merchandise (not print or posts). */
+const SHOWN = new Set(['Cans', 'Bottles', 'Beauty', 'Boxes', 'Packaging', 'Bags', 'Apparel', 'Drinkware', 'Merchandise']);
+
+const texts = (p: Product): string[] => Object.values(p.surfaces).flatMap((a) => a.elements)
+  .map((e) => ('text' in e && typeof e.text === 'string' ? e.text : ''))
+  .map((t) => t.replace(/\s+/g, ' ').trim().toLowerCase())
+  .filter((t) => t.length >= 4);
+
+/** Packs: what a brand's posts show first (merchandise comes after them). */
+const PACKS = new Set(['Cans', 'Bottles', 'Beauty', 'Boxes', 'Packaging']);
+
+/**
+ * Which of the brand's products stands on each post's product stage: the one whose own artwork
+ * names what the post is about (a post saying "Meet Blood Orange" gets the Blood Orange can), else
+ * the range in turn, packs before merchandise. Posts without a stage, and brands with nothing
+ * designed to show, get none.
+ */
+export function stageCasting(project: Project, postIds: string[]): { postId: string; sourceId: string }[] {
+  const range = project.products.filter((p) => !isSocial(p) && SHOWN.has(getTemplate(p.template).category)
+    && Object.values(p.surfaces).some((a) => a.elements.length));
+  if (!range.length) return [];
+  const pack = (p: Product) => PACKS.has(getTemplate(p.template).category);
+  range.sort((a, b) => Number(pack(b)) - Number(pack(a)));
+  // Only words that are a product's own name it: the claim or "sparkling citrus water" is on every pack.
+  const seen = new Map<string, number>();
+  for (const p of range) for (const t of new Set(texts(p))) seen.set(t, (seen.get(t) ?? 0) + 1);
+  const own = new Map(range.map((p) => [p.id, [...new Set(texts(p))].filter((t) => seen.get(t) === 1)]));
+  // The range's names ("Blood Orange", "Yuzu Lime"…): a post about one shows that one, and a post
+  // about one nobody has designed yet shows something that names none (a tote, not another flavour).
+  const variants = brandCopy(project.brand).variants.map((v) => v.trim().toLowerCase()).filter((v) => v.length >= 3);
+  const carries = new Map(range.map((p) => [p.id, variants.filter((v) => texts(p).some((t) => t.includes(v)))]));
+  const used = new Map<string, number>();
+  const cost = (p: Product) => (used.get(p.id) ?? 0) + (pack(p) ? 0 : 1);
+  const out: { postId: string; sourceId: string }[] = [];
+  for (const id of postIds) {
+    const post = project.products.find((x) => x.id === id);
+    if (!post) continue;
+    const surface = dielineOf(post).surfaces[0];
+    const art = surface && post.surfaces[surface.id];
+    if (!art || !shotTarget(art, surface).stage) continue;
+    const said = texts(post);
+    const about = variants.filter((v) => said.some((t) => t.includes(v)));
+    let pool: Product[];
+    if (about.length) {
+      pool = range.filter((p) => carries.get(p.id)!.some((v) => about.includes(v)));
+      if (!pool.length) pool = range.filter((p) => !carries.get(p.id)!.length);
+    } else pool = range.filter((p) => own.get(p.id)!.some((t) => said.some((x) => x.includes(t))));
+    if (!pool.length) pool = range;
+    const pick = [...pool].sort((a, b) => cost(a) - cost(b))[0];
+    used.set(pick.id, (used.get(pick.id) ?? 0) + 1);
+    out.push({ postId: id, sourceId: pick.id });
+  }
+  return out;
 }
