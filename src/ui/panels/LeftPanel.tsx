@@ -8,6 +8,8 @@ import { Button, Hint, ColorField } from '../controls';
 import { SurfaceThumb } from '../thumbs';
 import { BrandPanel } from './BrandPanel';
 import { importFiles } from '../importFiles';
+import { importMedia, isAudioFile, isVideoFile } from '../../engine/media';
+import { MediaTile } from '../mediaLibrary';
 import { makeImage, makeSvg } from '../../model/factory';
 import type { Element, Project } from '../../model/types';
 
@@ -198,9 +200,12 @@ function AssetsTab() {
   const assets = useStore((s) => s.project.assets);
   const logoId = useStore((s) => s.project.brand.logo.assetId);
   const products = useStore((s) => s.project.products);
+  const media = useStore((s) => s.project.media) ?? [];
+  const reel = useStore((s) => s.project.reel);
   const s = useStore.getState;
   const ref = useRef<HTMLInputElement>(null);
   const list = Object.values(assets);
+  const inFilm = new Set<string>([...(reel?.clips ?? []).map((c) => c.mediaId ?? ''), reel?.music ?? ''].filter(Boolean));
   const used = new Set<string>();
   for (const p of products) for (const a of Object.values(p.surfaces)) for (const el of a.elements) if ((el.type === 'image' || el.type === 'svg') && el.assetId) used.add(el.assetId);
   if (logoId) used.add(logoId);
@@ -215,11 +220,18 @@ function AssetsTab() {
   };
   return (
     <div className="p-2">
-      <Button className="mb-2 w-full" onClick={() => ref.current?.click()}><Upload size={12} /> Upload images or SVG…</Button>
-      <input ref={ref} type="file" multiple accept="image/*,.svg" className="hidden" onChange={async (e) => {
-        const r = await importFiles(e.target.files ? [...e.target.files] : []);
-        s().notify(r.errors[0] ?? `${r.assetIds.length} asset${r.assetIds.length === 1 ? '' : 's'} added.`, r.errors.length ? 'error' : 'info');
+      <Button className="mb-2 w-full" onClick={() => ref.current?.click()}><Upload size={12} /> Upload images, video or music…</Button>
+      <input ref={ref} type="file" multiple accept="image/*,.svg,video/*,audio/*" className="hidden" onChange={async (e) => {
+        const files = e.target.files ? [...e.target.files] : [];
         e.target.value = '';
+        // Videos and sounds go to the film's library; images and SVGs to the artwork's.
+        const av = files.filter((f) => isVideoFile(f) || isAudioFile(f));
+        const r = await importFiles(files.filter((f) => !av.includes(f)));
+        const m = av.length ? await importMedia(av) : { metas: [], errors: [] };
+        if (m.metas.length) s().update((d) => { d.media = [...(d.media ?? []), ...m.metas]; });
+        const n = r.assetIds.length + m.metas.length;
+        const errors = [...r.errors, ...m.errors];
+        s().notify(errors[0] ?? `${n} file${n === 1 ? '' : 's'} added.`, errors.length ? 'error' : 'info');
       }} />
       <div className="grid grid-cols-2 gap-1.5">
         {list.map((a) => (
@@ -235,7 +247,16 @@ function AssetsTab() {
           </div>
         ))}
       </div>
-      {!list.length && <div className="mt-3 flex flex-col items-center gap-2 text-center text-ink-500"><ImageIcon size={22} /><Hint>Photos, illustrations and logos you upload or drop on the canvas appear here. They are saved inside the project file.</Hint></div>}
+      {media.length > 0 && (
+        <>
+          <div className="mb-1.5 mt-3 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-ink-400">Video & music</div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {media.map((m) => <MediaTile key={m.id} m={m} used={inFilm.has(m.id)} />)}
+          </div>
+          <Hint>Click a video to add it to the end of the brand film, or a track to make it the film’s music.</Hint>
+        </>
+      )}
+      {!list.length && !media.length && <div className="mt-3 flex flex-col items-center gap-2 text-center text-ink-500"><ImageIcon size={22} /><Hint>Photos, illustrations, logos, video and music you upload appear here, saved with the project. Images go on any artwork; video and music go in the brand film.</Hint></div>}
     </div>
   );
 }

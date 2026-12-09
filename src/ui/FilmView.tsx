@@ -20,7 +20,8 @@ import { Popover, MenuItem, MenuLabel } from './social/Popover';
 import { SurfaceThumb } from './thumbs';
 import { cachedMockups, renderMockups, staleMockups } from '../render/book/mockups';
 import { importFiles } from './importFiles';
-import { importMedia, isAudioFile, isVideoFile, mediaUrl } from '../engine/media';
+import { importMedia, isAudioFile, isVideoFile } from '../engine/media';
+import { useMediaUrl } from './mediaLibrary';
 import { cssFamily, ensureFamily, useFontStore } from '../engine/fonts';
 import { logoPreviewSvg, logoVariantsOf, type LogoColourway } from '../export/logoPack';
 import { brandColors, onColor } from '../engine/generators/logo';
@@ -52,17 +53,6 @@ const KIND_ICON: Record<ReelClipKind, React.ReactNode> = {
 };
 
 const isPost = (p: Product) => p.template === 'social';
-
-function useMediaUrl(id: string | undefined): string | null {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    setUrl(null);
-    if (id) void mediaUrl(id).then((u) => { if (live) setUrl(u); });
-    return () => { live = false; };
-  }, [id]);
-  return url;
-}
 
 /**
  * 3D stills of the products a film shows (the mockups the Board and the brand book share, kept per
