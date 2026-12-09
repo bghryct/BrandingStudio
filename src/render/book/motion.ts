@@ -31,9 +31,9 @@ const FRAMES: { id: Reel['frame']; ratio: string; w: number; h: number; use: str
 const ENERGETIC = /bold|bright|playful|energ|fun|lively|loud|cheeky|vibrant|punchy|confident|daring/i;
 const CALM = /calm|quiet|luxur|elegant|refined|minimal|serene|gentle|soft|timeless|considered|understated/i;
 
-type Tempo = 'quick' | 'steady' | 'slow';
+export type Tempo = 'quick' | 'steady' | 'slow';
 
-function tempoOf(tone: string[]): Tempo {
+export function tempoOf(tone: string[]): Tempo {
   const t = tone.join(' ');
   const quick = ENERGETIC.test(t), slow = CALM.test(t);
   return quick && !slow ? 'quick' : slow && !quick ? 'slow' : 'steady';

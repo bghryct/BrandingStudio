@@ -65,10 +65,10 @@ const onColour = (bg: string) => (contrast(bg, '#ffffff') >= contrast(bg, '#1615
 /* Assets                                                                      */
 /* -------------------------------------------------------------------------- */
 
-interface FontFile { path: string; bytes: Uint8Array; family: string; weight: string; italic: boolean; format: string }
+export interface FontFile { path: string; bytes: Uint8Array; family: string; weight: string; italic: boolean; format: string }
 
 /** The brand's typefaces as files with their @font-face rules (system fonts need none). */
-async function fontFiles(ids: string[]): Promise<{ files: FontFile[]; licences: SiteFile[]; uploaded: string[] }> {
+export async function fontFiles(ids: string[]): Promise<{ files: FontFile[]; licences: SiteFile[]; uploaded: string[] }> {
   const files: FontFile[] = [];
   const licences: SiteFile[] = [];
   const uploaded: string[] = [];
@@ -103,7 +103,7 @@ async function fontFiles(ids: string[]): Promise<{ files: FontFile[]; licences: 
 }
 
 /** A family as a CSS stack: the shipped face, then its fallbacks. */
-const stack = (id: string) => { const d = getFamily(id); return `'${d.name.replace(/'/g, '')}'${d.fallback}`; };
+export const stack = (id: string) => { const d = getFamily(id); return `'${d.name.replace(/'/g, '')}'${d.fallback}`; };
 
 async function svgLogo(project: Project, variant: 'lockup' | 'stacked' | 'mark', colourway: 'full-colour' | 'white'): Promise<string> {
   const vs = logoVariantsOf(project);

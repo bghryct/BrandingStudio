@@ -179,7 +179,7 @@ function usePage(b: Book, no: string, palette: Swatch[]): Draft {
 /* Typography                                                                  */
 /* -------------------------------------------------------------------------- */
 
-function weightsOf(id: string): string {
+export function weightsOf(id: string): string {
   const fam = getFamily(id);
   const roman = fam.faces.filter((f) => !f.italic);
   const ws = roman.flatMap((f) => (Array.isArray(f.weight) ? f.weight : [f.weight, f.weight]));

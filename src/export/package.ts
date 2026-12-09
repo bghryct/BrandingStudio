@@ -65,7 +65,7 @@ export interface PackagePlan {
   logo: { on: boolean; svg: boolean; png: boolean; icons: boolean; avatar: boolean; signature?: boolean; motion?: boolean; iconSet?: boolean; illustrations?: boolean };
   colour: { on: boolean; swatches: boolean; code: boolean; sheet: boolean; pattern?: boolean };
   /** Office templates: `slides` (.pptx), `letter` (.docx), `invoice` (.xlsx), and `mood`, the mood board. Missing in plans saved before they existed (on). */
-  book: { board: boolean; book: boolean; format: BookFormat; slides?: boolean; letter?: boolean; invoice?: boolean; mood?: boolean };
+  book: { board: boolean; book: boolean; format: BookFormat; slides?: boolean; letter?: boolean; invoice?: boolean; mood?: boolean; site?: boolean };
   print: { on: boolean; products: Picks };
   artwork: { on: boolean; products: Picks; svg: boolean; png: boolean; dpi: number };
   mockups: { on: boolean; products: Picks; angles: number[]; sizes: number[]; frame: StillFrame; background: StillBackground };
@@ -158,7 +158,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
   const base: PackagePlan = {
     logo: { on: true, svg: true, png: true, icons: true, avatar: true, signature: true, motion: true },
     colour: { on: true, swatches: true, code: true, sheet: true, pattern: true },
-    book: { board: true, book: true, format: 'a4', slides: true, letter: true, invoice: true },
+    book: { board: true, book: true, format: 'a4', slides: true, letter: true, invoice: true, site: true },
     print: { on: true, products: all(project, physical) },
     artwork: { on: true, products: all(project, physical), svg: true, png: true, dpi: 300 },
     mockups: { on: true, products: all(project, physical), angles: [0, 30, 90, 180], sizes: [2048], frame: 'square', background: 'both' },
@@ -177,7 +177,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
         ...base,
         logo: { on: true, svg: true, png: true, icons: false, avatar: false, illustrations: false },
         colour: { on: true, swatches: true, code: false, sheet: true, pattern: true },
-        book: { board: false, book: true, format: 'a4', slides: false, letter: true, invoice: true, mood: false },
+        book: { board: false, book: true, format: 'a4', slides: false, letter: true, invoice: true, mood: false, site: false },
         mockups: { ...base.mockups, on: false },
         video: { ...base.video, on: false },
         social: { ...base.social, on: false },
@@ -188,7 +188,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
         ...base,
         logo: { on: true, svg: true, png: true, icons: false, avatar: true, signature: true, motion: true, iconSet: false },
         colour: { on: true, swatches: true, code: false, sheet: true, pattern: true },
-        book: { board: false, book: false, format: 'a4', slides: false, letter: false, invoice: false, mood: false },
+        book: { board: false, book: false, format: 'a4', slides: false, letter: false, invoice: false, mood: false, site: false },
         print: { ...base.print, on: false },
         artwork: { ...base.artwork, on: false },
         mockups: { ...base.mockups, angles: [0, 30], sizes: [1080, 2048], frame: 'portrait', background: 'backdrop' },
@@ -202,7 +202,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
         ...base,
         logo: { on: true, svg: true, png: true, icons: true, avatar: true, signature: true },
         colour: { on: true, swatches: false, code: true, sheet: true, pattern: true },
-        book: { board: false, book: false, format: 'a4', slides: false, letter: false, invoice: false, mood: false },
+        book: { board: false, book: false, format: 'a4', slides: false, letter: false, invoice: false, mood: false, site: true },
         print: { ...base.print, on: false },
         artwork: { ...base.artwork, on: false },
         mockups: { ...base.mockups, angles: [0, 30], sizes: [2048], frame: 'square', background: 'transparent' },
@@ -215,7 +215,7 @@ export function presetPlan(id: PresetId, project: Project, support?: VideoSuppor
         ...base,
         logo: { on: true, svg: true, png: true, icons: false, avatar: false, motion: true, iconSet: false },
         colour: { on: true, swatches: false, code: false, sheet: true },
-        book: { board: true, book: true, format: 'slides', slides: true, letter: true, invoice: false },
+        book: { board: true, book: true, format: 'slides', slides: true, letter: true, invoice: false, site: true },
         print: { ...base.print, on: false },
         artwork: { ...base.artwork, on: false },
         mockups: { ...base.mockups, angles: [0, 30, 180], sizes: [4096], frame: 'landscape', background: 'backdrop' },
@@ -577,6 +577,23 @@ export function planItems(project: Project, plan: PackagePlan, env: PlanEnv = {}
   const bookAfterStills = plan.book.book && plan.mockups.on && pickedProducts(plan, 'mockups', project).length > 0 && plan.mockups.sizes.length > 0 && plan.mockups.angles.length > 0;
   if (plan.book.book && !bookAfterStills) items.push(bookItem());
 
+  const siteItem = (): PackageItem => ({
+      id: 'book:site', group: 'book', label: 'Guidelines website', detail: 'The guidelines as a website, with every file to download', files: logoPackCount(project, { svg: true, png: true, pngSizes: [1000, 3000], icons: true, avatar: true }) + 7 + iconPackCount(project) + illustrationPackCount(project) + 4 + 3 + Math.min(9, project.products.length) + 6, seconds: 4, heavy: false, weight: 10,
+      run: async (ctx) => {
+        const { buildGuidelinesSite } = await import('./guidelinesSite');
+        const shots = Object.fromEntries(ctx.mockups);
+        const site = await buildGuidelinesSite(project, {
+          signal: ctx.signal, motion: env.support ? env.support.mp4 || env.support.webm : true, onProgress: (f, l) => ctx.progress(f, l),
+          ...(Object.keys(shots).length ? { mockups: shots } : {}),
+        });
+        for (const f of site.files) { aborted(ctx.signal); await ctx.add(`Guidelines website/${f.path}`, f.data); }
+        for (const n of site.notes) ctx.warn(n);
+      },
+  });
+  // Like the book, after the 3D stills when there are some: its applications use them.
+  const siteAfterStills = !!plan.book.site && plan.mockups.on && pickedProducts(plan, 'mockups', project).length > 0 && plan.mockups.sizes.length > 0 && plan.mockups.angles.length > 0;
+  if (plan.book.site && !siteAfterStills) items.push(siteItem());
+
   // 04 Print
   if (plan.print.on) {
     for (const p of pickedProducts(plan, 'print', project)) {
@@ -675,6 +692,7 @@ export function planItems(project: Project, plan: PackagePlan, env: PlanEnv = {}
   }
 
   if (bookAfterStills) items.push(bookItem());
+  if (siteAfterStills) items.push(siteItem());
 
   // 07 Video: the brand film first, then a film of each product.
   const reel = project.reel;
@@ -1026,7 +1044,7 @@ const GROUP_BLURB: Record<GroupId, (plan: PackagePlan, project: Project, has: (r
     plan.colour.sheet ? 'A swatch sheet as SVG and PNG.' : '',
     plan.colour.pattern ? 'Pattern: the brand mark repeat as seamless tiles on the primary colour and on light. Drag the SVG into Illustrator\'s Swatches panel (or use it as a Figma image fill, tiled); on the web: background-image: url(pattern.png); background-size: 96px.' : '',
   ].filter(Boolean).join('\n'),
-  book: (_plan, _project, has) => [has(/-brand-board\.(png|svg)$/) ? 'The brand board as PNG and SVG.' : '', has(/-mood-board\.(png|svg)$/) ? 'The mood board (the reference images, colour story, textures, type and tone words) as PNG and SVG.' : '', has(/-brand-book\.pdf$/) ? 'The brand book (brand guidelines) as a PDF.' : '', has(/-slides\.pptx$/) ? 'The presentation template (.pptx): the brand’s colours, typefaces and logo on a slide master with nine layouts and sample slides. It opens in PowerPoint, Keynote and Google Slides; install the brand fonts first.' : '', has(/-letter\.docx$/) ? 'The letter template (.docx): the logo in the header, the contact details in the footer, the brand type as Word styles and a sample letter to type over. It opens in Word, Pages and Google Docs.' : '', has(/-invoice\.xlsx$/) ? 'The invoice template (.xlsx): the logo, your details and the brand colours, with line items whose amounts, subtotal, tax and total calculate themselves. Type the tax rate into its label cell (0.2 for 20%). It opens in Excel, Numbers and Google Sheets and prints on one page.' : ''].filter(Boolean).join('\n'),
+  book: (_plan, _project, has) => [has(/-brand-board\.(png|svg)$/) ? 'The brand board as PNG and SVG.' : '', has(/-mood-board\.(png|svg)$/) ? 'The mood board (the reference images, colour story, textures, type and tone words) as PNG and SVG.' : '', has(/-brand-book\.pdf$/) ? 'The brand book (brand guidelines) as a PDF.' : '', has(/-slides\.pptx$/) ? 'The presentation template (.pptx): the brand’s colours, typefaces and logo on a slide master with nine layouts and sample slides. It opens in PowerPoint, Keynote and Google Slides; install the brand fonts first.' : '', has(/-letter\.docx$/) ? 'The letter template (.docx): the logo in the header, the contact details in the footer, the brand type as Word styles and a sample letter to type over. It opens in Word, Pages and Google Docs.' : '', has(/\/Guidelines website\/index\.html$/) ? 'Guidelines website/: the brand guidelines as a website, with the logo, colour files, fonts, icons, illustrations, pattern, motion, sound and the PDF to download beside each chapter. Open index.html to look; upload the folder to any static host to share it with a team or agency (see its README.txt).' : '', has(/-invoice\.xlsx$/) ? 'The invoice template (.xlsx): the logo, your details and the brand colours, with line items whose amounts, subtotal, tax and total calculate themselves. Type the tax rate into its label cell (0.2 for 20%). It opens in Excel, Numbers and Google Sheets and prints on one page.' : ''].filter(Boolean).join('\n'),
   print: () => 'Print-ready PDFs, one per product: CMYK, 3 mm bleed, crop and registration marks, colour bars, the dieline on the CutContour and Fold spot layers, finishes on named spot plates.',
   artwork: (plan) => `Flat artwork of every printed surface, with bleed and the dieline as separate layers${plan.artwork.svg ? ': SVG (type as outlines, 1 unit = 1 pt)' : ''}${plan.artwork.png ? `${plan.artwork.svg ? ' and' : ':'} PNG at ${plan.artwork.dpi} dpi` : ''}.`,
   mockups: (plan) => `3D product shots (${STILL_FRAMES.find((f) => f.value === plan.mockups.frame)?.label.toLowerCase()}), lit as in the 3D view${plan.mockups.background !== 'backdrop' ? '; "-cutout" files have a transparent background' : ''}.`,

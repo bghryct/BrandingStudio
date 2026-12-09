@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { ArrowDown, ArrowUp, Box as BoxIcon, ChevronDown, FileDown, FileSpreadsheet, FileText, Image as ImageIcon, LayoutTemplate, Minus, Plus, Presentation, RotateCcw, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Box as BoxIcon, ChevronDown, Eye, FileArchive, FileDown, FileSpreadsheet, FileText, Globe, Image as ImageIcon, LayoutTemplate, Minus, Plus, Presentation, RotateCcw, Trash2 } from 'lucide-react';
 import type { BookFormat, BookSectionId, BrandBookSettings, BrandValue } from '../model/types';
 import { useStore } from '../store/store';
 import { useFontStore, ensureProjectFonts } from '../engine/fonts';
@@ -16,6 +16,7 @@ import { Button, Hint, IconButton, Section, Segmented, Select, TextInput, Toggle
 import { ILLUSTRATION_STYLES, illustrationStyleOf } from '../engine/illustration';
 import type { IllustrationStyle } from '../model/types';
 import { markMilestone } from './BrandChecklist';
+import { GuidelinesPreview } from './GuidelinesPreview';
 import { Popover, MenuItem, MenuLabel } from './social/Popover';
 
 /* -------------------------------------------------------------------------- */
@@ -189,9 +190,24 @@ export default function BrandBook() {
     } catch (e) { failed(e); } finally { setBusy(null); }
   };
 
+  // The guidelines as a website: a preview here, or the site to download.
+  const [sitePreview, setSitePreview] = useState(false);
+  const exportSite = async () => {
+    if (busy) return;
+    setBusy({ label: 'Building the site', p: 0 });
+    try {
+      const p = useStore.getState().project;
+      const { guidelinesZip } = await import('../export/guidelinesSite');
+      const { blob, notes } = await guidelinesZip(p, { mockups: settings.mockups ? mockups : {}, onProgress: (f, label) => setBusy({ p: f, label }) });
+      downloadBlob(blob, `${safeName(p.brand.name)}-brand-guidelines.zip`);
+      useStore.getState().notify(['Guidelines website downloaded: unzip it and open index.html, or upload the folder to any static host to share it.', ...notes].join(' '));
+    } catch (e) { failed(e); } finally { setBusy(null); }
+  };
+
   const fmt = BOOK_FORMATS[settings.format];
   return (
     <div className="flex h-full min-h-0">
+      {sitePreview && <GuidelinesPreview project={project} mockups={settings.mockups ? mockups : {}} onClose={() => setSitePreview(false)} onDownload={() => void exportSite()} />}
       <Sidebar
         settings={settings}
         pages={pages}
@@ -234,6 +250,27 @@ export default function BrandBook() {
                   <MenuItem onClick={() => { close(); void exportInvoice(); }} hint=".xlsx">
                     <FileSpreadsheet size={13} className="shrink-0 text-ink-400" />
                     <span className="min-w-0"><span className="block">Invoice</span><span className="block text-[10.5px] text-ink-500">Excel, Numbers, Google Sheets</span></span>
+                  </MenuItem>
+                </div>
+              )}
+            </Popover>
+            <Popover width={292} align="right" button={({ toggle, ref, open }) => (
+              <button ref={ref} type="button" onClick={toggle} disabled={!!busy} title="The guidelines as a website to host for the team"
+                className={clsx('inline-flex h-7 items-center gap-1.5 rounded-[5px] border px-2.5 text-[11.5px] font-medium text-ink-100 disabled:opacity-60', open ? 'border-ink-400 bg-ink-700' : 'border-ink-600 bg-ink-750 hover:border-ink-500 hover:bg-ink-700')}>
+                <Globe size={13} /> Website <ChevronDown size={12} className="text-ink-400" />
+              </button>
+            )}>
+              {(close) => (
+                <div>
+                  <MenuLabel>The guidelines as a website</MenuLabel>
+                  <p className="px-2.5 pb-2 text-[10.5px] leading-snug text-ink-400">One page with every chapter, colour values to copy and the logo, fonts, icons, pattern, motion and PDF to download. Host it anywhere.</p>
+                  <MenuItem onClick={() => { close(); setSitePreview(true); }}>
+                    <Eye size={13} className="shrink-0 text-ink-400" />
+                    <span className="min-w-0"><span className="block">Preview</span><span className="block text-[10.5px] text-ink-500">On desktop, tablet and phone</span></span>
+                  </MenuItem>
+                  <MenuItem onClick={() => { close(); void exportSite(); }} hint=".zip">
+                    <FileArchive size={13} className="shrink-0 text-ink-400" />
+                    <span className="min-w-0"><span className="block">Download the website</span><span className="block text-[10.5px] text-ink-500">HTML, CSS and every file, ready to upload</span></span>
                   </MenuItem>
                 </div>
               )}

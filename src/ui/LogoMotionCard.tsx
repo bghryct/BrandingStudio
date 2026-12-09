@@ -2,6 +2,7 @@
  * Identity › Logo animation: the logo sting playing live in the chosen style, ground and frame,
  * with a download as MP4, WebM or GIF.
  */
+import { playSonicOnce } from './SonicLogoCard';
 import React, { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { Download, Play } from 'lucide-react';
@@ -102,7 +103,7 @@ export function LogoMotionCard() {
         </div>
         <Button variant="ghost" title={sonic && !sonic.silent ? 'Play from the start, with the sonic logo' : 'Play from the start'} onClick={() => {
           start.current = performance.now();
-          if (sonic && !sonic.silent) void import('./SonicLogoCard').then((m) => m.playSonicOnce(project, sonic, MOTION_SECONDS)).catch(() => undefined);
+          if (sonic && !sonic.silent) void playSonicOnce(project, sonic, MOTION_SECONDS).catch(() => undefined);
         }}><Play size={12} /> Replay</Button>
       </div>
       <div className="grid gap-4 md:grid-cols-[1fr_260px]">

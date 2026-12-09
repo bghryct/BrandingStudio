@@ -171,8 +171,8 @@ export default function DeliverView() {
             </Card>
 
             {/* 03 Brand book */}
-            <Card n="03" icon={<BookOpen size={15} />} title="Brand book" files={byGroup.book} on={plan.book.board || plan.book.book || plan.book.slides !== false || plan.book.letter !== false || plan.book.invoice !== false || plan.book.mood !== false} onToggle={(on) => set('book', { board: on, book: on, slides: on, letter: on, invoice: on, mood: on })}
-              desc="The brand board on one page, the guidelines book (logo use, colour, type and the products in use), and office templates for the team: slides, letters and invoices.">
+            <Card n="03" icon={<BookOpen size={15} />} title="Brand book" files={byGroup.book} on={plan.book.board || plan.book.book || !!plan.book.site || plan.book.slides !== false || plan.book.letter !== false || plan.book.invoice !== false || plan.book.mood !== false} onToggle={(on) => set('book', { board: on, book: on, site: on, slides: on, letter: on, invoice: on, mood: on })}
+              desc="The brand board on one page, the guidelines as a book and as a website to share (logo use, colour, type and the products in use), and office templates for the team: slides, letters and invoices.">
               <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                 <div className={clsx('rounded-lg border p-3', plan.book.board || plan.book.mood !== false ? 'border-ink-600 bg-ink-800/60' : 'border-ink-700')}>
                   <Toggle label={<span className="font-medium">Brand board</span>} checked={plan.book.board} onChange={(board) => set('book', { board })} />
@@ -182,10 +182,14 @@ export default function DeliverView() {
                     <p className="mt-1.5 pl-[34px] text-[10.5px] leading-snug text-ink-400">References, colour story, textures, type and tone words · PNG + SVG</p>
                   </div>
                 </div>
-                <div className={clsx('rounded-lg border p-3', plan.book.book ? 'border-ink-600 bg-ink-800/60' : 'border-ink-700')}>
+                <div className={clsx('rounded-lg border p-3', plan.book.book || plan.book.site ? 'border-ink-600 bg-ink-800/60' : 'border-ink-700')}>
                   <Toggle label={<span className="font-medium">Brand book PDF</span>} checked={plan.book.book} onChange={(book) => set('book', { book })} />
                   <div className="mt-2 pl-[34px]">
                     <Segmented value={plan.book.format} onChange={(format) => set('book', { format })} options={[{ value: 'a4', label: 'A4' }, { value: 'letter', label: 'US Letter' }, { value: 'slides', label: 'Slides 16:9' }]} />
+                  </div>
+                  <div className="mt-2.5">
+                    <Toggle label={<span className="font-medium">Guidelines website</span>} checked={!!plan.book.site} onChange={(site) => set('book', { site })} />
+                    <p className="mt-1.5 pl-[34px] text-[10.5px] leading-snug text-ink-400">The book as a site to host for the team, every file to download beside it · HTML</p>
                   </div>
                 </div>
                 <div className={clsx('rounded-lg border p-3', plan.book.slides !== false || plan.book.letter !== false || plan.book.invoice !== false ? 'border-ink-600 bg-ink-800/60' : 'border-ink-700')}>

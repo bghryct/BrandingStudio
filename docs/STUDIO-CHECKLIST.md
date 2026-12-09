@@ -35,6 +35,7 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 | Deliverable | Status | Where |
 |---|---|---|
 | Brand book | Yes | Brand book: A4, US Letter or 16:9 slides, as PDF or page PNGs |
+| Brand guidelines website (a brand portal for the team and agencies) | Yes | Brand book › Website: every chapter on one hostable page, colour values to copy, every logo, colour, font, icon, illustration, pattern, motion and sound file to download beside it; previewed on desktop, tablet and phone; ZIP; Deliver (03 Brand book / Guidelines website) |
 | Brand board | Yes | Board (PNG, SVG) |
 | Presentation template | Yes | Brand book › Templates (.pptx for PowerPoint, Keynote, Google Slides) |
 

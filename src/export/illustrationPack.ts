@@ -11,7 +11,7 @@ import { illustrationDirection, illustrationScene, illustrationSpot, MOTIF_NAMES
 import { canvasPng, type PackFile } from './logoPack';
 
 /** The scene's shapes (pt; the PNG is twice the size). */
-const SCENES: { id: string; label: string; w: number; h: number }[] = [
+export const SCENES: { id: string; label: string; w: number; h: number }[] = [
   { id: 'scene-landscape', label: '3:2, for covers, packs and slides', w: 1200, h: 800 },
   { id: 'scene-portrait', label: '4:5, for posts', w: 800, h: 1000 },
   { id: 'scene-banner', label: '16:9, for web headers and video', w: 1280, h: 720 },
