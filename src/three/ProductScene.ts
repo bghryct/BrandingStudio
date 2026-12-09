@@ -161,7 +161,10 @@ interface Slot {
   /** The middle of the model's own bounds (pt): not always its origin. */
   mid: Vector3;
   x: number;
-  /** In a flat lay: depth position (pt), the turn on the table and the height it rests at. */
+  /**
+   * Depth position (pt), the turn (in a flat lay, on the table; in a line-up, a round pack's turn
+   * to face the camera) and, in a flat lay, the height it rests at.
+   */
   z: number;
   rot: number;
   y0: number;
@@ -365,6 +368,12 @@ export class ProductScene {
     // A sign on a wall is seen nearly square on, from about eye level.
     const mounted = this.slots.length === 1 && !!t.mounted;
     this.restCam = { az: mounted ? -0.24 : round ? -0.16 : -0.5, el: this.flatLay || (t.lying && t.spread) ? 0.86 : mixed ? 0.42 : this.slots.length === 1 && t.elevation != null ? t.elevation : t.lying ? 0.62 : mounted ? 0.08 : 0.22, zoom: 1 };
+    // In a line-up the boxes keep the three-quarter view, but a round pack's label faces straight
+    // ahead and its edge wrapped out of sight ("Ethiopi"): each turns to face the camera, as a
+    // photographer turns a can or a cup to the lens.
+    if (this.slots.length > 1 && !this.flatLay) {
+      for (const sl of this.slots) if (!sl.traits.lying && (sl.traits.rollRadius || sl.traits.round)) sl.rot = this.restCam.az;
+    }
     this.placeShadowFrustum();
     this.applyLighting();
     this.applyBackdrop();
@@ -834,7 +843,7 @@ export class ProductScene {
         slot.motion.rotation.set(s.tilt, s.spin + slot.rot, 0);
       } else {
         slot.motion.position.set(slot.x, s.lift * sz, slot.z);
-        slot.motion.rotation.set(s.tilt, s.spin, 0);
+        slot.motion.rotation.set(s.tilt, s.spin + slot.rot, 0);
       }
       slot.center.position.set(0, -lying * slot.size.y / 2, 0);
       slot.layer.rotation.set(0, 0, lying * Math.PI / 2);
