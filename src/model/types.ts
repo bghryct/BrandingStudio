@@ -139,7 +139,7 @@ export interface CharacterStyleDef { id: ID; name: string; props: CharacterStyle
 
 export type ElementType =
   | 'text' | 'image' | 'shape' | 'rule' | 'path' | 'svg'
-  | 'gradient' | 'pattern' | 'drawing' | 'logo' | 'barcode';
+  | 'gradient' | 'pattern' | 'drawing' | 'logo' | 'barcode' | 'nutrition';
 
 /**
  * Print finishing. Foils, emboss/deboss and spot UV render in 3D and are separated onto named
@@ -335,9 +335,52 @@ export interface BarcodeElement extends ElementBase {
   showText: boolean;
 }
 
+/** What one serving holds (the amounts a US label prints; the EU table works out per 100 g / ml). */
+export interface NutritionFacts {
+  /** kcal */
+  calories: number;
+  /** g */
+  fat: number;
+  saturated: number;
+  trans: number;
+  /** mg */
+  cholesterol: number;
+  sodium: number;
+  /** g */
+  carbs: number;
+  fibre: number;
+  sugars: number;
+  addedSugars: number;
+  protein: number;
+  /** mcg, mg, mg, mg */
+  vitaminD: number;
+  calcium: number;
+  iron: number;
+  potassium: number;
+}
+
+/**
+ * A nutrition panel: the US FDA "Nutrition Facts" label (rounded the FDA's way, with % Daily
+ * Values) or the EU / UK nutrition declaration (per 100 g or ml and per serving, energy in kJ and
+ * kcal, salt from sodium). Laid out to the element's width; it shrinks to fit its height.
+ */
+export interface NutritionElement extends ElementBase {
+  type: 'nutrition';
+  format: 'us' | 'eu';
+  /** One serving, as the label names it ("1 can"). */
+  servingLabel: string;
+  servingSize: number;
+  unit: 'g' | 'ml';
+  /** Servings per container. */
+  servings: number;
+  facts: NutritionFacts;
+  color: string;
+  background: string | null;
+}
+
 export type Element =
   | TextElement | ImageElement | ShapeElement | RuleElement | PathElement | SvgElement
-  | GradientElement | PatternElement | DrawingElement | LogoElement | BarcodeElement;
+  | GradientElement | PatternElement | DrawingElement | LogoElement | BarcodeElement | NutritionElement;
 
 /* ------------------------------------------------------------------------- */
 /* Brand kit                                                                  */

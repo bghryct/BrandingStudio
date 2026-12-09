@@ -345,6 +345,14 @@ export function makeFlavour(src: Product, o: FlavourOptions): Product {
     const byL = [...pal].sort((a, b) => luminance(a) - luminance(b));
     const inks = [byL[0], byL[byL.length - 1], '#111114', '#ffffff'].filter(Boolean);
     art.elements.forEach((el, i) => {
+      // A nutrition panel stays legible on its own ground (or what shows through it).
+      if (el.type === 'nutrition') {
+        const ground = el.background && HEX.test(el.background) ? el.background : backdropAt(art, i, s);
+        if (HEX.test(el.color) && contrastRatio(el.color, ground) < 4.5) {
+          el.color = inks.find((c) => contrastRatio(c, ground) >= 4.5) ?? (luminance(ground) > 0.4 ? '#111114' : '#ffffff');
+        }
+        return;
+      }
       if (el.type !== 'text' && el.type !== 'logo') return;
       const oldBg = backdropAt(before, i, s), newBg = backdropAt(art, i, s);
       const fix = (oldC: string | null | undefined, newC: string | null | undefined): string | null => {

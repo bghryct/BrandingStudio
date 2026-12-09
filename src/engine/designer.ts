@@ -8,7 +8,10 @@ import type { BrandKit, Element, Product, SurfaceArt, TextStyle } from '../model
 import type { BrandCopy, BrandLook } from '../model/brands';
 import type { DielinePanel, DielineSurface, Opts } from '../products/types';
 import { dielineOf, optionsOf } from '../products';
-import { makeBarcode, makeLogo, makePattern, makeRule, makeShape, makeText, textStyle } from '../model/factory';
+import { makeBarcode, makeLogo, makeNutrition, makePattern, makeRule, makeShape, makeText, textStyle } from '../model/factory';
+import { nutritionFor, statedKcal } from './nutritionDefaults';
+import { nutritionHeight } from './generators/nutrition';
+import { wrapToFlat } from '../products/geom';
 import { luminance, mix } from '../lib/color';
 import { mm } from '../model/units';
 import { canGeometry } from '../products/cans';
@@ -168,13 +171,103 @@ function back(p: DielinePanel, c: Ctx, withBarcode = true): Element[] {
   const bc = withBarcode && p.w > mm(34) && p.h > mm(40);
   const bcW = clamp(p.w * 0.36, mm(22), mm(34)), bcH = bcW * 0.7;
   const ingH = Math.max(fs * 2, p.h - y - m - (bc ? 0 : fs * 2));
-  out.push(txt(c.input.copy.ingredients, m, y, bc ? w - bcW - fs : w, Math.min(ingH, fs * 1.25 * 7), { fontFamily: kit.fonts.body, fontSize: fs * 0.82, leading: fs * 1.05, color: c.ink }, { name: 'Ingredients', anchor: p.id }));
+  const ingBox = Math.min(ingH, fs * 1.25 * 7);
+  out.push(txt(c.input.copy.ingredients, m, y, bc ? w - bcW - fs : w, ingBox, { fontFamily: kit.fonts.body, fontSize: fs * 0.82, leading: fs * 1.05, color: c.ink }, { name: 'Ingredients', anchor: p.id }));
+  // Food and drink: the nutrition panel under the ingredients, where the back has room for it.
+  if (withBarcode && hasNutrition(c)) {
+    // Under the ingredients as set (estimated generously, so the two never overlap).
+    const perLine = Math.max(1, Math.floor((bc ? w - bcW - fs : w) / (fs * 0.82 * 0.56)));
+    const used = Math.min(ingBox, Math.ceil(c.input.copy.ingredients.length / perLine) * fs * 1.05);
+    const top = y + used + fs * 1.6, room = p.h - m - Math.max(bc ? bcH : 0, fs * 2.6) - fs - top;
+    const panel = nutritionPanel(c, Math.min(w * 0.62, mm(60)));
+    const k = Math.min(1, room / panel.h);
+    if (panel.w * k >= mm(32)) out.push({ ...panel, x: m, y: top, w: panel.w * k, h: panel.h * k, anchor: p.id });
+  }
   if (bc) out.push(makeBarcode({ x: p.w - m - bcW, y: p.h - m - bcH, w: bcW, h: bcH, background: '#ffffff', anchor: p.id }));
   // One line where it fits beside the barcode, otherwise the recycling note drops to a second line.
   const webW = bc ? w - bcW - fs : w;
   const oneLine = `${c.input.copy.web}  ·  Please recycle`;
   const webText = oneLine.length * fs * 0.8 * 0.6 < webW ? oneLine : `${c.input.copy.web}\nPlease recycle`;
   out.push(txt(webText, m, p.h - m - fs * 2.3, webW, fs * 2.6, { fontFamily: kit.fonts.body, fontSize: fs * 0.8, leading: fs, weight: 600, color: c.ink, tracking: 40 }, { name: 'Web', anchor: p.id, verticalAlign: 'bottom' }));
+  return out;
+}
+
+/** Whether the pack carries a nutrition panel: cans and noodle cups, or any pack whose copy states its energy (not alcohol or cosmetics). */
+function hasNutrition(c: Ctx): boolean {
+  const copy = c.input.copy.ingredients;
+  if (/%\s*vol|\balcohol|parfum|\baqua\b|cotton/i.test(copy)) return false;
+  const t = c.product.template;
+  return t === 'can' || t === 'noodles' || (/\bkcal\b/i.test(copy) && (t === 'bottle' || t === 'pouch'));
+}
+
+/** A nutrition panel for this pack at width `w`, in the pack's ink on its ground (height to fit). */
+function nutritionPanel(c: Ctx, w: number): Element {
+  const def = nutritionFor(c.product, statedKcal(c.input.copy.ingredients));
+  const plain = contrast(c.ink, c.bg) >= 4.5;
+  // On its own ground (so a pattern doesn't run through the figures), or black on white where the ink is too faint.
+  return makeNutrition({ ...def, w, h: nutritionHeight({ ...def, w }), color: plain ? c.ink : '#111111', background: plain ? c.bg : '#ffffff' });
+}
+
+/** A can's left back zone: the nutrition panel, centred (it fills the zone's width). */
+function canNutrition(p: DielinePanel, c: Ctx): Element[] {
+  const m = margin(p);
+  const el = nutritionPanel(c, p.w - 2 * m);
+  const k = Math.min(1, (p.h - 2 * m) / el.h);
+  const w = el.w * k, h = el.h * k;
+  return [{ ...el, x: (p.w - w) / 2, y: (p.h - h) / 2, w, h, anchor: p.id }];
+}
+
+/**
+ * The back of a noodle cup's arc-shaped wrap (left and right of the front panel, around the
+ * seam): how to prepare it with the barcode on one side, the nutrition panel on the other. Each
+ * block is laid out upright and turned to stand square to the cup's rim where it sits.
+ */
+function noodleBack(surface: DielineSurface, c: Ctx): Element[] {
+  const wrap = noodleGeometry(optionsOf(c.product)).wrap;
+  const front = surface.panels.find((q) => q.id === 'front');
+  if (wrap.kind !== 'cone' || !front || wrap.apexSide !== 1) return [];
+  const { apex, sweep, sweepPrint, rFlatTop: Rb, rFlatBottom: Rs } = wrap as Required<typeof wrap>;
+  // Where the front panel's lower corner sits around the cup (u: 0 → 1 around, the seam at 0 / 1).
+  const a0 = Math.atan2(front.x + front.w - apex.x, apex.y - (front.y + front.h));
+  const uEdge = (a0 + sweep / 2) / sweepPrint;
+  const free = 1 - uEdge;
+  if (free < 0.08) return [];
+  const slant = Rb - Rs;
+  // Block width: what the band holds at its narrow bottom, between the front and the seam.
+  const bw = Math.min(mm(40), free * sweepPrint * (Rs + slant * 0.2) * 0.78);
+  const bh = slant - mm(14);
+  const { kit } = c.input;
+  const out: Element[] = [];
+  const place = (els: Element[], u: number, h: number) => {
+    const a = -sweep / 2 + sweepPrint * u;
+    const C = wrapToFlat(wrap, 0.5, u);
+    const cos = Math.cos(a), sin = Math.sin(a);
+    for (const e of els) {
+      const dx = e.x + e.w / 2 - bw / 2, dy = e.y + e.h / 2 - h / 2;
+      e.x = C.x + dx * cos - dy * sin - e.w / 2;
+      e.y = C.y + dx * sin + dy * cos - e.h / 2;
+      e.rotation = e.rotation + (a * 180) / Math.PI;
+      out.push(e);
+    }
+  };
+  // How to prepare, and the barcode under it.
+  const fs = clamp(bw * 0.075, 5.5, 8);
+  const steps = ['Peel the lid back to the arrow.', 'Pour in boiling water up to the line inside.', 'Close the lid and wait 3 minutes.', 'Stir well and enjoy.'];
+  const prep: Element[] = [txt('How to prepare', 0, 0, bw, fs * 1.6, { fontFamily: kit.fonts.headline, fontSize: fs * 1.25, leading: fs * 1.4, weight: 700, color: c.ink }, { name: 'Preparation title' })];
+  let y = fs * 2;
+  steps.forEach((s, i) => {
+    prep.push(txt(String(i + 1), 0, y, fs * 1.4, fs * 1.3, { fontFamily: kit.fonts.headline, fontSize: fs, leading: fs * 1.25, weight: 700, color: c.ink }, { name: `Step ${i + 1} number` }));
+    prep.push(txt(s, fs * 1.6, y, bw - fs * 1.6, fs * 2.6, { fontFamily: kit.fonts.body, fontSize: fs, leading: fs * 1.25, color: c.ink }, { name: `Step ${i + 1}` }));
+    y += fs * 2.9;
+  });
+  const bcW = Math.min(bw * 0.8, mm(30)), bcH = bcW * 0.7;
+  if (y + fs + bcH <= bh) prep.push(makeBarcode({ x: 0, y: bh - bcH, w: bcW, h: bcH, background: '#ffffff' }));
+  place(prep, free * 0.5 + 0.01, bh);
+  // The nutrition panel, centred on the other side.
+  const n = nutritionPanel(c, bw);
+  const k = Math.min(1, bh / n.h);
+  const nw = n.w * k, nh = n.h * k;
+  place([{ ...n, x: (bw - nw) / 2, y: 0, w: nw, h: nh }], uEdge + free * 0.5 - 0.01, nh);
   return out;
 }
 
@@ -683,7 +776,7 @@ export function designSurface(product: Product, surface: DielineSurface, input: 
       switch (roleOf(tpl, surface, p)) {
         case 'hero': els.push(...hero(p, c)); break;
         case 'back': els.push(...back(p, c)); break;
-        case 'side': els.push(...side(p, c)); break;
+        case 'side': els.push(...(tpl === 'can' && p.id === 'back-l' && hasNutrition(c) ? canNutrition(p, c) : side(p, c))); break;
         case 'lid': els.push(...lid(p, c)); break;
         case 'band': els.push(...band(p, c)); break;
         case 'mark': els.push(...mark(p, c)); break;
@@ -711,6 +804,7 @@ export function designSurface(product: Product, surface: DielineSurface, input: 
         e.rotation = ((e.rotation + 180 + 180) % 360) - 180;
       }
     }
+    if (tpl === 'noodles' && surface.id === 'wrap' && hasNutrition(c)) els.push(...noodleBack(surface, c));
     // Jar labels wider than the front panel carry the small print on the right.
     if (tpl === 'jar' && surface.id === 'label') {
       const f = surface.panels[0];

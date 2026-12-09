@@ -6,7 +6,8 @@ import { Scissors, Eye, Ruler, Shapes, Maximize2, Layers3, SquareDashed, Grid2x2
 import type { BrushStroke, DrawingElement, Element, PathElement, Project } from '../../model/types';
 import { useStore, type Tool, type Overlays } from '../../store/store';
 import { surfaceElementsDraft, findElement, guidesOf, productOf } from '../../model/surfaces';
-import { makeElement, makeText, makeDrawing, makePath, makeRule, makeLogo, makeBarcode, makePattern, makeGradient } from '../../model/factory';
+import { makeElement, makeText, makeDrawing, makePath, makeRule, makeLogo, makeBarcode, makeNutrition, makePattern, makeGradient } from '../../model/factory';
+import { nutritionDefaults } from '../../engine/nutritionDefaults';
 import { uid } from '../../lib/random';
 import { applyMatrix, multiply, translate, scale as scaleM } from '../../render/primitives';
 import { layoutText, anchorOffsetOf } from '../../render/compile';
@@ -46,7 +47,7 @@ type Interaction =
 
 interface PenPoint { x: number; y: number; hx: number; hy: number }
 
-const CREATE_TOOLS: Tool[] = ['text', 'rect', 'ellipse', 'polygon', 'line', 'image', 'pattern', 'gradient', 'logo', 'barcode'];
+const CREATE_TOOLS: Tool[] = ['text', 'rect', 'ellipse', 'polygon', 'line', 'image', 'pattern', 'gradient', 'logo', 'barcode', 'nutrition'];
 
 export function Editor() {
   const project = useStore((s) => s.project);
@@ -640,6 +641,12 @@ export function Editor() {
       const m = makeBarcode();
       if (click) { w = m.w; h = m.h; x -= w / 2; y -= h / 2; }
       el = { ...m, x, y, w: Math.max(30, w), h: Math.max(20, h) };
+    } else if (t === 'nutrition') {
+      // A click places the panel at its natural size; a drag sets the width (the height follows).
+      const def = nutritionDefaults(s.project, s.product);
+      const m = makeNutrition({ ...def, ...(click ? {} : { w: Math.max(60, w) }) });
+      if (click) { x -= m.w / 2; y -= m.h / 2; }
+      el = { ...m, x, y };
     } else if (t === 'pattern' && click) {
       const bl = sd.s.bleed;
       el = makePattern({ x: -bl, y: -bl, w: sd.s.w + 2 * bl, h: sd.s.h + 2 * bl, color: s.project.brand.palette.find((p) => p.role === 'accent')?.hex ?? '#e8483b', opacity: 0.3 });

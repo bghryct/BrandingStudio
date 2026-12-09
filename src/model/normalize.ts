@@ -18,7 +18,24 @@ export interface Repairs { count: number }
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
-const TYPES: ElementType[] = ['text', 'image', 'shape', 'rule', 'path', 'svg', 'gradient', 'pattern', 'drawing', 'logo', 'barcode'];
+const TYPES: ElementType[] = ['text', 'image', 'shape', 'rule', 'path', 'svg', 'gradient', 'pattern', 'drawing', 'logo', 'barcode', 'nutrition'];
+const FACTS = ['calories', 'fat', 'saturated', 'trans', 'cholesterol', 'sodium', 'carbs', 'fibre', 'sugars', 'addedSugars', 'protein', 'vitaminD', 'calcium', 'iron', 'potassium'];
+
+/** A nutrition panel keeps its format, a serving and a non-negative number for every nutrient. */
+function repairNutrition(el: Obj): boolean {
+  let fixed = false;
+  const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : (fixed = true, d));
+  if (el.format !== 'us' && el.format !== 'eu') { el.format = 'us'; fixed = true; }
+  if (el.unit !== 'g' && el.unit !== 'ml') { el.unit = 'ml'; fixed = true; }
+  if (typeof el.servingLabel !== 'string') { el.servingLabel = '1 serving'; fixed = true; }
+  el.servingSize = num(el.servingSize, 0);
+  el.servings = num(el.servings, 1);
+  if (typeof el.color !== 'string') { el.color = '#000000'; fixed = true; }
+  if (el.background != null && typeof el.background !== 'string') { el.background = null; fixed = true; }
+  const f = isObj(el.facts) ? el.facts : (fixed = true, {} as Obj);
+  el.facts = Object.fromEntries(FACTS.map((k) => [k, num(f[k], 0)]));
+  return fixed;
+}
 const UNITS: Unit[] = ['mm', 'cm', 'in', 'pt', 'pc', 'px'];
 
 /** A Branding Studio project, repaired; throws when the data isn't one at all. */
@@ -275,5 +292,6 @@ function repairElement(raw: unknown, ids: Set<string>, fix: () => void): Element
     t.columnGap = num(t.columnGap, 12, fix, (n) => n >= 0);
     t.inset = num(t.inset, 0, fix, (n) => n >= 0);
   }
+  if (type === 'nutrition' && repairNutrition(raw)) fix();
   return raw as unknown as Element;
 }

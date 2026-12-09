@@ -41,6 +41,7 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 |---|---|---|
 | Cans, glass bottles, perfume, tuck boxes, mailers, pillow boxes, sleeves, tubes, pouches, jars, cup noodles | Yes | Design on parametric dielines, seen in 3D |
 | Labels, stickers, swing tags | Yes | Design |
+| Nutrition panels (US Nutrition Facts, EU / UK table) | Yes | Design › Nutrition panel tool: rounded to the FDA and EU rules, % Daily Values, kJ and salt worked out; placed on new cans, noodle cups and food pouches. The figures are typical values to replace with the product's own |
 | Flavour, scent and colourway ranges | Yes | Product › Make a range |
 | Print-ready artwork | Yes | PDF with the die on spot layers, foil, spot UV, emboss and white plates |
 

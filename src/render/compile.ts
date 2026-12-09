@@ -16,6 +16,7 @@ import { generateRule } from '../engine/generators/rules';
 import { generatePatternFill } from '../engine/generators/patterns';
 import { brandMarkPrims, generateLogo, type LogoContext } from '../engine/generators/logo';
 import { generateBarcode } from '../engine/generators/barcode';
+import { generateNutrition } from '../engine/generators/nutrition';
 import { renderStrokes } from '../engine/brushes';
 import { parseSvgCached, svgPrims, svgMarkupFromDataUrl } from './svgImport';
 import { transformPath } from '../lib/pathData';
@@ -337,6 +338,7 @@ export function compileElementLocal(el: Element, ctx: CompileContext): Prim[] {
       return generateLogo(el, lctx);
     }
     case 'barcode': void ensureFamily('ibm-plex-mono'); return generateBarcode(el, genContext);
+    case 'nutrition': void ensureFamily('inter'); return generateNutrition(el, genContext);
   }
 }
 

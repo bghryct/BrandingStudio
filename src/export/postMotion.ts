@@ -164,7 +164,7 @@ function lineBands(img: HTMLCanvasElement): Band[] | null {
 }
 
 function roleOf(el: Element, cover: number): Role {
-  if (el.type === 'text' || el.type === 'barcode') return 'text';
+  if (el.type === 'text' || el.type === 'barcode' || el.type === 'nutrition') return 'text';
   if (el.type === 'rule') return 'rule';
   if ((el.type === 'image' || el.type === 'svg') && cover > 0.6) return 'backdrop';
   // A faint mark or texture is part of the set, whatever it is.

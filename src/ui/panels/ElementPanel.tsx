@@ -9,7 +9,7 @@ import { useStore } from '../../store/store';
 import { findElement, surfaceElementsDraft, productOf } from '../../model/surfaces';
 import type {
   BlendMode, Element, Finish, TextElement, ImageElement, ShapeElement, RuleElement, PathElement, SvgElement, GradientElement,
-  PatternElement, DrawingElement, LogoElement, BarcodeElement, Project, RuleKind, ShapeKind, GradientFill, PatternKind, LogoVariant,
+  PatternElement, DrawingElement, LogoElement, BarcodeElement, NutritionElement, NutritionFacts, Project, RuleKind, ShapeKind, GradientFill, PatternKind, LogoVariant,
 } from '../../model/types';
 import { Section, Row, NumberField, Slider, Select, Toggle, ColorField, TextInput, Button, IconButton, Hint, Segmented } from '../controls';
 import { familyOptions, familyValue } from '../../engine/fonts';
@@ -18,6 +18,7 @@ import { surfaceOf, panelOrigin } from '../../products';
 import type { DielineSurface } from '../../products/types';
 import { PATTERN_KINDS } from '../../engine/generators/patterns';
 import { barcodeNumber } from '../../engine/generators/barcode';
+import { nutritionHeight, saltOf } from '../../engine/generators/nutrition';
 import { parsePath, pathBounds, serialize, transformSegs } from '../../lib/pathData';
 import { anchorOffsetOf } from '../../render/compile';
 
@@ -130,7 +131,7 @@ function AlignButtons({ onAlign }: { onAlign: (m: 'l' | 'c' | 'r' | 't' | 'm' | 
 
 const TITLES: Record<Element['type'], string> = {
   text: 'Text', image: 'Image', shape: 'Shape', rule: 'Line', path: 'Path', svg: 'Graphic', gradient: 'Mesh gradient',
-  pattern: 'Pattern', drawing: 'Drawing', logo: 'Brand logo', barcode: 'Barcode',
+  pattern: 'Pattern', drawing: 'Drawing', logo: 'Brand logo', barcode: 'Barcode', nutrition: 'Nutrition panel',
 };
 
 function SinglePanel({ el, surface, project }: { el: Element; surface: DielineSurface | undefined; project: Project }) {
@@ -462,6 +463,53 @@ function TypeSpecific({ el, project }: { el: Element; project: Project }) {
           </Row>
           <Toggle label="Human-readable digits" checked={e.showText} onChange={(v) => set({ showText: v } as Partial<Element>)} />
           <Hint>Nominal EAN-13 size is 37.29 × 25.93 mm (80–200% allowed). Print dark bars on a light ground and keep the quiet zones clear.</Hint>
+        </Section>
+      );
+    }
+    case 'nutrition': {
+      const e = el as NutritionElement;
+      const us = e.format === 'us';
+      const fact = (k: keyof NutritionFacts, label: string, unit: string, decimals = 1) => (
+        <NumberField key={k} label={label} unit={unit} value={e.facts[k]} min={0} step={unit === 'mg' || unit === 'kcal' ? 5 : 0.5} decimals={decimals}
+          onScrubStart={begin} onChange={(v) => live(((d: Draft<Element>) => { (d as Draft<NutritionElement>).facts[k] = Math.max(0, v); }) as never)} />
+      );
+      return (
+        <Section title="Nutrition panel" id="el-nutrition">
+          <Segmented value={e.format} onChange={(v) => set({ format: v, h: nutritionHeight({ ...e, format: v }) } as Partial<Element>)}
+            options={[{ value: 'us', label: 'US Nutrition Facts', title: 'The FDA label, per serving, with % Daily Values' }, { value: 'eu', label: 'EU · UK table', title: 'Per 100 g or ml and per serving; energy in kJ and kcal; salt' }]} />
+          <TextInput label="One serving is" value={e.servingLabel} placeholder="1 can" onChange={(v) => live({ servingLabel: v } as Partial<Element>)} />
+          <Row>
+            <NumberField label="Serving size" value={e.servingSize} min={0} step={5} decimals={1} onScrubStart={begin} onChange={(v) => live({ servingSize: Math.max(0, v) } as Partial<Element>)} />
+            <Segmented size="sm" value={e.unit} onChange={(v) => set({ unit: v } as Partial<Element>)} options={[{ value: 'ml', label: 'ml' }, { value: 'g', label: 'g' }]} />
+          </Row>
+          {us && <NumberField label="Servings per container" value={e.servings} min={0} step={0.5} decimals={1} onScrubStart={begin} onChange={(v) => live({ servings: Math.max(0, v) } as Partial<Element>)} />}
+          <p className="pt-1 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-ink-400">Per serving</p>
+          <div className="grid grid-cols-2 gap-x-2 gap-y-1">
+            {fact('calories', 'Energy', 'kcal', 0)}
+            {fact('fat', 'Fat', 'g')}
+            {fact('saturated', 'Saturates', 'g')}
+            {us && fact('trans', 'Trans fat', 'g')}
+            {us && fact('cholesterol', 'Cholesterol', 'mg', 0)}
+            {fact('sodium', us ? 'Sodium' : 'Sodium (for salt)', 'mg', 0)}
+            {fact('carbs', 'Carbohydrate', 'g')}
+            {fact('sugars', 'Sugars', 'g')}
+            {us && fact('addedSugars', 'Added sugars', 'g')}
+            {fact('fibre', 'Fibre', 'g')}
+            {fact('protein', 'Protein', 'g')}
+            {us && fact('vitaminD', 'Vitamin D', 'mcg')}
+            {us && fact('calcium', 'Calcium', 'mg', 0)}
+            {us && fact('iron', 'Iron', 'mg')}
+            {us && fact('potassium', 'Potassium', 'mg', 0)}
+          </div>
+          {!us && <p className="text-[11px] text-ink-400">Salt {(saltOf(e.facts.sodium)).toFixed(2)} g per serving (sodium × 2.5).</p>}
+          <Row>
+            <ColorField label="Ink" value={e.color} onChange={(v) => v && set({ color: v } as Partial<Element>)} />
+            <ColorField label="Ground" value={e.background} allowNone onChange={(v) => set({ background: v } as Partial<Element>)} />
+          </Row>
+          <Button className="w-full" onClick={() => set({ h: nutritionHeight(e) } as Partial<Element>)}>Fit the box to the panel</Button>
+          <Hint>{us
+            ? 'Enter the amounts per serving: the label rounds them the FDA’s way and works out the % Daily Values. Check the final label against 21 CFR 101.9 before print.'
+            : 'Enter the amounts per serving: the table works them out per 100 and rounds them to the EU guidance. Check the final table against Regulation 1169/2011 before print.'}</Hint>
         </Section>
       );
     }

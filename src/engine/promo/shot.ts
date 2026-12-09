@@ -42,7 +42,7 @@ export function shotTarget(art: SurfaceArt, surface: DielineSurface): { box: Box
     if (b.w > W * 0.08 && b.h > H * 0.08) return { box: b, stage };
   }
   // No stage: the region with the least copy on it.
-  const copy = art.elements.filter((e) => !e.hidden && (e.type === 'text' || e.type === 'logo' || e.type === 'barcode'))
+  const copy = art.elements.filter((e) => !e.hidden && (e.type === 'text' || e.type === 'logo' || e.type === 'barcode' || e.type === 'nutrition'))
     .map((e) => ({ x: e.x, y: e.y, w: e.w, h: e.h }));
   const m = Math.min(W, H) * 0.06;
   const cands: Box[] = [

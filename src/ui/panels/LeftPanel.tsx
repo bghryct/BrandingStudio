@@ -129,7 +129,7 @@ function ProductCard({ p, project, active: isActive, activeSurface }: { p: Proje
 /* -------------------------------------------------------------------------- */
 
 const TYPE_LABEL: Record<Element['type'], string> = {
-  text: 'T', image: 'Img', shape: '◼', rule: '—', path: '✎', svg: 'Svg', gradient: 'Grad', pattern: 'Ptn', drawing: 'Draw', logo: 'Logo', barcode: 'EAN',
+  text: 'T', image: 'Img', shape: '◼', rule: '—', path: '✎', svg: 'Svg', gradient: 'Grad', pattern: 'Ptn', drawing: 'Draw', logo: 'Logo', barcode: 'EAN', nutrition: 'Nutr',
 };
 
 function LayersTab() {
