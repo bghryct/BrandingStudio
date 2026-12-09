@@ -1097,8 +1097,14 @@ export class ProductScene {
     });
     for (const obj of hidden) { const v = obj.visible; obj.visible = false; restore.push(() => { obj.visible = v; }); }
     // The HDRI's softboxes light the photo; the raster rig's point-like key would cast hard
-    // shadows, so it is only a gentle accent here.
-    for (const l of [this.lights.key, this.lights.fill, this.lights.rim, this.lights.spot]) { const i = l.intensity; l.intensity = i * 0.25; restore.push(() => { l.intensity = i; }); }
+    // shadows, so it is only a gentle accent here. Looks led by their lamps over a plain HDRI
+    // (golden hour's low sun and window light over daylight, dramatic and night over a strip) lose
+    // the look without them: the photo came out flat and neutral, or nearly black. Those keep more
+    // of the lamps, the less ambient light the look has. The sets made for a look (stage, backlit,
+    // neon, sunset, blinds, beauty) carry its lights in the environment already.
+    const lampLed = this.envPreset === 'daylight' || this.envPreset === 'studio-strip';
+    const keep = lampLed ? Math.max(0.25, Math.min(1, 1.25 - this.lighting.ambient)) : 0.25;
+    for (const l of [this.lights.key, this.lights.fill, this.lights.rim, this.lights.spot]) { const i = l.intensity; l.intensity = i * keep; restore.push(() => { l.intensity = i; }); }
     // On plain backdrops the floor is a shadow catcher.
     if (this.backdropState.showGround && !this.backdrop.group.children.length) {
       // A gradient takes its bottom colour, where it meets the floor.
