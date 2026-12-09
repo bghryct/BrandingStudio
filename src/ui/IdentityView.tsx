@@ -107,7 +107,7 @@ function LogoCard({ kit }: { kit: BrandKit }) {
       {/* The chosen layout large, on the three grounds it will most often meet. */}
       <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
         {[{ bg, color: null as string | null, label: 'On light' }, { bg: primary, color: onColour(primary), label: 'On brand colour' }, { bg: ink, color: '#ffffff', label: 'Reversed' }].map((g) => (
-          <div key={g.label} className="relative flex h-44 items-center justify-center rounded-xl border border-ink-700 p-6" style={{ background: g.bg }}>
+          <div key={g.label} className="relative flex h-44 items-center justify-center rounded-xl border border-ink-700 px-7 pb-9 pt-6" style={{ background: g.bg }}>
             <LogoArt kit={kit} variant={variant} color={g.color} className="max-h-full w-full" />
             <span className="absolute bottom-2 left-3 text-[10px] uppercase tracking-[0.12em]" style={{ color: onColour(g.bg), opacity: 0.55 }}>{g.label}</span>
           </div>
