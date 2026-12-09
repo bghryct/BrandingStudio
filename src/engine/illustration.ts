@@ -18,6 +18,7 @@ import { brandColors } from './generators/logo';
 import { photoDirection, type PhotoMood } from './photo';
 import { brandKinds, iconStyle, type IconGroup } from './icons';
 import { grainRaster } from './generators/sato';
+import { brandCopy } from '../model/brands';
 
 export type { IllustrationStyle };
 
@@ -50,12 +51,12 @@ export interface IllustrationPalette {
 
 export type MotifId =
   | 'sun' | 'leaf' | 'sprig' | 'citrus' | 'bottle' | 'jar' | 'glass' | 'arch'
-  | 'hills' | 'waves' | 'sparkle' | 'drop' | 'flower' | 'wheat' | 'bubbles' | 'moon';
+  | 'hills' | 'waves' | 'sparkle' | 'drop' | 'flower' | 'wheat' | 'bubbles' | 'moon' | 'chilli';
 
 export const MOTIF_NAMES: Record<MotifId, string> = {
   sun: 'Sun', leaf: 'Leaf', sprig: 'Sprig', citrus: 'Citrus', bottle: 'Bottle', jar: 'Jar', glass: 'Glass',
   arch: 'Arch', hills: 'Hills', waves: 'Waves', sparkle: 'Sparkle', drop: 'Drop', flower: 'Flower',
-  wheat: 'Wheat', bubbles: 'Bubbles', moon: 'Moon',
+  wheat: 'Wheat', bubbles: 'Bubbles', moon: 'Moon', chilli: 'Chilli',
 };
 
 export interface IllustrationDirection {
@@ -84,7 +85,7 @@ export interface IllustrationDirection {
   /** The brand's motifs, the most typical first. */
   motifs: MotifId[];
   /** What the still life shows. */
-  scene: 'drink' | 'beauty' | 'food' | 'landscape';
+  scene: 'drink' | 'beauty' | 'food' | 'sauce' | 'landscape';
   dos: string[];
   donts: string[];
 }
@@ -147,6 +148,7 @@ const MOTIFS: Record<string, MotifId[]> = {
   drink: ['citrus', 'bottle', 'glass', 'sprig', 'bubbles', 'sun', 'waves', 'sparkle'],
   beauty: ['flower', 'drop', 'jar', 'leaf', 'moon', 'sparkle', 'arch', 'waves'],
   food: ['wheat', 'jar', 'sprig', 'leaf', 'sun', 'hills', 'drop', 'sparkle'],
+  sauce: ['chilli', 'bottle', 'leaf', 'sprig', 'drop', 'jar', 'sun', 'sparkle'],
   landscape: ['sun', 'hills', 'sprig', 'leaf', 'waves', 'arch', 'moon', 'sparkle'],
 };
 
@@ -204,7 +206,9 @@ export function illustrationDirection(project: Project): IllustrationDirection {
   const icon = iconStyle(k);
   const corners = style === 'geometric' ? 'square' : style === 'soft' ? 'round' : icon.corners;
   const kinds = brandKinds(project);
-  const scene: IllustrationDirection['scene'] = kinds.includes('drink') ? 'drink' : kinds.includes('beauty') ? 'beauty' : kinds.includes('food') ? 'food' : 'landscape';
+  // Sauces, salsas and chilli things draw chillies and a bottle rather than wheat and a jar.
+  const hot = /\b(sauces?|chil+i(es|s)?|salsas?|sriracha|harissa|hot|peppers?|condiments?|ketchup|mustard)\b/i.test(`${brandCopy(k).descriptor} ${k.tagline} ${project.naming?.what ?? ''}`);
+  const scene: IllustrationDirection['scene'] = kinds.includes('drink') ? 'drink' : kinds.includes('beauty') ? 'beauty' : kinds.includes('food') ? (hot ? 'sauce' : 'food') : 'landscape';
   const motifs = MOTIFS[scene];
   const nameOf = (hex: string, fallback: string) => k.palette.find((s) => s.hex.toLowerCase() === hex.toLowerCase())?.name?.trim() || fallback;
   const accentName = nameOf(pal.accent, 'the accent');
@@ -475,6 +479,21 @@ function motifShapes(id: MotifId): Shape[] {
       out.push(shape(circle(50, 36, 8.5, 28), 'accent'));
       return out;
     }
+    case 'chilli': {
+      // A plump pepper curving down to its tip, with a green cap and stalk.
+      const body: Pt[] = [
+        ...cubic([24, 16], [60, 10], [88, 46], [78, 94], 22),
+        ...cubic([78, 94], [66, 60], [44, 44], [18, 38], 22).slice(1),
+        ...quad([18, 38], [12, 24], [24, 16], 8).slice(1, -1),
+      ];
+      return [
+        shape(body, 'main', { hatch: true }),
+        line(cubic([34, 24], [55, 28], [70, 46], [74, 68], 14), 'light', 2.6, { detail: true }),
+        shape(leaf([21, 27], [38, 17], 0.34), 'second'),
+        shape(leaf([21, 27], [14, 42], 0.34), 'second', { hatch: true }),
+        line(quad([20, 25], [15, 12], [6, 7], 10), 'second', 3.8),
+      ];
+    }
     case 'wheat': {
       const stalk = quad([50, 98], [47, 60], [52, 10], 24);
       const out: Shape[] = [line(stalk, 'shade', 2.2)];
@@ -697,6 +716,18 @@ function stillLife(d: IllustrationDirection, cx: number, S: number, floor: numbe
         { id: 'jar', x: cx + S * 0.12, y: floor - S * 0.16, size: S * 0.34 },
         { id: 'drop', x: cx - S * 0.34, y: floor - S * 0.12, size: S * 0.2 },
         { id: 'sparkle', x: cx - S * 0.4, y: floor - S * 0.62, size: S * 0.13 },
+      ];
+    case 'sauce':
+      return [
+        { id: 'sun', x: cx + S * 0.02, y: floor - S * 0.58, size: S * 0.62, as: { accent: 'tint' } },
+        // The plant's leaves in the second colour, behind; the chillies on the ground in front.
+        { id: 'leaf', x: cx + S * 0.27, y: floor - S * 0.42, size: S * 0.56, rot: 0.5, as: { main: 'second' } },
+        { id: 'leaf', x: cx - S * 0.27, y: floor - S * 0.4, size: S * 0.5, rot: -0.55, as: { main: 'second' } },
+        { id: 'bottle', x: cx - S * 0.02, y: floor - S * 0.3, size: S * 0.62 },
+        { id: 'chilli', x: cx + S * 0.33, y: floor - S * 0.07, size: S * 0.36, rot: -0.75 },
+        { id: 'chilli', x: cx - S * 0.31, y: floor - S * 0.06, size: S * 0.3, rot: 0.75, mirror: true },
+        { id: 'drop', x: cx + S * 0.3, y: floor - S * 0.62, size: S * 0.12 },
+        { id: 'sparkle', x: cx - S * 0.38, y: floor - S * 0.66, size: S * 0.13 },
       ];
     case 'food':
       return [

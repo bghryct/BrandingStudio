@@ -280,20 +280,26 @@ export function iconSprite(defs: IconDef[], st: IconStyle): string {
 /** What the brand makes, from its products and its descriptor. */
 export function brandKinds(project: Project): IconGroup[] {
   const kinds = new Set<IconGroup>();
+  const words = `${brandCopy(project.brand).descriptor} ${project.brand.tagline} ${project.naming?.what ?? ''}`.toLowerCase();
+  const drinkWords = /\b(coffee|teas?|waters?|sodas?|juices?|wines?|beers?|lagers?|ales?|cider|gin|spirits?|drinks?|brew\w*|tonics?|kombucha|lemonades?)\b/.test(words);
+  const foodWords = /food|noodle|snack|bake|bread|chocolate|sauce|kitchen|ramen|granola|honey|spice|chil+i|salsa|\bjams?\b|preserve|pickle|condiment/.test(words);
+  const beautyWords = /skin|serum|parfum|perfume|beauty|cream|balm|soap|lotion|fragrance|cosmetic/.test(words);
   for (const p of project.products) {
     const t = getTemplate(p.template);
     const id = t.id, cat = t.category;
     // Merchandise and signage (a water bottle, a notebook, a billboard) say nothing about what the brand makes.
     if (id === 'water-bottle' || id === 'notebook' || id === 'billboard' || id === 'shop-sign' || id === 'menu') continue;
-    if (cat === 'Cans' || cat === 'Bottles' || cat === 'Drinkware') kinds.add('drink');
+    // A food or beauty brand's bottle holds sauce, oil or serum, and its mug is merchandise.
+    if ((foodWords || beautyWords) && !drinkWords && (cat === 'Bottles' || cat === 'Drinkware')) {
+      if (cat === 'Bottles') kinds.add(beautyWords ? 'beauty' : 'food');
+    } else if (cat === 'Cans' || cat === 'Bottles' || cat === 'Drinkware') kinds.add('drink');
     else if (cat === 'Beauty' || id === 'tube') kinds.add('beauty');
     else if (id === 'noodles' || id === 'pouch' || id === 'jar') kinds.add('food');
     else if (cat === 'Apparel' || id === 'swing-tag') kinds.add('apparel');
   }
-  const words = `${brandCopy(project.brand).descriptor} ${project.brand.tagline}`.toLowerCase();
-  if (/coffee|tea|water|soda|juice|wine|beer|gin|spirit|drink|brew|tonic|kombucha|lemonade/.test(words)) kinds.add('drink');
-  if (/skin|serum|parfum|perfume|beauty|cream|balm|soap|lotion|fragrance|cosmetic/.test(words)) kinds.add('beauty');
-  if (/food|noodle|snack|bake|bread|chocolate|sauce|kitchen|ramen|granola|honey|spice/.test(words)) kinds.add('food');
+  if (drinkWords) kinds.add('drink');
+  if (beautyWords) kinds.add('beauty');
+  if (foodWords) kinds.add('food');
   if (/wear|cloth|apparel|fashion|cotton|denim|knit|tee/.test(words)) kinds.add('apparel');
   // A coffee brand's jar is a drink, not food.
   if (kinds.has('drink') && /coffee|tea/.test(words)) kinds.delete('food');
