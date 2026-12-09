@@ -43,7 +43,7 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 
 | Deliverable | Status | Where |
 |---|---|---|
-| Cans, glass bottles, perfume, cosmetic squeeze tubes, tuck boxes, mailers, pillow boxes, sleeves, tubes, pouches, jars, cup noodles | Yes | Design on parametric dielines, seen in 3D |
+| Cans, glass bottles, perfume, cosmetic squeeze tubes, tuck boxes, mailers, pillow boxes, sleeves, tubes, pouches, jars, cup noodles | Yes | Design on parametric dielines, seen in 3D: jars show what they hold (honey, jam, beans, granules, cream), coffee pouches take a degassing valve |
 | Labels, stickers, swing tags | Yes | Design |
 | QR codes on print and packaging | Yes | Design › QR code tool: links to the website, an email or a phone number; square, rounded or dots, coloured corners, the brand's mark in the middle; vector in the print PDF; size and contrast checked |
 | Nutrition panels (US Nutrition Facts, EU / UK table) | Yes | Design › Nutrition panel tool: rounded to the FDA and EU rules, % Daily Values, kJ and salt worked out; placed on new cans, noodle cups and food pouches. The figures are typical values to replace with the product's own |
@@ -65,7 +65,7 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 
 | Deliverable | Status | Where |
 |---|---|---|
-| T-shirt, hoodie, cap, tote, paper bag, mug, coffee cup | Yes | Design, 3D |
+| T-shirt, hoodie, cap, tote, paper bag, mug, coffee cup, pint glass | Yes | Design, 3D: a mug can be poured (coffee, latte, tea), a pint with lager, IPA, amber or stout |
 | Hardcover notebook (printed, cloth or kraft case; ruled pages, elastic, ribbon), insulated water bottle (powder, gloss or steel; three caps) | Yes | Design, 3D (the notebook opens) |
 | Enamel pin on a backing card (hard or soft enamel, five metals, cut to a shape or to the artwork) | Yes | Merchandise › Enamel pin; 3D with metal lines round every enamel colour |
 | Umbrella (eight panels, alternating or the same design), lanyard with ID badge | Yes | Merchandise › Umbrella, Lanyard; 3D |
