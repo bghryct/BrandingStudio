@@ -32,8 +32,13 @@ export function shotTarget(art: SurfaceArt, surface: DielineSurface): { box: Box
     b.h = Math.min(stage.y + stage.h, H) - b.y;
     for (const z of zones) {
       if (overlap(b, z) <= 0) continue;
-      // Trim the side the zone covers (zones are bands and corners).
-      if (z.y + z.h >= H - 0.5 && z.y > b.y) b.h = Math.min(b.h, z.y - b.y);
+      // Trim the side the zone covers: zones are bands across the top or foot, columns down the
+      // sides (a Facebook cover's edges, cropped on phones) and corners.
+      const column = z.h >= H * 0.6 && z.w < W * 0.6;
+      if (column) {
+        if (z.x + z.w >= W - 0.5 && z.x > b.x) b.w = Math.min(b.w, z.x - b.x);
+        else if (z.x <= 0.5 && z.x + z.w < b.x + b.w) { const d = z.x + z.w - b.x; if (d > 0) { b.x += d; b.w -= d; } }
+      } else if (z.y + z.h >= H - 0.5 && z.y > b.y) b.h = Math.min(b.h, z.y - b.y);
       else if (z.y <= 0.5 && z.y + z.h < b.y + b.h) { const d = z.y + z.h - b.y; if (d > 0) { b.y += d; b.h -= d; } }
     }
     if (stage.type === 'shape' && stage.shape === 'arch') b.h = Math.min(b.h, stage.w * 1.25);
