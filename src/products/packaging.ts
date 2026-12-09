@@ -210,3 +210,17 @@ export const JAR_TEMPLATE: ProductTemplate = {
   dieline: jar,
   animations: ['turntable', 'hero', 'float', 'reveal'],
 };
+
+/**
+ * What a new jar most likely holds, from the brand's own words: a roaster's jar starts as coffee
+ * beans, a skincare brand's as cream. Null when nothing says (the jar keeps honey).
+ */
+export function guessJarFill(words: string): 'honey' | 'jam' | 'beans' | 'granules' | 'cream' | null {
+  const w = words.toLowerCase();
+  if (/coffee|espresso|roast/.test(w)) return 'beans';
+  if (/\bjams?\b|preserve|marmalade|conserve|chutney|compote|\bsauces?\b|ketchup|salsa/.test(w)) return 'jam';
+  if (/skin|balm|\bcreams?\b|lotion|salve|butter|beauty|cosmetic|apothecary/.test(w)) return 'cream';
+  if (/spice|\bsalts?\b|sugar|\btea\b|matcha|cocoa|flour|powder|seasoning/.test(w)) return 'granules';
+  if (/honey|syrup|nectar|apiar/.test(w)) return 'honey';
+  return null;
+}

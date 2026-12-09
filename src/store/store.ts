@@ -6,6 +6,8 @@ import { findElement, surfaceElementsDraft, surfaceKey } from '../model/surfaces
 import { cloneElement, makeProduct, blankArt } from '../model/factory';
 import { idbGet, idbSet } from '../lib/idb';
 import { dielineOf, getTemplate, optionsOf } from '../products';
+import { guessJarFill } from '../products/packaging';
+import { brandCopy } from '../model/brands';
 import { uid } from '../lib/random';
 import { normalizeProject } from '../model/normalize';
 import { unlistedFaces } from '../engine/fonts';
@@ -314,6 +316,12 @@ export const useStore = create<State>((set, get) => ({
   },
 
   addProduct: (templateId, options = {}) => {
+    // A jar starts out holding what the brand sells (beans for a roaster), when its words say.
+    if (templateId === 'jar' && options.fillKind === undefined) {
+      const brand = get().project.brand;
+      const fill = guessJarFill(`${brand.name} ${brandCopy(brand).descriptor} ${brand.tagline}`);
+      if (fill) options = { ...options, fillKind: fill };
+    }
     const p = makeProduct(templateId, undefined, options);
     const count = get().project.products.filter((x) => x.template === templateId).length;
     if (count) p.name = `${p.name} ${count + 1}`;
