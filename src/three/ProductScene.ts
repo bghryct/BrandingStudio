@@ -1241,7 +1241,11 @@ export class ProductScene {
     if (this.lighting.gobo && sp.visible && sp.intensity > 0) {
       const from = sp.getWorldPosition(new Vector3()), to = sp.target.getWorldPosition(new Vector3());
       const d = from.distanceTo(to) * 0.34, size = 2 * d * Math.tan(sp.angle) * 1.2;
-      const mat = new MeshStandardMaterial({ color: 0x000000, roughness: 1, alphaMap: goboCard(this.lighting.gobo), alphaTest: 0.5, side: DoubleSide });
+      // Blinds and leaves are cut shapes. Water's net passes light by degree (the dim cells between
+      // its lines still let some through): that card is see-through by its alpha, not cut at 0.5,
+      // which drew thick lines over black cells.
+      const soft = this.lighting.gobo === 'caustics';
+      const mat = new MeshStandardMaterial({ color: 0x000000, roughness: 1, alphaMap: goboCard(this.lighting.gobo), alphaTest: soft ? 0 : 0.5, transparent: soft, side: DoubleSide });
       const flag = new Mesh(new PlaneGeometry(size, size), mat);
       flag.position.copy(from).lerp(to, 0.34);
       flag.lookAt(from);

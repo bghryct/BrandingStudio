@@ -49,7 +49,7 @@ export const ENV_INFO: Record<EnvPreset, { keyAz: number; keyEl: number; intensi
 export function autoEnv(lighting: string): EnvPreset {
   switch (lighting) {
     case 'dramatic': case 'night': return 'studio-strip';
-    case 'window': case 'golden-hour': case 'dappled': return 'daylight';
+    case 'window': case 'golden-hour': case 'dappled': case 'caustics': case 'hard-sun': return 'daylight';
     case 'spotlight': return 'stage';
     case 'rim': return 'backlit';
     case 'neon': return 'neon';

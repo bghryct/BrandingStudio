@@ -29,7 +29,7 @@ const LIGHTS: { id: LightingPreset; label: string }[] = [
   { id: 'overcast', label: 'Overcast' }, { id: 'gallery', label: 'Gallery' }, { id: 'night', label: 'Night' },
   { id: 'spotlight', label: 'Spotlight' }, { id: 'rim', label: 'Rim light' }, { id: 'neon', label: 'Neon' },
   { id: 'sunset', label: 'Sunset' }, { id: 'noir', label: 'Noir' }, { id: 'beauty', label: 'Beauty' },
-  { id: 'dappled', label: 'Dappled' },
+  { id: 'dappled', label: 'Dappled' }, { id: 'caustics', label: 'Pool light' }, { id: 'hard-sun', label: 'Hard sun' },
 ];
 
 const BACKDROPS: { id: BackdropPreset; label: string; color: string; color2: string }[] = [
@@ -497,6 +497,9 @@ const LOOKS: { id: string; label: string; swatch: string; set: Parameters<Return
   { id: 'luxe', label: 'Dark luxe', swatch: 'radial-gradient(ellipse 70% 90% at 50% 75%, #7a5f3a, #2a231c 45%, #121115 80%)', set: { lighting: 'dramatic', light: {}, backdrop: 'solid', color: '#18171b', color2: '#0d0c0f', glow: 0.85, ground: true, env: 'auto', dew: 0, ice: 0, iceBed: false, glass: false, mono: false } },
   { id: 'gallery', label: 'Gallery', swatch: '#b9b6b0', set: { lighting: 'gallery', light: {}, glow: 0, backdrop: 'concrete', ground: true, env: 'auto', dew: 0, ice: 0, mono: false } },
   { id: 'dappled', label: 'Dappled sun', swatch: 'radial-gradient(ellipse 26% 14% at 28% 30%, #7a6a4c 55%, transparent 62%), radial-gradient(ellipse 20% 11% at 70% 64%, #7a6a4c 55%, transparent 62%), radial-gradient(ellipse 16% 9% at 40% 78%, #7a6a4c 55%, transparent 62%), #f2dfb8', set: { lighting: 'dappled', light: {}, glow: 0, backdrop: 'paper', color: '#f1e8d8', color2: '#dccdb4', ground: true, env: 'auto', dew: 0, ice: 0, mono: false } },
+  { id: 'pool', label: 'Poolside', swatch: 'radial-gradient(ellipse 30% 22% at 30% 35%, transparent 70%, #f4fdff 76%, transparent 82%), radial-gradient(ellipse 26% 20% at 68% 62%, transparent 70%, #f4fdff 76%, transparent 82%), radial-gradient(ellipse 22% 18% at 36% 80%, transparent 68%, #e8fbff 75%, transparent 82%), #7cc4cf', set: { lighting: 'caustics', light: {}, glow: 0, backdrop: 'studio-sweep', color: '#a9dbe1', color2: '#7fbcc6', ground: true, env: 'auto', dew: 0, ice: 0, mono: false } },
+  { id: 'hardsun', label: 'Hard sun', swatch: 'linear-gradient(128deg, #5b7ff0 0 56%, #33489e 56%)', set: { lighting: 'hard-sun', light: {}, glow: 0, backdrop: 'solid', color: '#4f74e4', color2: '#3a5ac4', ground: true, env: 'auto', dew: 0, ice: 0, mono: false } },
+  { id: 'pastel', label: 'Pastel', swatch: 'linear-gradient(160deg, #f6dbe3, #dccbef)', set: { lighting: 'soft-box', light: {}, glow: 0, backdrop: 'gradient', color: '#f5dde4', color2: '#d8c6ec', ground: true, env: 'auto', dew: 0, ice: 0, mono: false } },
   { id: 'kitchen', label: 'Wood table', swatch: '#a87a52', set: { lighting: 'window', light: {}, glow: 0, backdrop: 'wood', ground: true, env: 'auto', mono: false } },
   { id: 'marble', label: 'Marble', swatch: '#ecebe8', set: { lighting: 'overcast', light: {}, glow: 0, backdrop: 'marble', ground: true, env: 'auto', dew: 0, ice: 0, mono: false } },
   { id: 'spot', label: 'Spotlight', swatch: 'radial-gradient(circle at 50% 30%, #6b6a70, #111014 70%)', set: { lighting: 'spotlight', light: {}, glow: 0, backdrop: 'solid', color: '#141317', color2: '#08070a', ground: true, env: 'auto', dew: 0, ice: 0, mono: false } },

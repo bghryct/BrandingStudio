@@ -8,7 +8,7 @@ import type { LightingOptions, LightingPreset } from './types';
 import { context2d, createCanvas } from './texutil';
 import { rng } from '../lib/random';
 
-export type Gobo = 'blinds' | 'leaves';
+export type Gobo = 'blinds' | 'leaves' | 'caustics';
 
 export interface ResolvedLighting {
   preset: LightingPreset;
@@ -80,6 +80,11 @@ const LOOKS: Record<LightingPreset, Look> = {
   // Low warm sun through foliage: the spot stands in for the sun with a leaf gobo, leaving dappled
   // light and leaf shadows over the product and the set; a trace of key keeps its cast shadow.
   'dappled': { intensity: 1.1, azimuth: -60, elevation: 34, warmth: 0.7, exposure: 1.05, shadowSoftness: 0.15, ambient: 0.32, fill: 0.06, rim: 0.3, rimColor: '#ffd9a8', spot: 1.7, backdrop: 0.95, key: 0.18, spotAtKey: true, spotAngle: 0.55, spotPenumbra: 0.4, spotDist: 3.2, spotColor: '#ffd49a', gobo: 'leaves' },
+  // Hard midday sun low across the set: crisp, long shadows on a colour, as in editorial still life.
+  'hard-sun': { intensity: 1.35, azimuth: -128, elevation: 24, warmth: 0.25, exposure: 1.02, shadowSoftness: 0, ambient: 0.42, fill: 0.04, rim: 0.25, rimColor: '#fff1dc', spot: 0, backdrop: 1 },
+  // Sun through rippling water: a cool spot from above with a caustic gobo throws the bright
+  // net of a pool's floor over the product and the set, dim between its lines.
+  'caustics': { intensity: 1.05, azimuth: -40, elevation: 52, warmth: -0.35, exposure: 1.05, shadowSoftness: 0.12, ambient: 0.3, fill: 0.08, rim: 0.35, rimColor: '#d8f4ff', spot: 2.4, backdrop: 0.9, key: 0.14, spotAtKey: true, spotAngle: 0.6, spotPenumbra: 0.3, spotDist: 3.2, spotColor: '#e6fbff', gobo: 'caustics' },
   'noir': { intensity: 1.1, azimuth: -80, elevation: 30, warmth: -0.15, exposure: 1.06, shadowSoftness: 0, ambient: 0.08, fill: 0, rim: 0.4, rimColor: '#e9eef7', spot: 1.1, backdrop: 0.1, key: 0.04, rimEl: 14, spotAtKey: true, spotAngle: 0.42, spotPenumbra: 0.06, spotDist: 3, spotColor: '#e4ebf5', gobo: 'blinds' },
   // Beauty light for glass and perfume: a big soft key above the lens, crisp strip highlights, a clean rim.
   'beauty': { intensity: 0.95, azimuth: -35, elevation: 55, warmth: 0.02, exposure: 1, shadowSoftness: 1, ambient: 0.6, fill: 0.25, rim: 0.85, rimColor: '#ffffff', spot: 0, backdrop: 0.6 },
@@ -203,6 +208,61 @@ function leaves(): Texture {
   return t;
 }
 
+let causticsTexture: Texture | null = null;
+
+/**
+ * Water caustics as a spot light gobo: the bright, wavering net that sun through a rippled
+ * surface draws on a pool's floor. Two warped cell patterns, their borders lit (a finer, fainter
+ * net inside the large one), dim but not dark between the lines.
+ */
+function caustics(): Texture {
+  if (causticsTexture) return causticsTexture;
+  const S = 512;
+  const r = rng(7313);
+  const net = (n: number) => {
+    // One jittered point per cell of an n × n grid: each pixel finds its nearest two.
+    const pts = Array.from({ length: n * n }, (_, i) => [((i % n) + 0.15 + 0.7 * r()) / n, (Math.floor(i / n) + 0.15 + 0.7 * r()) / n]);
+    return (x: number, y: number): number => {
+      const cx = Math.floor(x * n), cy = Math.floor(y * n);
+      let d1 = 9, d2 = 9;
+      for (let j = cy - 1; j <= cy + 1; j++) for (let i = cx - 1; i <= cx + 1; i++) {
+        if (i < 0 || j < 0 || i >= n || j >= n) continue;
+        const p = pts[j * n + i], d = Math.hypot(p[0] - x, p[1] - y);
+        if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+      }
+      return (d2 - d1) * n;
+    };
+  };
+  const big = net(11), fine = net(23);
+  const c = createCanvas(S, S);
+  const ctx = context2d(c);
+  const img = ctx.createImageData(S, S);
+  for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {
+    const u = px / S, v = py / S;
+    // The ripples bend the net: a slow wobble of the coordinates before the cells are found.
+    const wu = u + 0.018 * Math.sin(v * 23 + 1.3) + 0.01 * Math.sin((u + v) * 41);
+    const wv = v + 0.018 * Math.sin(u * 19 + 0.4) + 0.01 * Math.sin((u - v) * 37);
+    const a = Math.exp(-Math.pow(big(wu, wv) / 0.07, 2)), b = Math.exp(-Math.pow(fine(wu, wv) / 0.08, 2));
+    const val = Math.min(1, 0.2 + 0.8 * a + 0.32 * b);
+    const k = (py * S + px) * 4, g = Math.round(255 * val);
+    img.data[k] = g; img.data[k + 1] = g; img.data[k + 2] = g; img.data[k + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  // Soften the lines a touch, as light through water never draws a hard edge.
+  const out = createCanvas(S, S);
+  const octx = context2d(out);
+  octx.filter = 'blur(1.5px)';
+  octx.drawImage(c as CanvasImageSource, 0, 0);
+  const t = new CanvasTexture(out);
+  t.colorSpace = SRGBColorSpace;
+  causticsTexture = t;
+  return t;
+}
+
+function goboTexture(g: Gobo): Texture {
+  return g === 'blinds' ? blinds() : g === 'leaves' ? leaves() : caustics();
+}
+
 const cards = new Map<Gobo, Texture>();
 
 /**
@@ -212,7 +272,7 @@ const cards = new Map<Gobo, Texture>();
 export function goboCard(g: Gobo): Texture {
   const hit = cards.get(g);
   if (hit) return hit;
-  const src = (g === 'blinds' ? blinds() : leaves()).image as HTMLCanvasElement;
+  const src = goboTexture(g).image as HTMLCanvasElement;
   const c = createCanvas(src.width, src.height);
   const ctx = context2d(c);
   ctx.filter = 'invert(1)';
@@ -288,7 +348,7 @@ export class LightRig {
     this.spot.angle = l.spotAngle ?? 0.42;
     this.spot.penumbra = l.spotPenumbra ?? 0.75;
     this.spot.distance = 0;
-    this.spot.map = l.gobo === 'blinds' ? blinds() : l.gobo === 'leaves' ? leaves() : null;
+    this.spot.map = l.gobo ? goboTexture(l.gobo) : null;
     if (l.spotAtKey) place(this.spot, l.azimuth, l.elevation, span * (l.spotDist ?? 2.4));
     else place(this.spot, l.azimuth * 0.3, 82, span * (l.spotDist ?? 2.4));
     this.spot.shadow.camera.near = span * 0.2;
