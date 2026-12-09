@@ -18,7 +18,7 @@ export interface Repairs { count: number }
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
-const TYPES: ElementType[] = ['text', 'image', 'shape', 'rule', 'path', 'svg', 'gradient', 'pattern', 'drawing', 'logo', 'barcode', 'nutrition'];
+const TYPES: ElementType[] = ['text', 'image', 'shape', 'rule', 'path', 'svg', 'gradient', 'pattern', 'drawing', 'logo', 'barcode', 'qr', 'nutrition'];
 const FACTS = ['calories', 'fat', 'saturated', 'trans', 'cholesterol', 'sodium', 'carbs', 'fibre', 'sugars', 'addedSugars', 'protein', 'vitaminD', 'calcium', 'iron', 'potassium'];
 
 /** A nutrition panel keeps its format, a serving and a non-negative number for every nutrient. */
@@ -34,6 +34,18 @@ function repairNutrition(el: Obj): boolean {
   if (el.background != null && typeof el.background !== 'string') { el.background = null; fixed = true; }
   const f = isObj(el.facts) ? el.facts : (fixed = true, {} as Obj);
   el.facts = Object.fromEntries(FACTS.map((k) => [k, num(f[k], 0)]));
+  return fixed;
+}
+/** A QR code keeps a string to encode, a level, a look and its colours. */
+function repairQr(el: Obj): boolean {
+  let fixed = false;
+  if (typeof el.data !== 'string') { el.data = String(el.data ?? ''); fixed = true; }
+  if (!['L', 'M', 'Q', 'H'].includes(el.ecc as string)) { el.ecc = 'M'; fixed = true; }
+  if (!['square', 'rounded', 'dots'].includes(el.style as string)) { el.style = 'square'; fixed = true; }
+  if (typeof el.color !== 'string') { el.color = '#000000'; fixed = true; }
+  if (el.eyeColor != null && typeof el.eyeColor !== 'string') { el.eyeColor = null; fixed = true; }
+  if (el.background != null && typeof el.background !== 'string') { el.background = null; fixed = true; }
+  if (typeof el.logo !== 'boolean') { el.logo = false; fixed = true; }
   return fixed;
 }
 const UNITS: Unit[] = ['mm', 'cm', 'in', 'pt', 'pc', 'px'];
@@ -342,5 +354,6 @@ function repairElement(raw: unknown, ids: Set<string>, fix: () => void): Element
     t.inset = num(t.inset, 0, fix, (n) => n >= 0);
   }
   if (type === 'nutrition' && repairNutrition(raw)) fix();
+  if (type === 'qr' && repairQr(raw)) fix();
   return raw as unknown as Element;
 }

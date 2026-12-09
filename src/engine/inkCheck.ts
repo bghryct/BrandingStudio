@@ -108,6 +108,13 @@ function surfaceGround(art: SurfaceArt, s: DielineSurface): string | null {
   return SOLID.test(s.substrate) ? hex6(s.substrate) : null;
 }
 
+/** The colour at a point of a surface (surface coordinates), on top of everything; null when it isn't one known colour. */
+export function colourAt(art: SurfaceArt | undefined, s: DielineSurface, x: number, y: number): string | null {
+  const base = art ? surfaceGround(art, s) : (SOLID.test(s.substrate) ? hex6(s.substrate) : null);
+  if (!art || !base) return base;
+  return groundAt(art, s, art.elements.length, x, y, base);
+}
+
 /** Items on a product whose ink barely shows on what they are printed on. */
 export function faintInk(project: Project, product: Product): FaintItem[] {
   const out: FaintItem[] = [];

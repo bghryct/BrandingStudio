@@ -139,7 +139,7 @@ export interface CharacterStyleDef { id: ID; name: string; props: CharacterStyle
 
 export type ElementType =
   | 'text' | 'image' | 'shape' | 'rule' | 'path' | 'svg'
-  | 'gradient' | 'pattern' | 'drawing' | 'logo' | 'barcode' | 'nutrition';
+  | 'gradient' | 'pattern' | 'drawing' | 'logo' | 'barcode' | 'qr' | 'nutrition';
 
 /**
  * Print finishing. Foils, emboss/deboss and spot UV render in 3D and are separated onto named
@@ -335,6 +335,24 @@ export interface BarcodeElement extends ElementBase {
   showText: boolean;
 }
 
+/** A QR code: a web address or any text, drawn in the brand's style. */
+export interface QrElement extends ElementBase {
+  type: 'qr';
+  /** What it encodes: a web address, or any text. */
+  data: string;
+  /** Error correction: L 7 %, M 15 %, Q 25 %, H 30 % of the code can be lost and still read. */
+  ecc: 'L' | 'M' | 'Q' | 'H';
+  /** How the modules are drawn. */
+  style: 'square' | 'rounded' | 'dots';
+  color: string;
+  /** The three corner squares; null: the same as the code. */
+  eyeColor: string | null;
+  /** The ground and quiet zone; null leaves them clear. */
+  background: string | null;
+  /** The brand's mark in the middle (the code is then encoded at H). */
+  logo: boolean;
+}
+
 /** What one serving holds (the amounts a US label prints; the EU table works out per 100 g / ml). */
 export interface NutritionFacts {
   /** kcal */
@@ -380,7 +398,7 @@ export interface NutritionElement extends ElementBase {
 
 export type Element =
   | TextElement | ImageElement | ShapeElement | RuleElement | PathElement | SvgElement
-  | GradientElement | PatternElement | DrawingElement | LogoElement | BarcodeElement | NutritionElement;
+  | GradientElement | PatternElement | DrawingElement | LogoElement | BarcodeElement | QrElement | NutritionElement;
 
 /* ------------------------------------------------------------------------- */
 /* Brand kit                                                                  */

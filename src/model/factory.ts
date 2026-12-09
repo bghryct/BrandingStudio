@@ -1,6 +1,6 @@
 import type {
   Element, ElementType, TextStyle, TextElement, ImageElement, ShapeElement, RuleElement, PathElement, SvgElement,
-  GradientElement, PatternElement, DrawingElement, LogoElement, BarcodeElement, NutritionElement, ElementBase, Product, SurfaceArt,
+  GradientElement, PatternElement, DrawingElement, LogoElement, BarcodeElement, QrElement, NutritionElement, ElementBase, Product, SurfaceArt,
 } from './types';
 import { defaultFacts, nutritionHeight } from '../engine/generators/nutrition';
 import { uid } from '../lib/random';
@@ -49,7 +49,7 @@ export function textStyle(over: Partial<TextStyle> = {}): TextStyle {
 
 const NAMES: Record<ElementType, string> = {
   text: 'Text', image: 'Image', shape: 'Shape', rule: 'Line', path: 'Path', svg: 'Graphic',
-  gradient: 'Mesh gradient', pattern: 'Pattern', drawing: 'Drawing', logo: 'Logo', barcode: 'Barcode', nutrition: 'Nutrition panel',
+  gradient: 'Mesh gradient', pattern: 'Pattern', drawing: 'Drawing', logo: 'Logo', barcode: 'Barcode', qr: 'QR code', nutrition: 'Nutrition panel',
 };
 
 function base(type: ElementType, over: Partial<ElementBase>): ElementBase {
@@ -125,6 +125,11 @@ export function makeBarcode(over: Over<BarcodeElement> = {}): BarcodeElement {
   return { ...base('barcode', { w: 105, h: 72, ...over }), type: 'barcode', symbology: 'ean13', code: '501234567890', color: '#000000', background: '#ffffff', showText: true, ...over } as BarcodeElement;
 }
 
+/** A QR code, 30 mm with its quiet zone. */
+export function makeQr(over: Over<QrElement> = {}): QrElement {
+  return { ...base('qr', { w: 85, h: 85, ...over }), type: 'qr', data: 'https://example.com', ecc: 'M', style: 'square', color: '#000000', eyeColor: null, background: '#ffffff', logo: false, ...over } as QrElement;
+}
+
 export function makeNutrition(over: Over<NutritionElement> = {}): NutritionElement {
   const format = over.format ?? 'us';
   const w = over.w ?? (format === 'us' ? 150 : 170);
@@ -150,6 +155,7 @@ export function makeElement(type: ElementType, over: Partial<Element> = {}): Ele
     case 'drawing': return makeDrawing(over as Over<DrawingElement>);
     case 'logo': return makeLogo(over as Over<LogoElement>);
     case 'barcode': return makeBarcode(over as Over<BarcodeElement>);
+    case 'qr': return makeQr(over as Over<QrElement>);
     case 'nutrition': return makeNutrition(over as Over<NutritionElement>);
   }
 }

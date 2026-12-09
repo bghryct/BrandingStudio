@@ -16,7 +16,7 @@ export type Tool =
   | 'select' | 'node' | 'hand' | 'zoom'
   | 'text' | 'rect' | 'ellipse' | 'polygon' | 'line' | 'pen' | 'image'
   | 'brush' | 'eraser'
-  | 'pattern' | 'gradient' | 'logo' | 'barcode' | 'nutrition';
+  | 'pattern' | 'gradient' | 'logo' | 'barcode' | 'qr' | 'nutrition';
 
 export interface BrushSettings {
   type: BrushType;

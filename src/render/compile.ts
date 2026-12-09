@@ -16,6 +16,7 @@ import { generateRule } from '../engine/generators/rules';
 import { generatePatternFill } from '../engine/generators/patterns';
 import { brandMarkPrims, generateLogo, type LogoContext } from '../engine/generators/logo';
 import { generateBarcode } from '../engine/generators/barcode';
+import { generateQr } from '../engine/generators/qr';
 import { generateNutrition } from '../engine/generators/nutrition';
 import { renderStrokes } from '../engine/brushes';
 import { parseSvgCached, svgPrims, svgMarkupFromDataUrl } from './svgImport';
@@ -338,6 +339,13 @@ export function compileElementLocal(el: Element, ctx: CompileContext): Prim[] {
       return generateLogo(el, lctx);
     }
     case 'barcode': void ensureFamily('ibm-plex-mono'); return generateBarcode(el, genContext);
+    case 'qr': {
+      // The brand's mark in the middle (an uploaded logo, tinted to the code's ink, stands in for it).
+      const brand = ctx.project.brand;
+      void ensureFamily(brand.fonts.headline);
+      return generateQr(el, genContext, (sz, color, knock) =>
+        (brand.logo.assetId ? svgAssetPrims(ctx.project, brand.logo.assetId, sz, sz, color, null, true) : null) ?? brandMarkPrims(brand, sz, color, knock, genContext));
+    }
     case 'nutrition': void ensureFamily('inter'); return generateNutrition(el, genContext);
   }
 }

@@ -5,7 +5,7 @@ import { useStore } from '../../store/store';
 import { findElement, surfaceElementsDraft, productOf } from '../../model/surfaces';
 import type {
   BlendMode, Element, Finish, TextElement, ImageElement, ShapeElement, RuleElement, PathElement, SvgElement, GradientElement,
-  PatternElement, DrawingElement, LogoElement, BarcodeElement, NutritionElement, NutritionFacts, Project, RuleKind, ShapeKind, GradientFill, PatternKind, LogoVariant,
+  PatternElement, DrawingElement, LogoElement, BarcodeElement, QrElement, NutritionElement, NutritionFacts, Project, RuleKind, ShapeKind, GradientFill, PatternKind, LogoVariant,
 } from '../../model/types';
 import { Section, Row, NumberField, Slider, Select, Toggle, ColorField, TextInput, Button, IconButton, Hint, Segmented } from '../controls';
 import { familyOptions, familyValue } from '../../engine/fonts';
@@ -14,6 +14,9 @@ import { surfaceOf, panelOrigin } from '../../products';
 import type { DielineSurface } from '../../products/types';
 import { PATTERN_KINDS } from '../../engine/generators/patterns';
 import { barcodeNumber } from '../../engine/generators/barcode';
+import { QUIET, qrCapacity, qrEcc, qrFor } from '../../engine/generators/qr';
+import { brandCopy } from '../../model/brands';
+import { luminance } from '../../lib/color';
 import { nutritionHeight, saltOf } from '../../engine/generators/nutrition';
 import { parsePath, pathBounds, serialize, transformSegs } from '../../lib/pathData';
 import { anchorOffsetOf } from '../../render/compile';
@@ -128,7 +131,7 @@ function AlignButtons({ onAlign }: { onAlign: (m: 'l' | 'c' | 'r' | 't' | 'm' | 
 
 const TITLES: Record<Element['type'], string> = {
   text: 'Text', image: 'Image', shape: 'Shape', rule: 'Line', path: 'Path', svg: 'Graphic', gradient: 'Mesh gradient',
-  pattern: 'Pattern', drawing: 'Drawing', logo: 'Brand logo', barcode: 'Barcode', nutrition: 'Nutrition panel',
+  pattern: 'Pattern', drawing: 'Drawing', logo: 'Brand logo', barcode: 'Barcode', qr: 'QR code', nutrition: 'Nutrition panel',
 };
 
 function SinglePanel({ el, surface, project }: { el: Element; surface: DielineSurface | undefined; project: Project }) {
@@ -460,6 +463,63 @@ function TypeSpecific({ el, project }: { el: Element; project: Project }) {
           </Row>
           <Toggle label="Human-readable digits" checked={e.showText} onChange={(v) => set({ showText: v } as Partial<Element>)} />
           <Hint>Nominal EAN-13 size is 37.29 × 25.93 mm (80–200% allowed). Print dark bars on a light ground and keep the quiet zones clear.</Hint>
+        </Section>
+      );
+    }
+    case 'qr': {
+      const e = el as QrElement;
+      const level = qrEcc(e);
+      const code = qrFor(e.data, level);
+      const copy = brandCopy(project.brand);
+      const web = copy.web.trim();
+      const fills: { label: string; data: string }[] = [
+        web && { label: 'Website', data: /^[a-z]+:/i.test(web) ? web : `https://${web}` },
+        copy.contact.email.trim() && { label: 'Email', data: `mailto:${copy.contact.email.trim()}` },
+        copy.contact.phone.trim() && { label: 'Phone', data: `tel:${copy.contact.phone.replace(/[^\d+]/g, '')}` },
+      ].filter(Boolean) as { label: string; data: string }[];
+      // Print size: the code without its quiet zone, and one module.
+      const mm = 25.4 / 72;
+      const codeMm = code ? (Math.min(e.w, e.h) * mm * code.size) / (code.size + 2 * QUIET) : 0;
+      const moduleMm = code ? codeMm / code.size : 0;
+      const ground = e.background ?? '#ffffff';
+      const lc = luminance(e.color), lg = luminance(ground);
+      const ratio = (Math.max(lc, lg) + 0.05) / (Math.min(lc, lg) + 0.05);
+      const eyeLum = luminance(e.eyeColor ?? e.color);
+      const inverted = lc > lg || eyeLum > lg;
+      return (
+        <Section title="QR code" id="el-qr">
+          <TextInput label="Links to" value={e.data} placeholder="https://…" onChange={(v) => live({ data: v } as Partial<Element>)} mono />
+          {fills.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {fills.map((f) => (
+                <button key={f.label} type="button" title={f.data} onClick={() => set({ data: f.data } as Partial<Element>)}
+                  className={`rounded-full border px-2 py-0.5 text-[10.5px] ${e.data === f.data ? 'border-ink-400 bg-ink-700 text-ink-100' : 'border-ink-700 text-ink-300 hover:border-ink-500 hover:text-ink-100'}`}>
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {code
+            ? <p className="font-mono text-[11px] text-ink-300" title={code.ecc !== level ? `Raised from ${level}: the stronger level fits in the same size` : undefined}>Version {code.version} · {code.size} × {code.size} · {code.ecc} correction{code.ecc !== level ? ' (raised, same size)' : ''}</p>
+            : <p className="text-[11px] text-rubric">Too long for a QR code: at most {qrCapacity(level)} characters at {level} correction. Shorten it, or link to a page instead.</p>}
+          <Segmented value={e.style} onChange={(v) => set({ style: v } as Partial<Element>)}
+            options={[{ value: 'square', label: 'Square' }, { value: 'rounded', label: 'Rounded' }, { value: 'dots', label: 'Dots' }]} />
+          <Toggle label="Brand mark in the middle" checked={e.logo} onChange={(v) => set({ logo: v } as Partial<Element>)} hint="Encodes at H, which still reads with the middle covered" />
+          {!e.logo && (
+            <Segmented size="sm" value={e.ecc} onChange={(v) => set({ ecc: v } as Partial<Element>)} options={[
+              { value: 'L', label: 'L 7%', title: 'Smallest code; for clean screens' }, { value: 'M', label: 'M 15%', title: 'The usual choice for print' },
+              { value: 'Q', label: 'Q 25%', title: 'For rough or curved surfaces' }, { value: 'H', label: 'H 30%', title: 'Most robust; largest code' },
+            ]} />
+          )}
+          <Row>
+            <ColorField label="Code" value={e.color} onChange={(v) => v && set({ color: v } as Partial<Element>)} />
+            <ColorField label="Corners" value={e.eyeColor} allowNone onChange={(v) => set({ eyeColor: v } as Partial<Element>)} hint="None: the same as the code" />
+          </Row>
+          <ColorField label="Ground" value={e.background} allowNone onChange={(v) => set({ background: v } as Partial<Element>)} />
+          {(inverted || ratio < 4) && <p className="text-[11px] text-rubric">{inverted ? 'Light on dark: many phone cameras can’t read a code the wrong way round. Use a dark code on a light ground.' : 'Too little contrast to scan reliably: darken the code or lighten the ground.'}</p>}
+          {code && e.style === 'dots' && code.version >= 25 && <p className="text-[11px] text-rubric">Dots are hard to read on a code this dense: use Rounded or Square, or link to something shorter.</p>}
+          {code && moduleMm < 0.4 && <p className="text-[11px] text-rubric">Too small to scan reliably in print: make it at least {Math.ceil((0.4 * code.size + 2 * QUIET * 0.4) / 0.5) * 0.5} mm wide, or shorten what it links to.</p>}
+          <Hint>{code ? `The code prints ${codeMm.toFixed(1)} mm wide, ${moduleMm.toFixed(2)} mm a module. ` : ''}Scan it with a phone before printing. A short address makes a smaller, sturdier code; keep the quiet zone around it clear.</Hint>
         </Section>
       );
     }
