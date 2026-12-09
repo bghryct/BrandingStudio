@@ -28,6 +28,7 @@ import { designGiftCard } from './giftCardDesigner';
 import { designBooth } from './boothDesigner';
 import { designBrochure } from './brochureDesigner';
 import { designReception } from './receptionDesigner';
+import { designPin } from './pinDesigner';
 
 export interface DesignInput {
   kit: BrandKit;
@@ -754,6 +755,7 @@ export function designSurface(product: Product, surface: DielineSurface, input: 
   if (product.template === 'booth') return designBooth(product, surface, input);
   if (product.template === 'brochure') return designBrochure(product, surface, input);
   if (product.template === 'reception') return designReception(product, surface, input);
+  if (product.template === 'pin') return designPin(product, surface, input);
   if (STATIONERY_TEMPLATES.has(product.template)) return designStationery(product, surface, input);
   const pal = new Palette(input.kit);
   const groundRole = input.look.ground;

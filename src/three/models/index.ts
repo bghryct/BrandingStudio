@@ -17,6 +17,7 @@ import { buildVan } from './vehicle';
 import { buildBooth } from './booth';
 import { buildAboard } from './aboard';
 import { buildReception } from './reception';
+import { buildPin } from './pin';
 import { buildLanyard, buildUmbrella } from './accessories';
 
 export type { ModelInput, ProductModel, PoseParams } from './common';
@@ -60,6 +61,7 @@ export function buildModel(input: ModelInput): ProductModel {
     case 'booth': return buildBooth(input);
     case 'aboard': return buildAboard(input);
     case 'reception': return buildReception(input);
+    case 'pin': return buildPin(input);
     case 'brochure': return buildBrochure(input);
     case 'umbrella': return buildUmbrella(input);
     case 'lanyard': return buildLanyard(input);

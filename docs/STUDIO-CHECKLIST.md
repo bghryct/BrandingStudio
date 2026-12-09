@@ -66,6 +66,7 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 |---|---|---|
 | T-shirt, hoodie, cap, tote, paper bag, mug, coffee cup | Yes | Design, 3D |
 | Hardcover notebook (printed, cloth or kraft case; ruled pages, elastic, ribbon), insulated water bottle (powder, gloss or steel; three caps) | Yes | Design, 3D (the notebook opens) |
+| Enamel pin on a backing card (hard or soft enamel, five metals, cut to a shape or to the artwork) | Yes | Merchandise › Enamel pin; 3D with metal lines round every enamel colour |
 | Umbrella (eight panels, alternating or the same design), lanyard with ID badge | Yes | Merchandise › Umbrella, Lanyard; 3D |
 
 ## Signage and environment
