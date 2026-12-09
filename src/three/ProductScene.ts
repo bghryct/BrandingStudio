@@ -137,7 +137,13 @@ interface Slot {
   center: Group;
   /** Rest size (pt) and height. */
   size: Vector3;
+  /** The middle of the model's own bounds (pt): not always its origin. */
+  mid: Vector3;
   x: number;
+  /** In a flat lay: depth position (pt), the turn on the table and the height it rests at. */
+  z: number;
+  rot: number;
+  y0: number;
 }
 
 /** The environment's bounce on a surface facing up, per unit of environment intensity. */
@@ -190,6 +196,8 @@ export class ProductScene {
   /** Time (s) of the sample being applied, for the pour's stream and bubbles. */
   private sampleTime = 0;
   private restCam: CameraKey = { az: -0.5, el: 0.2, zoom: 1 };
+  /** Every product on set lies flat: they are arranged as a flat lay (see layFlat). */
+  private flatLay = false;
 
   private sample: Sample = restSample({});
   private corners: Vector3[] = [];
@@ -268,13 +276,14 @@ export class ProductScene {
     for (const s of this.slots) { this.root.remove(s.motion); s.model.dispose(); }
     this.slots = [];
     let x = 0;
-    const sizes: Vector3[] = [];
+    const sizes: Vector3[] = [], mids: Vector3[] = [];
     for (const m of models) {
       m.pose({ fold: 1, open: 0, roll: 0 });
       m.group.updateMatrixWorld(true);
       const b = new Box3().setFromObject(m.group);
       const size = b.getSize(new Vector3());
       sizes.push(size);
+      mids.push(b.getCenter(new Vector3()));
     }
     const gap = models.length > 1 ? Math.max(...sizes.map((s) => Math.max(s.x, s.z))) * 0.25 : 0;
     models.forEach((m, i) => {
@@ -285,7 +294,7 @@ export class ProductScene {
       motion.add(layer);
       this.root.add(motion);
       const size = sizes[i];
-      const slot: Slot = { model: m, traits: m.info, motion, layer, center, size, x: x + size.x / 2 };
+      const slot: Slot = { model: m, traits: m.info, motion, layer, center, size, mid: mids[i], x: x + size.x / 2, z: 0, rot: 0, y0: 0 };
       x += size.x + gap;
       this.slots.push(slot);
     });
@@ -293,8 +302,11 @@ export class ProductScene {
     for (const s of this.slots) s.x -= shift / 2;
     const maxDim = Math.max(1, ...sizes.map((s) => Math.max(s.x, s.y, s.z)));
     this.span = Math.max(shift, maxDim) * SCENE_UNITS_PER_PT;
+    // A set of flat things (a stationery set, a run of flyers) is laid out as a flat lay instead.
+    this.flatLay = this.slots.length > 1 && this.slots.every((s) => s.traits.lying);
+    if (this.flatLay) this.span = this.layFlat() * SCENE_UNITS_PER_PT;
     const t = this.slots[0]?.traits ?? {};
-    this.restCam = { az: -0.5, el: t.lying ? 0.62 : 0.22, zoom: 1 };
+    this.restCam = { az: -0.5, el: this.flatLay ? 0.86 : t.lying ? 0.62 : 0.22, zoom: 1 };
     this.placeShadowFrustum();
     this.applyLighting();
     this.applyBackdrop();
@@ -515,6 +527,58 @@ export class ProductScene {
     return 1 + (lying / this.slots.length) * (gain - 1);
   }
 
+  /**
+   * Arrange the slots as a flat lay: the largest piece in the middle, the others around it, each
+   * overlapping its edge and turned a few degrees, the smaller ones resting on top of
+   * what they overlap. Returns the set's width (pt).
+   */
+  private layFlat(): number {
+    const TURNS = [-0.05, 0.11, -0.13, 0.08, -0.1, 0.15, -0.06];
+    // Around the first: front right, back left, front left, back right, right, left.
+    const AROUND = [25, 205, 150, -30, 0, 180].map((d) => (d * Math.PI) / 180);
+    // Flat pieces first, largest first; anything standing up (an open greeting card) goes round the edge.
+    const standing = (i: number) => (this.slots[i].size.y > 0.25 * Math.min(this.slots[i].size.x, this.slots[i].size.z) ? 1 : 0);
+    const area = (i: number) => this.slots[i].size.x * this.slots[i].size.z;
+    const order = this.slots.map((_, i) => i).sort((a, b) => standing(a) - standing(b) || area(b) - area(a));
+    type Laid = { x: number; z: number; hw: number; hd: number; top: number };
+    const laid: Laid[] = [];
+    order.forEach((idx, k) => {
+      const sl = this.slots[idx];
+      const rot = TURNS[k % TURNS.length];
+      const c = Math.abs(Math.cos(rot)), s = Math.abs(Math.sin(rot));
+      // The model's own footprint may sit off its origin (a card shows its front and back apart).
+      const mid = sl.mid;
+      const hw = (c * sl.size.x + s * sl.size.z) / 2, hd = (s * sl.size.x + c * sl.size.z) / 2;
+      let x = 0, z = 0;
+      if (k > 0) {
+        const a0 = laid[0], u = AROUND[(k - 1) % AROUND.length];
+        const ux = Math.cos(u), uz = Math.sin(u);
+        const reachA = Math.abs(ux) * a0.hw + Math.abs(uz) * a0.hd;
+        const reachB = Math.abs(ux) * hw + Math.abs(uz) * hd;
+        // Bounds are looser than the paper (a card shows its front and back apart), so the pieces
+        // come in well past the first one's edge to overlap it.
+        const d = reachA * 0.72 + reachB * 0.5 + (k > AROUND.length ? reachB : 0);
+        x = a0.x + ux * d; z = a0.z + uz * d;
+      }
+      // Rest on whatever it overlaps.
+      let y0 = 0;
+      for (const o of laid) if (Math.abs(o.x - x) < o.hw + hw && Math.abs(o.z - z) < o.hd + hd) y0 = Math.max(y0, o.top + 0.4);
+      // Place the footprint's middle (turned) at (x, z).
+      const cr = Math.cos(rot), sr = Math.sin(rot);
+      sl.x = x - (mid.x * cr + mid.z * sr);
+      sl.z = z - (-mid.x * sr + mid.z * cr);
+      sl.rot = rot;
+      sl.y0 = y0;
+      laid.push({ x, z, hw, hd, top: y0 + sl.size.y });
+    });
+    // Centre the set.
+    const minX = Math.min(...laid.map((l) => l.x - l.hw)), maxX = Math.max(...laid.map((l) => l.x + l.hw));
+    const minZ = Math.min(...laid.map((l) => l.z - l.hd)), maxZ = Math.max(...laid.map((l) => l.z + l.hd));
+    const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
+    for (const sl of this.slots) { sl.x -= cx; sl.z -= cz; }
+    return Math.max(maxX - minX, maxZ - minZ);
+  }
+
   /** Point the dew's glints at the key and rim lights. */
   private aimDewGlints(): void {
     if (!this.dew) return;
@@ -632,8 +696,15 @@ export class ProductScene {
       const sz = Math.max(slot.size.x, slot.size.y, slot.size.z);
       const r = slot.traits.rollRadius ?? 0;
       const lying = !multi && r ? s.lying : 0;
-      slot.motion.position.set(slot.x, s.lift * sz, 0);
-      slot.motion.rotation.set(s.tilt, s.spin, 0);
+      if (this.flatLay) {
+        // The whole flat lay turns as one, about the middle of the set.
+        const c = Math.cos(s.spin), sn = Math.sin(s.spin);
+        slot.motion.position.set(slot.x * c + slot.z * sn, slot.y0 + s.lift * sz, -slot.x * sn + slot.z * c);
+        slot.motion.rotation.set(s.tilt, s.spin + slot.rot, 0);
+      } else {
+        slot.motion.position.set(slot.x, s.lift * sz, 0);
+        slot.motion.rotation.set(s.tilt, s.spin, 0);
+      }
       slot.center.position.set(0, -lying * slot.size.y / 2, 0);
       slot.layer.rotation.set(0, 0, lying * Math.PI / 2);
       const travel = lying ? s.travel * sz : 0;

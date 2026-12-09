@@ -19,7 +19,8 @@ interface SceneSettings {
   /** Show the brand's other products around the hero product. */
   lineup: boolean;
   /** The line-up: every product, or only those of the hero's kind (a range of flavours). */
-  lineupKind: 'all' | 'same';
+  /** Everything, only this kind of product, or this product's category (a stationery set). */
+  lineupKind: 'all' | 'same' | 'family';
   /** Reflections and bounce light: a studio HDRI, or 'auto' (follows the lighting preset). */
   env: 'auto' | EnvPreset;
   tone: ToneMappingId;

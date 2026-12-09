@@ -60,13 +60,19 @@ function sizeFor(o: OrientationId, longEdge: number) {
 const focal = (fov: number) => Math.round(12 / Math.tan((fov * Math.PI) / 360));
 
 /**
- * Products on set: the active one, or a line-up: the whole range with the active product first, or
- * only the products of its kind in their own order (a range of flavours, left to right).
+ * Products on set: the active one, or a line-up: the whole range with the active product first,
+ * only the products of its kind in their own order (a range of flavours, left to right), or the
+ * products of its category (a stationery set, which the scene lays out as a flat lay).
  */
-function onSet(products: Product[], activeId: string, lineup: boolean, kind: 'all' | 'same'): Product[] {
+function onSet(products: Product[], activeId: string, lineup: boolean, kind: 'all' | 'same' | 'family'): Product[] {
   const active = products.find((p) => p.id === activeId) ?? products[0];
   if (!active) return [];
   if (!lineup) return [active];
+  if (kind === 'family') {
+    const cat = getTemplate(active.template).category;
+    const family = products.filter((p) => p.id !== active.id && getTemplate(p.template).category === cat);
+    if (family.length) return [active, ...family].slice(0, 7);
+  }
   if (kind === 'same') {
     const same = products.filter((p) => p.template === active.template);
     if (same.length > 1) {
@@ -431,13 +437,19 @@ function ProductPicker() {
   const activeProduct = products.find((p) => p.id === active);
   const sameKind = activeProduct ? products.filter((p) => p.template === activeProduct.template).length : 0;
   const kindName = activeProduct ? plural(getTemplate(activeProduct.template).name) : '';
+  const category = activeProduct ? getTemplate(activeProduct.template).category : '';
+  const family = activeProduct ? products.filter((p) => getTemplate(p.template).category === category).length : 0;
+  const kinds = [
+    { value: 'all' as const, label: 'Everything', title: 'Every product, this one first' },
+    ...(family > 1 && family > sameKind ? [{ value: 'family' as const, label: `${category} (${Math.min(7, family)})`, title: `Every ${category.toLowerCase()} product together: a set of flat things is laid out as a flat lay` }] : []),
+    ...(sameKind > 1 ? [{ value: 'same' as const, label: `${kindName} (${sameKind})`, title: 'Only this kind of product, in order: a range of flavours side by side' }] : []),
+  ];
   return (
     <Section title="On set" id="s3d-product">
       <Select label="Product" value={active} options={products.map((p) => ({ value: p.id, label: p.name }))} onChange={(v) => useStore.getState().setProduct(v)} />
-      {products.length > 1 && <Toggle label="Line-up: the whole range side by side" checked={st.lineup} onChange={(v) => st.set({ lineup: v })} />}
-      {products.length > 1 && st.lineup && sameKind > 1 && (
-        <Segmented size="sm" value={st.lineupKind} onChange={(v) => st.set({ lineupKind: v })}
-          options={[{ value: 'all', label: 'Everything', title: 'Every product, this one first' }, { value: 'same', label: `${kindName} (${sameKind})`, title: 'Only this kind of product, in order: a range of flavours side by side' }]} />
+      {products.length > 1 && <Toggle label="Line-up: more products on set" hint="Packs stand side by side; a set of flat things (cards, letterheads, envelopes) is laid out as a flat lay" checked={st.lineup} onChange={(v) => st.set({ lineup: v })} />}
+      {products.length > 1 && st.lineup && kinds.length > 1 && (
+        <Segmented size="sm" value={kinds.some((k) => k.value === st.lineupKind) ? st.lineupKind : 'all'} onChange={(v) => st.set({ lineupKind: v })} options={kinds} />
       )}
       <Hint>Glass, liquids, closures, coatings and print methods are in the Product tab on the right.</Hint>
     </Section>
