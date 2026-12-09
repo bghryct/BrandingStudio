@@ -21,7 +21,7 @@ import { noodleGeometry } from '../products/noodles';
 import { squeezeGeometry } from '../products/squeeze';
 import { envelopeGeometry, envelopeReturnBox, greetingGeometry, stickerGeometry, swingTagGeometry } from '../products/stationery';
 import { designPromo, PROMO_TEMPLATES } from './promoDesigner';
-import { designMenu, designSign } from './environmentDesigner';
+import { designMenu, designBoardBack, designSign } from './environmentDesigner';
 import { designVan } from './vehicleDesigner';
 import { designLanyard, designUmbrella } from './accessoryDesigner';
 import { designGiftCard } from './giftCardDesigner';
@@ -736,6 +736,8 @@ const KRAFTY = /^#(b[0-9a-f]|a[0-9a-f]|c[0-9a-f])[0-9a-f]{4}$/i;
 export function designSurface(product: Product, surface: DielineSurface, input: DesignInput): SurfaceArt {
   // Social posts, posters, roll-ups and flyers: layouts of their own (promoDesigner).
   if (PROMO_TEMPLATES.has(product.template)) return designPromo(product, surface, input);
+  // A pavement sign: a poster to the street, what is on today on the back.
+  if (product.template === 'aboard') return surface.id === 'back' ? designBoardBack(surface, input) : designPromo(product, surface, input);
   // Shop signs and menus: layouts of their own (environmentDesigner).
   if (product.template === 'shop-sign') return designSign(product, surface, input);
   if (product.template === 'menu') return designMenu(product, surface, input);

@@ -15,6 +15,7 @@ import { buildPoster, buildRollup, buildFlyer, buildMenu } from './signage';
 import { buildBillboard, buildShopSign } from './environment';
 import { buildVan } from './vehicle';
 import { buildBooth } from './booth';
+import { buildAboard } from './aboard';
 import { buildLanyard, buildUmbrella } from './accessories';
 
 export type { ModelInput, ProductModel, PoseParams } from './common';
@@ -56,6 +57,7 @@ export function buildModel(input: ModelInput): ProductModel {
     case 'menu': return buildMenu(input);
     case 'van': return buildVan(input);
     case 'booth': return buildBooth(input);
+    case 'aboard': return buildAboard(input);
     case 'brochure': return buildBrochure(input);
     case 'umbrella': return buildUmbrella(input);
     case 'lanyard': return buildLanyard(input);

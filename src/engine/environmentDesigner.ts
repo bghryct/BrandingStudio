@@ -1,6 +1,6 @@
 /**
  * Starter designs for the brand out in the world: shop signs (a hanging sign's two faces, a
- * fascia) and menus (a folded menu's cover, inside and back; a single card's two sides), laid out
+ * fascia), the back of a pavement sign (what is on today) and menus (a folded menu's cover, inside and back; a single card's two sides), laid out
  * from the brand kit. A menu's dishes, drinks or treatments are written for what the brand is (a
  * café, a bar, a kitchen, a spa or a shop) with the brand's own product names among them; every
  * line is a text frame to edit.
@@ -356,4 +356,58 @@ export function designMenu(product: Product, surface: DielineSurface, input: Des
   const s = clamp(p.w * 0.022, 6.5, 9);
   text(pc, [menu.hours, input.copy.contact.address].join('\n'), { x: p.w * 0.12, y: p.h * 0.78, w: p.w * 0.76, h: s * 3.4 }, { name: 'Visit', font: pc.bodyFont, weight: 400, size: s, lead: s * 1.5, color: ink, align: 'center', autoFit: false });
   return { elements: pc.els as Element[], background: pc.background };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Pavement sign (A-board)                                                     */
+/* -------------------------------------------------------------------------- */
+
+const BOARD_TITLE: Record<MenuKind, string> = { cafe: 'On today', bar: 'Pouring today', drinks: 'On today', kitchen: 'On today', spa: 'Treatments', shop: 'In store now' };
+
+/**
+ * A pavement sign's back: the lockup, what is on today with prices (two of the menu's sections, at
+ * the largest size that fits), and the opening hours on the brand colour at the foot with a line
+ * that asks people in. Read from a few metres, so few words and big type.
+ */
+export function designBoardBack(surface: DielineSurface, input: DesignInput): SurfaceArt {
+  const W = surface.w, H = surface.h;
+  const p = surface.panels[0];
+  const pc = makeCanvas(input, { W, H, bleed: surface.bleed, print: true, safe: p.safe });
+  const { pal, look } = pc;
+  const menu = menuContent(input.copy, input.kit.name);
+  const brand = pal.role(look.ground, pal.primary) === pal.background ? pal.primary : pal.role(look.ground, pal.primary);
+  const ground = pal.background;
+  pc.background = ground;
+  const ink = contrast(pal.primary, ground) >= 3 ? pal.primary : pal.ink(ground);
+  const pop = contrast(pal.accent, ground) >= 2 ? pal.accent : ink;
+  const m = Math.max(p.safe, W * 0.09);
+  const w = W - 2 * m;
+  // The lockup and the board's title.
+  const lh = Math.min(W * 0.12, H * 0.08);
+  logoIn(pc, 'lockup', { x: m, y: m, w, h: lh }, lh, 'center', ink, pop);
+  const ts = clamp(W * 0.026, 12, 60);
+  const title = BOARD_TITLE[menu.kind];
+  text(pc, title, { x: m, y: m + lh + ts * 1.8, w, h: ts * 1.5 }, { name: 'Board title', font: pc.bodyFont, weight: 700, size: ts, lead: ts * 1.2, color: pop, align: 'center', caps: true, tracking: 260, autoFit: false });
+  // The hours on the brand colour, out to the edge (the frame covers the outer strip).
+  const bandH = H * 0.2;
+  const band: Box = { x: -pc.bleed, y: H - bandH, w: W + 2 * pc.bleed, h: bandH + pc.bleed };
+  shape(pc, 'rect', band, brand, { name: 'Hours band' });
+  texture(pc, brand, pal.ink(brand), 0.6, band);
+  const bi = pal.ink(brand), bp = pal.pop(brand);
+  stack(pc, { x: m, y: H - bandH + bandH * 0.14, w, h: bandH * 0.72 - Math.max(0, p.safe - (bandH * 0.14)) }, [
+    { kind: 'text', name: 'Hours', text: menu.hours, font: pc.head, weight: pc.headWeight, size: clamp(W * 0.05, 14, 110), min: 10, lead: clamp(W * 0.05, 14, 110) * 1.1, maxLines: 2, color: bi, caps: pc.caps, flex: true },
+    { kind: 'gap', h: ts * 0.9 },
+    { kind: 'text', name: 'Address', text: input.copy.contact.address || input.copy.web, font: pc.bodyFont, weight: 500, size: ts * 0.95, lead: ts * 1.2, maxLines: 2, color: bi },
+    { kind: 'gap', h: ts * 0.9 },
+    { kind: 'text', name: 'Come in', text: 'Come on in →', font: pc.bodyFont, weight: 700, size: ts, lead: ts * 1.2, maxLines: 1, color: bp, caps: true, tracking: 180 },
+  ], { align: 'center', anchor: 'middle' });
+  // What is on, in the room between: two sections, a few lines each, as large as they fit.
+  const top = m + lh + ts * 5;
+  const col: Box = { x: m + w * 0.04, y: top, w: w * 0.92, h: H - bandH - ts * 2.5 - top };
+  const secs = menu.sections.slice(0, 2).map((s) => ({ ...s, items: s.items.slice(0, 3) }));
+  const t = fitType(pc, col, secs, clamp(W * 0.045, 14, 90));
+  const used = sectionsInto(pc, col, secs, t, ink, pop, true);
+  // Centred in the room it leaves.
+  sectionsInto(pc, { ...col, y: col.y + Math.max(0, (col.h - used) / 2) }, secs, t, ink, pop, false, pal.ink(ground));
+  return { elements: pc.els, background: ground };
 }

@@ -1,6 +1,6 @@
 /**
- * Signage and print promotion: posters, roll-up banners, flyers, billboards, restaurant menus and
- * shop signs.
+ * Signage and print promotion: posters, roll-up banners, flyers, billboards, restaurant menus, shop
+ * signs and pavement A-boards.
  */
 import type { Dieline, DielineSurface, Opts, ProductTemplate } from './types';
 import { str } from './types';
@@ -294,4 +294,71 @@ export const SHOP_SIGN_TEMPLATE: ProductTemplate = {
   ],
   dieline: shopSign,
   animations: ['hero', 'turntable', 'float'],
+};
+
+/* -------------------------------------------------------------------------- */
+/* Pavement sign (A-board)                                                     */
+/* -------------------------------------------------------------------------- */
+
+export const ABOARD_SIZES = [
+  { value: 'a1', label: 'A1 posters · 594 × 841 mm', w: 594, h: 841 },
+  { value: '24x36', label: '24 × 36 in posters', w: 609.6, h: 914.4 },
+  { value: 'a0', label: 'A0 posters · 841 × 1189 mm', w: 841, h: 1189 },
+];
+
+export const ABOARD_FRAMES = [
+  { value: 'silver', label: 'Silver aluminium snap frame', color: '#c9ccd0', metal: true, snap: true },
+  { value: 'black', label: 'Black aluminium snap frame', color: '#1d1d1f', metal: true, snap: true },
+  { value: 'white', label: 'White powder-coated snap frame', color: '#eeeeeb', metal: false, snap: true },
+  { value: 'oak', label: 'Oak frame, printed panels', color: '#b3854f', metal: false, snap: false },
+];
+
+export function aboardGeometry(o: Opts) {
+  const size = ABOARD_SIZES.find((x) => x.value === str(o, 'size')) ?? ABOARD_SIZES[0];
+  const frame = ABOARD_FRAMES.find((x) => x.value === str(o, 'frame')) ?? ABOARD_FRAMES[0];
+  // What the frame's lip covers round the poster's edge.
+  const overlap = mm(frame.snap ? 12 : 8);
+  return { size, frame, W: mm(size.w), H: mm(size.h), overlap };
+}
+
+function aboard(o: Opts): Dieline {
+  const g = aboardGeometry(o);
+  const { W, H, overlap: c } = g;
+  const face = (id: string, label: string, note: string): DielineSurface => ({
+    id, label, w: W, h: H, bleed: g.frame.snap ? 0 : mm(3), cut: [rectPoly(0, 0, W, H)], cutKind: 'rect', folds: [],
+    panels: [panel(id, label, 0, 0, W, H, 'face', c + mm(20))],
+    zones: [
+      zone('info', 'Under the frame', rectPoly(0, 0, W, c)),
+      zone('info', '', rectPoly(0, H - c, W, c)),
+      zone('info', '', rectPoly(0, c, c, H - 2 * c)),
+      zone('info', '', rectPoly(W - c, c, c, H - 2 * c)),
+    ],
+    dims: [dim(0, H, W, H, mm(14), fmtMm(W)), dim(W, 0, W, H, mm(14), fmtMm(H))],
+    substrate: '#ffffff', defaultGround: '#ffffff',
+    notes: [note, g.frame.snap ? `The snap frame's lip covers ${fmtMm(c)} round the edge: keep the copy inside the safe area.` : `The oak frame covers ${fmtMm(c)} round the edge of each printed panel.`],
+  });
+  return {
+    surfaces: [
+      face('front', 'Front', 'The side people walking toward the shop see: the brand and one message, read from a few metres.'),
+      face('back', 'Back', 'The other side: what is on today, the opening hours, which way to come in.'),
+    ],
+    specs: [
+      { label: 'Sign', value: `Pavement A-board, ${g.size.label}` },
+      { label: 'Frame', value: g.frame.label },
+      { label: 'Print', value: g.frame.snap ? 'Two posters, 200 gsm blueback or satin, under an anti-glare PVC cover' : 'Two 3 mm aluminium composite panels, direct print, matte laminate' },
+    ],
+  };
+}
+
+export const ABOARD_TEMPLATE: ProductTemplate = {
+  id: 'aboard',
+  name: 'Pavement sign',
+  category: 'Signage',
+  description: 'An A-board for the pavement outside the shop, café or bar: the brand on one side, what is on today on the other.',
+  options: [
+    { key: 'size', label: 'Poster size', group: 'Size', kind: 'select', default: 'a1', choices: ABOARD_SIZES.map((s) => ({ value: s.value, label: s.label })) },
+    { key: 'frame', label: 'Frame', group: 'Material', kind: 'select', default: 'black', choices: ABOARD_FRAMES.map((s) => ({ value: s.value, label: s.label })) },
+  ],
+  dieline: aboard,
+  animations: ['hero', 'turntable'],
 };
