@@ -581,14 +581,17 @@ export function applicationPages(b: Book, no: string, mockups: Record<string, st
       });
     } else {
       const gap = 14;
-      const rowH = (bottom - CT - gap) / 2;
+      // Two products a page; one left over has the page to itself rather than half of it.
+      const rowH = (bottom - CT - (chunk.length - 1) * gap) / chunk.length;
       chunk.forEach((p, j) => {
         const y = CT + j * (rowH + gap);
         const mw = Math.min(rowH * 4 / 3, (b.W - 2 * M) * 0.46);
         const mock = mockups?.[p.id];
         if (mock) {
+          // The 4:3 render covers its box (a tall box trims the backdrop at the sides, not the product).
+          const iw = Math.max(mw, rowH * 4 / 3), ih = iw * 0.75;
           const kids = pg.clipped({ x: M, y, w: mw, h: rowH });
-          kids.push({ t: 'image', href: mock, x: M, y: y + (rowH - mw * 0.75) / 2, w: mw, h: mw * 0.75 });
+          kids.push({ t: 'image', href: mock, x: M + (mw - iw) / 2, y: y + (rowH - ih) / 2, w: iw, h: ih });
         } else {
           pg.rect(M, y, mw, rowH, sc.tile);
           pg.text('3D mockup not rendered yet', M, y + rowH / 2 - 4, mw, { ...st.small, align: 'center' });
