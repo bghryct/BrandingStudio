@@ -21,6 +21,7 @@ import { panelAt, panelOrigin } from '../../products';
 import { SurfaceView, DielineOverlay, EditorDefs } from './SurfaceView';
 import { Rulers, RULER } from './Rulers';
 import { TextStoryEditor } from './TextStoryEditor';
+import { BlankProductHint, isBlank } from './BlankProductHint';
 import {
   type SurfaceDesc, type Pt, layoutSurfaces, sceneMatrix, toLocal, corners, sceneBounds, hitElement, surfaceAt, snapTargets, snapAxis,
 } from './geometry';
@@ -984,6 +985,7 @@ export function Editor() {
       <Rulers zoom={zoom} pan={pan} size={size} unit={project.unit} />
       <SurfaceTabs surfaces={layoutSurfaces(product, null)} active={activeSurface} onPick={(id) => { st().setSurface(id); if (only) st().requestFit(); }} onFocus={(sd) => { userZoomed.current = true; fitBox(sd.bounds); }} />
       <OverlayBar ov={ov} />
+      {isBlank(product) && !textEditing && <BlankProductHint key={product.id} product={product} />}
       {(tool === 'brush' || tool === 'eraser') && <BrushCursor zoom={zoom} size={brush.size} />}
       {textEditing && (() => {
         const target = allEls.find((x) => x.el.id === textEditing);
