@@ -65,10 +65,15 @@ const focal = (fov: number) => Math.round(12 / Math.tan((fov * Math.PI) / 360));
  * only the products of its kind in their own order (a range of flavours, left to right), or the
  * products of its category (a stationery set, which the scene lays out as a flat lay).
  */
-function onSet(products: Product[], activeId: string, lineup: boolean, kind: 'all' | 'same' | 'family'): Product[] {
+function onSet(products: Product[], activeId: string, lineup: boolean, kind: 'packs' | 'all' | 'same' | 'family'): Product[] {
   const active = products.find((p) => p.id === activeId) ?? products[0];
   if (!active) return [];
   if (!lineup) return [active];
+  if (kind === 'packs' && isPack(active)) {
+    // The range on its own: a tote on its stand or a T-shirt beside 30 ml bottles makes them specks.
+    const packs = products.filter((p) => p.id !== active.id && isPack(p));
+    if (packs.length) return [active, ...packs].slice(0, 7);
+  }
   if (kind === 'family') {
     const cat = getTemplate(active.template).category;
     const family = products.filter((p) => p.id !== active.id && getTemplate(p.template).category === cat);
@@ -85,6 +90,10 @@ function onSet(products: Product[], activeId: string, lineup: boolean, kind: 'al
   }
   return [active, ...products.filter((p) => p.id !== active.id)].slice(0, 7);
 }
+
+/** Packaging (what the brand sells its product in), as against merchandise, apparel, print and signs. */
+const PACK_CATEGORIES = ['Cans', 'Bottles', 'Beauty', 'Boxes', 'Packaging'];
+const isPack = (p: Product) => { const t = getTemplate(p.template); return PACK_CATEGORIES.includes(t.category) || t.id === 'paper-bag' || t.id === 'cup'; };
 
 const LYING = ['card', 'gift-card', 'letterhead', 'folder', 'pillow', 'envelope', 'compliments', 'sticker', 'swing-tag', 'notebook'];
 const ROLLING = ['can', 'bottle', 'jar', 'tube', 'cup', 'water-bottle'];
@@ -442,10 +451,13 @@ function ProductPicker() {
   const kindName = activeProduct ? plural(getTemplate(activeProduct.template).name) : '';
   const category = activeProduct ? getTemplate(activeProduct.template).category : '';
   const family = activeProduct ? products.filter((p) => getTemplate(p.template).category === category).length : 0;
+  const packs = activeProduct && isPack(activeProduct) ? products.filter(isPack).length : 0;
   const kinds = [
-    { value: 'all' as const, label: 'Everything', title: 'Every product, this one first' },
-    ...(family > 1 && family > sameKind ? [{ value: 'family' as const, label: `${category} (${Math.min(7, family)})`, title: `Every ${category.toLowerCase()} product together: a set of flat things is laid out as a flat lay` }] : []),
-    ...(sameKind > 1 ? [{ value: 'same' as const, label: `${kindName} (${sameKind})`, title: 'Only this kind of product, in order: a range of flavours side by side' }] : []),
+    // Short labels so three fit the panel on one line; the counts are in the tooltips.
+    ...(packs > 1 && packs < products.length ? [{ value: 'packs' as const, label: 'Packs', title: `The ${Math.min(7, packs)} packs, this one first, without totes, garments, print and signs` }] : []),
+    { value: 'all' as const, label: 'All', title: `All ${Math.min(7, products.length)} products, this one first` },
+    ...(family > 1 && family > sameKind ? [{ value: 'family' as const, label: category, title: `The ${Math.min(7, family)} ${category.toLowerCase()} products together: a set of flat things is laid out as a flat lay` }] : []),
+    ...(sameKind > 1 ? [{ value: 'same' as const, label: kindName, title: `Only the ${sameKind} ${kindName.toLowerCase()}, in order: a range of flavours side by side` }] : []),
   ];
   return (
     <Section title="On set" id="s3d-product">

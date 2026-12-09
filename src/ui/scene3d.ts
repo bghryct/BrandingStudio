@@ -20,9 +20,11 @@ interface SceneSettings {
   panel: boolean;
   /** Show the brand's other products around the hero product. */
   lineup: boolean;
-  /** The line-up: every product, or only those of the hero's kind (a range of flavours). */
-  /** Everything, only this kind of product, or this product's category (a stationery set). */
-  lineupKind: 'all' | 'same' | 'family';
+  /**
+   * The line-up: the packs (the range without totes, garments and print), everything, only this
+   * kind of product (a range of flavours) or this product's category (a stationery set).
+   */
+  lineupKind: 'packs' | 'all' | 'same' | 'family';
   /** Reflections and bounce light: a studio HDRI, or 'auto' (follows the lighting preset). */
   env: 'auto' | EnvPreset;
   tone: ToneMappingId;
@@ -43,14 +45,16 @@ interface SceneSettings {
   glassIce: number;
   /** Saved after Automatic existed (a saved Cola is then the user's own choice). */
   drinkAuto: boolean;
+  /** Saved after the Packs line-up existed (a saved Everything is then the user's own choice). */
+  packsKind: boolean;
 }
 
 const DEFAULTS: SceneSettings = {
   mode: 'turntable', loop: true, speed: 1,
   lighting: 'studio', light: {}, backdrop: 'studio-sweep', color: '#d8d8d6', color2: '#b4b3b0', ground: true, glow: 0,
-  fov: 30, panel: true, lineup: false, lineupKind: 'all',
+  fov: 30, panel: true, lineup: false, lineupKind: 'packs',
   env: 'auto', tone: 'neutral', mono: false,
-  dew: 0, dewSize: 1, drips: true, frost: 0.4, ice: 0, iceBed: false, glass: false, liquid: 'auto', liquidColor: null, glassIce: 2, drinkAuto: true,
+  dew: 0, dewSize: 1, drips: true, frost: 0.4, ice: 0, iceBed: false, glass: false, liquid: 'auto', liquidColor: null, glassIce: 2, drinkAuto: true, packsKind: true,
 };
 
 function load(): SceneSettings {
@@ -60,6 +64,8 @@ function load(): SceneSettings {
     const saved = JSON.parse(raw);
     // Cola was the drink before Automatic existed: settings saved with it move to Automatic once.
     if (!saved.drinkAuto) { if (saved.liquid === 'cola') saved.liquid = 'auto'; saved.drinkAuto = true; }
+    // Everything was the default line-up before Packs existed: it moves to Packs once.
+    if (!saved.packsKind) { if (saved.lineupKind === 'all') saved.lineupKind = 'packs'; saved.packsKind = true; }
     return { ...DEFAULTS, ...saved };
   } catch {
     return DEFAULTS;
