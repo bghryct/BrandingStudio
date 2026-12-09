@@ -37,6 +37,8 @@ export interface ProductModel {
     lying?: boolean;
     /** Radius of a cylinder that can roll on its side (cans). */
     rollRadius?: number;
+    /** A round body whose artwork wraps it, its middle at the front (+z); set where rollRadius isn't. */
+    round?: boolean;
     hasFold?: boolean;
     hasOpen?: boolean;
     /** Revolved outer surface and materials that take condensation. */

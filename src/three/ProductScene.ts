@@ -306,7 +306,10 @@ export class ProductScene {
     this.flatLay = this.slots.length > 1 && this.slots.every((s) => s.traits.lying);
     if (this.flatLay) this.span = this.layFlat() * SCENE_UNITS_PER_PT;
     const t = this.slots[0]?.traits ?? {};
-    this.restCam = { az: -0.5, el: this.flatLay ? 0.86 : t.lying ? 0.62 : 0.22, zoom: 1 };
+    // A round pack on its own rests nearly square on to its label (which wraps away from a three-
+    // quarter view); boxes, flat things and line-ups keep the three-quarter view.
+    const round = this.slots.length === 1 && !t.lying && !!(t.rollRadius || t.round);
+    this.restCam = { az: round ? -0.16 : -0.5, el: this.flatLay ? 0.86 : t.lying ? 0.62 : 0.22, zoom: 1 };
     this.placeShadowFrustum();
     this.applyLighting();
     this.applyBackdrop();

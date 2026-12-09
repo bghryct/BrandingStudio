@@ -340,10 +340,12 @@ function coverLogo(p: DielinePanel, c: Ctx): Element[] {
   ];
 }
 
-function tagline(p: DielinePanel, c: Ctx, text?: string): Element[] {
+function tagline(p: DielinePanel, c: Ctx, text?: string, readable = 1): Element[] {
   const m = margin(p);
-  const fs = clamp(Math.min(p.h * 0.18, p.w * 0.08), 7, 48);
-  return [txt(text ?? c.input.kit.tagline, m, m, p.w - 2 * m, p.h - 2 * m, { fontFamily: c.input.kit.fonts.headline, fontSize: fs, leading: fs * 1.05, align: 'center', color: c.ink, weight: Math.max(500, c.input.kit.logo.weight), textTransform: c.input.look.caps ? 'uppercase' : 'none' }, { name: 'Tagline', anchor: p.id, autoFit: true, verticalAlign: 'middle' })];
+  // On a wrap only the middle of the front panel faces you: `readable` keeps the line there.
+  const w = Math.min(p.w - 2 * m, p.w * readable);
+  const fs = clamp(Math.min(p.h * 0.18, w * 0.08 / readable), 7, 48);
+  return [txt(text ?? c.input.kit.tagline, (p.w - w) / 2, m, w, p.h - 2 * m, { fontFamily: c.input.kit.fonts.headline, fontSize: fs, leading: fs * 1.05, align: 'center', color: c.ink, weight: Math.max(500, c.input.kit.logo.weight), textTransform: c.input.look.caps ? 'uppercase' : 'none' }, { name: 'Tagline', anchor: p.id, autoFit: true, verticalAlign: 'middle' })];
 }
 
 /* -------------------------------------------------------------------------- */
@@ -801,7 +803,8 @@ export function designSurface(product: Product, surface: DielineSurface, input: 
         case 'band': els.push(...band(p, c)); break;
         case 'mark': els.push(...mark(p, c)); break;
         case 'cover': els.push(...coverLogo(p, c)); break;
-        case 'tagline': els.push(...tagline(p, c)); break;
+        // A tube lid's front is half the way round: the readable middle is about the tube's width.
+        case 'tagline': els.push(...tagline(p, c, undefined, tpl === 'tube' ? 0.56 : 1)); break;
         case 'message': els.push(...tagline(p, c, 'Hello, you. Thanks for wearing loud.')); break;
         default: break;
       }

@@ -92,7 +92,7 @@ export function buildNoodles(input: ModelInput): ProductModel {
 
   return {
     group,
-    info: { hasOpen: true },
+    info: { hasOpen: true, round: true },
     pose: ({ open }) => pose(open),
     applyTextures(tex) {
       const c = compose({ art: tex.wrap?.art ?? null, masks: tex.wrap?.masks ?? {}, base, roughness: foam ? 0.72 : 0.42, metalness: 0, clearcoat: foam ? 0 : 0.35, mode: 'opaque', widthPt: box.w, anisotropy: input.anisotropy });
