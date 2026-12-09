@@ -562,6 +562,20 @@ function flatArt(pg: Page, p: Product, s: DielineSurface, box: Box, o: { radius?
   return { x: f.x, y: f.y, w: s.w * f.s, h: s.h * f.s };
 }
 
+/**
+ * Items split over as many pages as `max` a page needs, shared evenly: seven products make pages of
+ * four and three, not six and a lone one on a page of its own. Yields [index of the first, items].
+ */
+function paged<T>(items: T[], max: number): [number, T[]][] {
+  const pages = Math.ceil(items.length / max), out: [number, T[]][] = [];
+  for (let k = 0, i = 0; k < pages; k++) {
+    const n = Math.ceil((items.length - i) / (pages - k));
+    out.push([i, items.slice(i, i + n)]);
+    i += n;
+  }
+  return out;
+}
+
 const sizeLabel = (s: DielineSurface, social: boolean) => (social ? `${Math.round(s.w)} × ${Math.round(s.h)} px` : `${mmOf(s.w)} × ${mmOf(s.h)} mm`);
 
 export function applicationPages(b: Book, no: string, mockups: Record<string, string> | undefined): Draft[] {
@@ -571,12 +585,11 @@ export function applicationPages(b: Book, no: string, mockups: Record<string, st
   const intro = 'The identity across the range. Every pack follows one system (logo, palette, type and pattern) adapted to its format and material.';
   const withMock = b.settings.mockups;
   const per = withMock ? 2 : 6;
-  for (let i = 0; i < products.length; i += per) {
+  for (const [i, chunk] of paged(products, per)) {
     const pg = new Page(b, b.light);
     const sc = pg.sc, st = styles(b, sc);
     const cont = i > 0;
     header(pg, no, 'Applications', cont ? 'Packaging & products, continued' : 'Packaging & products', cont ? undefined : intro);
-    const chunk = products.slice(i, i + per);
     const bottom = contentBottom(b);
     if (!withMock) {
       // As few rows as the products need: three tall tiles read better than three short ones and a gap.
@@ -703,13 +716,12 @@ export function socialPages(b: Book, no: string): Draft[] {
   const items = (example ? examplePosts(b.project) : own).flatMap((p) => { const s = heroSurface(p); return s ? [{ p, s }] : []; });
   if (!items.length) return [];
   const out: Draft[] = [];
-  for (let i = 0; i < items.length; i += 6) {
+  for (const [i, chunk] of paged(items, 6)) {
     const pg = new Page(b, b.light);
     const cont = i > 0;
     header(pg, no, 'Social', cont ? 'Social & digital, continued' : 'Social & digital', cont ? undefined : example
       ? 'On screen the brand leads with colour and big type. Keep words few, the logo clear of platform interface and every post in the palette. Shown here: the social kit as it lays out for this brand.'
       : 'On screen the brand leads with colour and big type. Keep words few, the logo clear of platform interface and every post in the palette.');
-    const chunk = items.slice(i, i + 6);
     const capH = 34;
     const boxes = gallery(chunk.map(({ s }) => s.w / s.h), table(pg), 18, capH);
     chunk.forEach(({ p, s }, j) => {
@@ -777,11 +789,10 @@ export function stationeryPages(b: Book, no: string): Draft[] {
       ? ` Shown with ${listOf(extra.map((p) => `the ${p.name.toLowerCase()}`))} as ${extra.length > 1 ? 'they lay' : 'it lays'} out for this brand.`
       : ` Shown here: the ${listOf(extra.map((p) => p.name.toLowerCase()))} as they lay out for this brand.`);
   const out: Draft[] = [];
-  for (let i = 0; i < items.length; i += 6) {
+  for (const [i, chunk] of paged(items, 6)) {
     const pg = new Page(b, b.light);
     const cont = i > 0;
     header(pg, no, 'Stationery', cont ? 'Print & correspondence, continued' : 'Print & correspondence', cont ? undefined : intro);
-    const chunk = items.slice(i, i + 6);
     const area = table(pg);
     const capH = 34;
     // A tall sheet (letterhead) stands on the left at full height; the cards share the rest.
