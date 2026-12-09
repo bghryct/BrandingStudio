@@ -18,6 +18,7 @@ import { useStore } from '../store/store';
 import { Button, Segmented, Select, Slider, TextInput } from './controls';
 import { Popover, MenuItem, MenuLabel } from './social/Popover';
 import { SurfaceThumb } from './thumbs';
+import { cachedMockups, renderMockups, staleMockups } from '../render/book/mockups';
 import { importFiles } from './importFiles';
 import { importMedia, isAudioFile, isVideoFile, mediaUrl } from '../engine/media';
 import { cssFamily } from '../engine/fonts';
@@ -60,6 +61,30 @@ function useMediaUrl(id: string | undefined): string | null {
     return () => { live = false; };
   }, [id]);
   return url;
+}
+
+/**
+ * 3D stills of the products a film shows (the mockups the Board and the brand book share, kept per
+ * product version), so their clips look like what they play: missing ones render in the background
+ * after a pause, one product at a time.
+ */
+function useProductStills(project: Project, clips: ReelClip[]): Record<string, string> {
+  const key = clips.filter((c) => c.kind === 'product' && c.productId).map((c) => c.productId).join('|');
+  const products = useMemo(() => {
+    const ids = new Set(key.split('|'));
+    return project.products.filter((p) => ids.has(p.id));
+  }, [project.products, key]);
+  const [stills, setStills] = useState<Record<string, string>>(() => cachedMockups(project, products));
+  useEffect(() => {
+    setStills(cachedMockups(project, products));
+    if (!staleMockups(project, products).length) return;
+    const ctl = new AbortController();
+    const t = window.setTimeout(() => {
+      void renderMockups(project, products, { signal: ctl.signal }).then((m) => { if (!ctl.signal.aborted) setStills(m); }).catch(() => undefined);
+    }, 800);
+    return () => { window.clearTimeout(t); ctl.abort(); };
+  }, [project, products]);
+  return stills;
 }
 
 /** Footage of another shape than the film (landscape in a vertical film) starts out fitted, not cropped. */
@@ -315,6 +340,7 @@ export default function FilmView() {
 function EmptyFilm({ project, onMake, onFiles }: { project: Project; onMake: () => void; onFiles: (f: File[]) => void }) {
   // The cut "Make a brand film" would make, shown as a filmstrip before anything is created.
   const cut = useMemo(() => autoReel(project), [project]);
+  const stills = useProductStills(project, cut.clips);
   const products = cut.clips.filter((c) => c.kind === 'product').length;
   const posts = cut.clips.filter((c) => c.kind === 'post').length;
   const photos = cut.clips.filter((c) => c.kind === 'image').length;
@@ -346,7 +372,7 @@ function EmptyFilm({ project, onMake, onFiles }: { project: Project; onMake: () 
           <div className="scroll-thin flex gap-1.5 overflow-x-auto px-2 pb-0.5">
             {cut.clips.map((c, i) => (
               <div key={c.id} className="w-[104px] shrink-0 overflow-hidden rounded-[5px] bg-ink-850 ring-1 ring-white/5">
-                <ClipThumb project={project} clip={c} />
+                <ClipThumb project={project} clip={c} still={c.productId ? stills[c.productId] : undefined} />
                 <div className="flex items-baseline gap-1 px-1.5 py-1 text-[10px]">
                   <span className="text-ink-500 tabular-nums">{i + 1}</span>
                   <span className="min-w-0 flex-1 truncate text-ink-200">{clipLabel(project, c)}</span>
@@ -542,6 +568,7 @@ function Timeline({ project, reel, sel, onSelect, onAdd, player }: {
   project: Project; reel: Reel; sel: string | null; onSelect: (id: string) => void; onAdd: (k: ReelClipKind) => void; player: React.RefObject<PlayerApi | null>;
 }) {
   const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
+  const stills = useProductStills(project, reel.clips);
   const cards = useRef<(HTMLDivElement | null)[]>([]);
   const head = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLDivElement>(null);
@@ -613,7 +640,7 @@ function Timeline({ project, reel, sel, onSelect, onAdd, player }: {
                 style={{ width: Math.max(64, c.seconds * PX_PER_S) }}
                 title={`${clipLabel(project, c)} · ${c.seconds.toFixed(1)} s`}
               >
-                <ClipThumb project={project} clip={c} />
+                <ClipThumb project={project} clip={c} still={c.productId ? stills[c.productId] : undefined} />
                 <div className="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/85 to-transparent px-1.5 pb-1 pt-4 text-[10.5px] text-white">
                   <span className="shrink-0 opacity-80">{KIND_ICON[c.kind]}</span>
                   <span className="min-w-0 flex-1 truncate">{clipLabel(project, c)}</span>
@@ -647,10 +674,12 @@ function TransitionChip({ clip }: { clip: ReelClip }) {
   );
 }
 
-function ClipThumb({ project, clip }: { project: Project; clip: ReelClip }) {
+function ClipThumb({ project, clip, still }: { project: Project; clip: ReelClip; still?: string }) {
   const colors = brandColors(project.brand);
   const url = useMediaUrl(clip.kind === 'video' ? clip.mediaId : undefined);
   const cls = 'h-[84px] w-full';
+  // A product clip shows the product in 3D once its still is in (the flat artwork until then).
+  if (clip.kind === 'product' && still) return <img src={still} alt="" className={clsx(cls, 'object-cover')} draggable={false} />;
   if (clip.kind === 'product' || clip.kind === 'post') {
     const p = project.products.find((x) => x.id === clip.productId);
     return <div className={clsx(cls, 'flex items-center justify-center bg-ink-800 p-1.5')}>{p && <SurfaceThumb project={project} product={p} width={110} height={70} className="max-h-full max-w-full" />}</div>;

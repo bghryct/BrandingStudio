@@ -735,9 +735,17 @@ export function newClip(kind: ReelClipKind, o: Partial<ReelClip> = {}): ReelClip
 
 /**
  * A brand film from what the project has: the logo sting, the tagline, up to four products in
- * 3D (each with its own move and its name as a caption), up to two mood-board photos and two
+ * 3D (each with its own move and, as a caption, the name on its pack), up to two mood-board photos and two
  * posts, and the logo again to close. About half a minute.
  */
+/** The name a product's own artwork shows (its "Product name" line, as edited), else its name in the project. */
+function packName(p: Product): string {
+  for (const art of Object.values(p.surfaces)) {
+    for (const e of art.elements) if (e.type === 'text' && e.name === 'Product name' && e.text.trim()) return e.text.trim().replace(/\s+/g, ' ');
+  }
+  return p.name;
+}
+
 export function autoReel(project: Project, frame: ReelFrame = 'story'): Reel {
   const kit = project.brand;
   const clips: ReelClip[] = [newClip('logo', { seconds: 3.5, transition: 'cut' })];
@@ -750,7 +758,7 @@ export function autoReel(project: Project, frame: ReelFrame = 'story'): Reel {
     const m = moves[i % moves.length];
     const own = clipAnimations(p).map((a) => a.id as string);
     const mode = i === 0 && own.includes('pour') ? 'pour' : own.includes(m.mode) ? m.mode : 'hero';
-    clips.push(newClip('product', { productId: p.id, mode, transition: m.transition, seconds: i === 0 ? 6 : 4.5, caption: p.name }));
+    clips.push(newClip('product', { productId: p.id, mode, transition: m.transition, seconds: i === 0 ? 6 : 4.5, caption: packName(p) }));
   });
   for (const id of (project.book?.mood?.images ?? []).filter((a) => project.assets[a]).slice(0, 2)) clips.push(newClip('image', { assetId: id, move: clips.length % 2 ? 'in' : 'left', transition: 'fade', seconds: 3 }));
   for (const p of project.products.filter((x) => x.template === 'social').slice(0, 2)) clips.push(newClip('post', { productId: p.id, transition: 'slide', seconds: 4.5 }));
