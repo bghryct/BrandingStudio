@@ -464,7 +464,7 @@ const LOOKS: { id: string; label: string; swatch: string; set: Parameters<Return
   { id: 'clean', label: 'Clean studio', swatch: '#e6e5e2', set: { lighting: 'studio', light: {}, glow: 0, backdrop: 'studio-sweep', color: '#e3e2df', color2: '#bdbcb8', ground: true, env: 'auto', dew: 0, ice: 0, iceBed: false, glass: false, mono: false } },
   { id: 'cold', label: 'Ice cold', swatch: '#cfe6ee', set: { lighting: 'soft-box', light: {}, glow: 0, backdrop: 'gradient', color: '#dbeef3', color2: '#9fc6d4', ground: true, env: 'auto', dew: 0.8, frost: 0.4, drips: true, ice: 5, iceBed: false, mono: false } },
   { id: 'golden', label: 'Golden hour', swatch: '#e9b36a', set: { lighting: 'golden-hour', light: {}, glow: 0, backdrop: 'linen', ground: true, env: 'auto', dew: 0, ice: 0, mono: false } },
-  { id: 'luxe', label: 'Dark luxe', swatch: '#1c1b1f', set: { lighting: 'dramatic', light: {}, backdrop: 'solid', color: '#18171b', color2: '#0d0c0f', glow: 0.85, ground: true, env: 'auto', dew: 0, ice: 0, iceBed: false, glass: false, mono: false } },
+  { id: 'luxe', label: 'Dark luxe', swatch: 'radial-gradient(ellipse 70% 90% at 50% 75%, #7a5f3a, #2a231c 45%, #121115 80%)', set: { lighting: 'dramatic', light: {}, backdrop: 'solid', color: '#18171b', color2: '#0d0c0f', glow: 0.85, ground: true, env: 'auto', dew: 0, ice: 0, iceBed: false, glass: false, mono: false } },
   { id: 'gallery', label: 'Gallery', swatch: '#b9b6b0', set: { lighting: 'gallery', light: {}, glow: 0, backdrop: 'concrete', ground: true, env: 'auto', dew: 0, ice: 0, mono: false } },
   { id: 'kitchen', label: 'Wood table', swatch: '#a87a52', set: { lighting: 'window', light: {}, glow: 0, backdrop: 'wood', ground: true, env: 'auto', mono: false } },
   { id: 'marble', label: 'Marble', swatch: '#ecebe8', set: { lighting: 'overcast', light: {}, glow: 0, backdrop: 'marble', ground: true, env: 'auto', dew: 0, ice: 0, mono: false } },
@@ -472,7 +472,7 @@ const LOOKS: { id: string; label: string; swatch: string; set: Parameters<Return
   { id: 'neon', label: 'Neon night', swatch: 'linear-gradient(135deg, #ff2fb4, #2a0a3c 55%, #21e3ff)', set: { lighting: 'neon', light: {}, glow: 0, backdrop: 'gradient', color: '#3a0d4a', color2: '#12061c', ground: true, env: 'auto', dew: 0, ice: 0, mono: false } },
   { id: 'sunset', label: 'Sunset', swatch: 'linear-gradient(180deg, #f6a65a, #c4503a)', set: { lighting: 'sunset', light: {}, glow: 0, backdrop: 'gradient', color: '#f1b07a', color2: '#b95a44', ground: true, env: 'auto', mono: false } },
   { id: 'noir', label: 'Noir', swatch: 'repeating-linear-gradient(170deg, #d8d8d8 0 4px, #101010 4px 9px)', set: { lighting: 'noir', light: {}, glow: 0, backdrop: 'solid', color: '#1a1a1c', color2: '#0b0b0c', ground: true, env: 'auto', dew: 0, ice: 0, mono: true } },
-  { id: 'beauty', label: 'Beauty', swatch: 'linear-gradient(180deg, #2b2a30, #0e0d11)', set: { lighting: 'beauty', light: {}, glow: 0, backdrop: 'gradient', color: '#2a292f', color2: '#0c0b0f', ground: true, env: 'auto', dew: 0, ice: 0, mono: false } },
+  { id: 'beauty', label: 'Beauty', swatch: 'radial-gradient(circle at 50% 42%, #f6f1ec 0 7%, #9a929c 14%, #3a3840 34%, #0e0d11 75%)', set: { lighting: 'beauty', light: {}, glow: 0, backdrop: 'gradient', color: '#2a292f', color2: '#0c0b0f', ground: true, env: 'auto', dew: 0, ice: 0, mono: false } },
   { id: 'rim', label: 'Backlit', swatch: 'radial-gradient(circle at 50% 50%, #1a1a1e 45%, #e8e4dc 100%)', set: { lighting: 'rim', light: {}, glow: 0, backdrop: 'solid', color: '#121115', color2: '#070609', ground: true, env: 'auto', mono: false } },
   { id: 'cutout', label: 'Cut-out', swatch: 'repeating-conic-gradient(#3a3940 0% 25%, #2b2a2f 0% 50%) 50% / 8px 8px', set: { lighting: 'studio', light: {}, glow: 0, backdrop: 'transparent', ground: false, mono: false } },
 ];
@@ -484,13 +484,14 @@ function ScenePanel({ anims, mode, posed, startMode }: { anims: typeof ANIMATION
   return (
     <div>
       <Section title="Look" id="s3d-look">
-        <div className="grid grid-cols-4 gap-1.5">
+        {/* Three across, so every name reads in full ("Golden hour", not "Golden h…"). */}
+        <div className="grid grid-cols-3 gap-1.5">
           {LOOKS.map((l) => {
             const on = Object.entries(l.set).every(([k, v]) => typeof v === 'object' || (st as unknown as Record<string, unknown>)[k] === v);
             return (
               <button key={l.id} type="button" title={l.label} onClick={() => st.set(l.set)} className={clsx('flex flex-col items-center gap-1 rounded-md border p-1 transition', on ? 'border-rubric bg-rubric/15' : 'border-ink-700 hover:border-ink-500')}>
-                <span className="h-7 w-full rounded" style={{ background: l.swatch }} />
-                <span className="w-full truncate text-center text-[9.5px] text-ink-300">{l.label}</span>
+                <span className="h-8 w-full rounded shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)]" style={{ background: l.swatch }} />
+                <span className={clsx('w-full truncate text-center text-[10.5px]', on ? 'text-ink-100' : 'text-ink-300')}>{l.label}</span>
               </button>
             );
           })}
