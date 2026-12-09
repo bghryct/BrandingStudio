@@ -91,9 +91,12 @@ function onSet(products: Product[], activeId: string, lineup: boolean, kind: 'pa
   return [active, ...products.filter((p) => p.id !== active.id)].slice(0, 7);
 }
 
-/** Packaging (what the brand sells its product in), as against merchandise, apparel, print and signs. */
+/**
+ * Packaging (what the brand sells its product in) and the serve (a poured pint beside the can), as
+ * against merchandise, apparel, print and signs.
+ */
 const PACK_CATEGORIES = ['Cans', 'Bottles', 'Beauty', 'Boxes', 'Packaging'];
-const isPack = (p: Product) => { const t = getTemplate(p.template); return PACK_CATEGORIES.includes(t.category) || t.id === 'paper-bag' || t.id === 'cup'; };
+const isPack = (p: Product) => { const t = getTemplate(p.template); return PACK_CATEGORIES.includes(t.category) || ['paper-bag', 'cup', 'pint'].includes(t.id); };
 
 const LYING = ['card', 'gift-card', 'letterhead', 'folder', 'pillow', 'envelope', 'compliments', 'sticker', 'swing-tag', 'notebook'];
 const ROLLING = ['can', 'bottle', 'jar', 'tube', 'cup', 'water-bottle'];
@@ -454,7 +457,7 @@ function ProductPicker() {
   const packs = activeProduct && isPack(activeProduct) ? products.filter(isPack).length : 0;
   const kinds = [
     // Short labels so three fit the panel on one line; the counts are in the tooltips.
-    ...(packs > 1 && packs < products.length ? [{ value: 'packs' as const, label: 'Packs', title: `The ${Math.min(7, packs)} packs, this one first, without totes, garments, print and signs` }] : []),
+    ...(packs > 1 && packs < products.length ? [{ value: 'packs' as const, label: 'Packs', title: `The ${Math.min(7, packs)} packs (and a poured glass), this one first, without totes, garments, print and signs` }] : []),
     { value: 'all' as const, label: 'All', title: `All ${Math.min(7, products.length)} products, this one first` },
     ...(family > 1 && family > sameKind ? [{ value: 'family' as const, label: category, title: `The ${Math.min(7, family)} ${category.toLowerCase()} products together: a set of flat things is laid out as a flat lay` }] : []),
     ...(sameKind > 1 ? [{ value: 'same' as const, label: kindName, title: `Only the ${sameKind} ${kindName.toLowerCase()}, in order: a range of flavours side by side` }] : []),
