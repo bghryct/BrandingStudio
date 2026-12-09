@@ -5,7 +5,7 @@ import { useStore } from '../store/store';
 import { CATEGORIES, TEMPLATES, cutPath, dielineOf, templateDefaults } from '../products';
 import type { ProductTemplate } from '../products/types';
 import { polyToPath } from '../products/geom';
-import { Toggle } from './controls';
+import { Toggle, useEscape } from './controls';
 import { BRAND_PRESETS, brandCopy } from '../model/brands';
 import { designProduct } from '../engine/designer';
 import { makeProduct } from '../model/factory';
@@ -91,6 +91,7 @@ export default function TemplateGallery() {
   const [query, setQuery] = useState('');
   const [starter, setStarter] = useState(true);
   const project = useStore((st) => st.project);
+  useEscape(() => useStore.getState().setGalleryOpen(false));
   const style = useDesignStyle((st) => st.style);
   const s = useStore.getState;
   const q = query.trim().toLowerCase();

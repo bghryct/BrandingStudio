@@ -51,6 +51,21 @@ export function Label({ children, hint }: { children: ReactNode; hint?: string }
   );
 }
 
+/**
+ * Close a dialog on Escape while `on`. Bubble phase: a dropdown open inside the dialog takes the
+ * key first (its capture listener stops it), so Escape closes the dropdown, then the dialog.
+ */
+export function useEscape(onEscape: () => void, on = true) {
+  const ref = useRef(onEscape);
+  ref.current = onEscape;
+  useEffect(() => {
+    if (!on) return;
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing) ref.current(); };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [on]);
+}
+
 export function Hint({ children }: { children: ReactNode }) {
   return <p className="text-[10.5px] leading-snug text-ink-400">{children}</p>;
 }
