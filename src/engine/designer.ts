@@ -233,7 +233,9 @@ function hero(p: DielinePanel, c: Ctx, readable = 1, top = 0, bottom = 0): Eleme
   }, { name: 'Product name', anchor: p.id, autoFit: true, verticalAlign: withDesc ? 'bottom' : 'middle' }));
   // Two lines break where the copy does ("India pale ale · 6.4% abv" → "India pale ale" over
   // "6.4% abv"), not wherever the width runs out ("… · 6.4%" over a lone "abv").
-  const descText = withDesc && /\s·\s/.test(desc) && linesAt(desc, kit.fonts.body, descSize, 140, nameW) > 1 ? desc.replace(/\s·\s/, '\n') : desc;
+  // On a wrap (a can, a cup) a line that fills the readable front reaches round the sides: it
+  // breaks once it would take more than 80% of it.
+  const descText = withDesc && /\s·\s/.test(desc) && linesAt(desc, kit.fonts.body, descSize, 140, readable < 1 ? nameW * 0.8 : nameW) > 1 ? desc.replace(/\s·\s/, '\n') : desc;
   if (withDesc) out.push(txt(descText, nameX, nameY + nameH + descSize * 0.5, nameW, descSize * 2.7, { ...descStyle, color: descInk }, { name: 'Descriptor', anchor: p.id, autoFit: true }));
   if (c.size) out.push(txt(c.size, mx, p.h - m - bottom - sizeH, w, sizeH, { ...descStyle, fontSize: descSize * 0.85, weight: 500, tracking: 80, color: look.layout === 'split' ? c.pal.ink(c.pal.secondary) : c.ink }, { name: 'Size', anchor: p.id }));
   return out;
