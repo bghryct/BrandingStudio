@@ -66,6 +66,11 @@ export interface DielineSurface {
   dims: Dimension[];
   /** Substrate colour shown under the art when the surface has no ground colour. */
   substrate: string;
+  /**
+   * A clear substrate (glass, film) shown on this in previews (thumbnails, boards, the brand book),
+   * so dark ink reads; unset for art that is the object itself (letters on a wall, a shaped pin).
+   */
+  clearOn?: string;
   /** Default printed ground for new products (null = substrate shows). */
   defaultGround: string | null;
   /** The surface is a print area on a garment / object, shown with that object as context. */

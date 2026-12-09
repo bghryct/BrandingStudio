@@ -421,7 +421,13 @@ export function compileSurface(project: Project, product: Product, surfaceId: st
   const b = surface.bleed;
   const children: Prim[] = [];
   const box = rectPath(-b, -b, surface.w + 2 * b, surface.h + 2 * b);
-  if (opts.substrate && surface.substrate && !/^#0{6}00$/i.test(surface.substrate) && surface.substrate !== 'transparent') children.push({ t: 'path', d: box, fill: surface.substrate });
+  // Shown on its material (thumbnails, boards, the brand book). Clear glass or film shows on what
+  // it's printed on: left empty, a pint glass's dark print vanished into a dark card.
+  if (opts.substrate && surface.substrate) {
+    const clear = /^#0{6}00$/i.test(surface.substrate) || surface.substrate === 'transparent';
+    const fill = clear ? surface.clearOn : surface.substrate;
+    if (fill) children.push({ t: 'path', d: box, fill });
+  }
   if (opts.ground !== false && art?.background) children.push({ t: 'path', d: box, fill: art.background });
   for (const el of art?.elements ?? []) {
     if (el.hidden || (opts.filter && !opts.filter(el))) continue;

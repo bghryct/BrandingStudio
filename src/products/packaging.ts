@@ -182,14 +182,14 @@ function jar(o: Opts): Dieline {
       panel('front', 'Front', g.lw / 2 - Math.min(g.lw, g.C * 0.5) / 2, 0, Math.min(g.lw, g.C * 0.5), g.lh, 'face', mm(3)),
     ],
     zones: [], dims: [dim(0, g.lh, g.lw, g.lh, mm(7), fmtMm(g.lw)), dim(g.lw, 0, g.lw, g.lh, mm(7), fmtMm(g.lh))],
-    substrate, defaultGround: null, notes: [`Wraps ${Math.round((g.lw / g.C) * 360)}° of the ${fmtMm(g.D)} jar.`],
+    substrate, ...(stock === 'clear' ? { clearOn: '#e3e8ea' } : {}), defaultGround: null, notes: [`Wraps ${Math.round((g.lw / g.C) * 360)}° of the ${fmtMm(g.D)} jar.`],
   }];
   if (bool(o, 'lidLabel', true)) {
     const d = g.lidD - mm(6);
     surfaces.push({
       id: 'lid', label: 'Lid top', w: d, h: d, bleed: mm(1.5), cut: [ellipsePoly(d / 2, d / 2, d / 2, d / 2)], cutKind: 'die', folds: [],
       panels: [panel('disc', 'Lid top', 0, 0, d, d, 'face', mm(4))], zones: [], dims: [dim(0, d, d, d, mm(7), `Ø ${fmtMm(d)}`)],
-      substrate, defaultGround: null,
+      substrate, ...(stock === 'clear' ? { clearOn: '#e3e8ea' } : {}), defaultGround: null,
     });
   }
   return { surfaces, specs: [{ label: 'Jar Ø × H', value: `${fmtMm(g.D)} × ${fmtMm(g.H)}` }, { label: 'Label', value: `${fmtMm(g.lw)} × ${fmtMm(g.lh)}` }] };

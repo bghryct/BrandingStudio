@@ -85,7 +85,7 @@ function decoSurface(id: string, label: string, g: FlaconGeom, kind: string, gro
     panels: [panel('deco', label, 0, 0, w, h, 'face', isLabel ? mm(2) : 0)],
     zones: [],
     dims: [dim(0, 0, w, 0, -mm(6), fmtMm(w)), dim(0, 0, 0, h, -mm(6), fmtMm(h))],
-    substrate, defaultGround: ground,
+    substrate, ...(/^#0{6}00$/i.test(substrate) ? { clearOn: '#e3e8ea' } : {}), defaultGround: ground,
     context: { d: face, fill: 'rgba(200,215,225,0.16)', stroke: 'rgba(160,190,210,0.7)', label: 'Bottle face' },
     notes: [isLabel ? (g.face === 'flat' ? 'Paper label on the flat front face.' : 'Paper label wrapped on the curved front.') : kind === 'screen' ? 'Screen print straight onto the glass: the ground is clear glass; use White base for opaque colours.' : 'Acid-etched decoration: artwork becomes a frosted mark in the glass (colour is ignored, tone sets the frost).'],
   };

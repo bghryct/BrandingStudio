@@ -138,7 +138,7 @@ function pint(o: Opts): Dieline {
       panels: [panel('front', 'Front (faces out)', mid.x - w.w * 0.18, 0, w.w * 0.36, w.h, 'face', mm(3))],
       zones: [], dims: [dim(0, 0, w.w, 0, -mm(8), `${fmtMm(w.w)} round`), dim(0, 0, 0, w.h, -mm(8), fmtMm(w.h))],
       // Clear glass: nothing prints where there's no art.
-      substrate: '#00000000', defaultGround: null,
+      substrate: '#00000000', clearOn: '#e3e8ea', defaultGround: null,
       notes: [etched
         ? 'Etched (or sandblasted) into the glass: one frosted tone, whatever the artwork’s colours. Fine lines under 0.3 mm fill in.'
         : `Screen-printed onto the cone (Ø${fmtMm(2 * g.rAt(g.y0))} → Ø${fmtMm(2 * g.rAt(g.y1))}): a few solid inks, no gradients; type set straight on the arc curves on the glass.`],

@@ -256,7 +256,7 @@ function labelSurface(id: string, label: string, w: number, h: number, shape: La
     id, label, w, h, bleed: mm(2), cut: [cut], cutKind: shape === 'rect' ? 'rect' : 'die', folds: [],
     panels: [panel('label', label, inset > mm(1) ? inset : 0, 0, inset > mm(1) ? face : w, h, 'face', mm(3))],
     zones: [], dims: [dim(0, 0, w, 0, -mm(7), fmtMm(w)), dim(0, 0, 0, h, -mm(7), fmtMm(h))],
-    substrate, defaultGround: ground, notes,
+    substrate, ...(/^#0{6}00$/i.test(substrate) ? { clearOn: '#e3e8ea' } : {}), defaultGround: ground, notes,
   };
 }
 
