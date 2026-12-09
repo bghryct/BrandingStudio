@@ -4,7 +4,7 @@ import { MotionDialog, useMotionPrefs } from './social/MotionDialog';
 import { MOTION_STYLES } from '../export/logoMotion';
 import { useStore } from '../store/store';
 import { BRAND_PRESETS, lookName } from '../model/brands';
-import { SOCIAL_KIT } from '../products/social';
+import { SOCIAL_FORMATS, SOCIAL_KIT } from '../products/social';
 import { Button, Segmented, Select, Toggle } from './controls';
 import { LaunchPlan } from './social/LaunchPlan';
 import { useDesignStyle } from './panels/ProductPanel';
@@ -160,9 +160,13 @@ export default function SocialView() {
           )}>
             {(close) => <FormatPicker have={have} onPick={(id) => { close(); void addOne(id); }} />}
           </Popover>
-          <Button variant="primary" onClick={() => void addKit()} title={missingKit.length ? `Adds ${SOCIAL_KIT.length} formats, designed` : 'Adds another full kit, designed'}>
-            <Sparkles size={13} /> Add social media kit
-          </Button>
+          {/* Once the kit is complete a second one only repeated it (the same posts, the same copy):
+              the button fills in what is missing, and leaves when nothing is. */}
+          {missingKit.length > 0 && (
+            <Button variant="primary" onClick={() => void addFormats(missingKit, look).catch((e) => fail('The formats could not be added', e))} title={`Adds ${missingKit.map((id) => SOCIAL_FORMATS.find((f) => f.id === id)?.label ?? id).join(', ')}, designed`}>
+              <Sparkles size={13} /> Add missing formats · {missingKit.length}
+            </Button>
+          )}
           <Popover width={230} align="right" button={({ toggle, ref }) => (
             <button ref={ref} type="button" onClick={toggle} disabled={!!working} className="inline-flex h-7 items-center gap-1.5 rounded-[5px] border border-ink-600 bg-ink-750 px-2.5 text-[11.5px] font-medium text-ink-100 hover:border-ink-500 hover:bg-ink-700 disabled:opacity-60">
               <Download size={13} /> {working ?? 'Export all'} {!working && <ChevronDown size={12} className="text-ink-400" />}
