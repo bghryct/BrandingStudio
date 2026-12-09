@@ -253,8 +253,8 @@ export function stageCasting(project: Project, postIds: string[]): { postId: str
   // about one nobody has designed yet shows something that names none (a tote, not another flavour).
   const named = brandCopy(project.brand).variants.filter((v) => v.trim().length >= 3);
   const variants = named.map((v) => v.trim().toLowerCase());
-  // Names the brand never chose ("Limited edition" in a new brand's stand-in copy).
-  const standIn = new Set(genericCopy(project.brand).variants.map((v) => v.toLowerCase()));
+  // Names the brand never chose (a new brand's stand-in copy, and the older "Limited edition").
+  const standIn = new Set([...genericCopy(project.brand).variants.map((v) => v.toLowerCase()), 'limited edition']);
   const carries = new Map(range.map((p) => [p.id, variants.filter((v) => texts(p).some((t) => t.includes(v)))]));
   const used = new Map<string, number>();
   const cost = (p: Product) => (used.get(p.id) ?? 0) + (pack(p) ? 0 : 1);
@@ -272,7 +272,7 @@ export function stageCasting(project: Project, postIds: string[]): { postId: str
     if (about.length) {
       pool = range.filter((p) => carries.get(p.id)!.some((v) => about.includes(v)));
       // A stand-in name no pack carries: the post is about a pack that has a name, and says it
-      // ("Meet Limited edition" over a mailer box becomes "Meet Signature" over the jar).
+      // ("Meet Reserve" over a mailer box becomes "Meet Signature" over the jar).
       if (!pool.length && about.every((v) => standIn.has(v))) {
         const packs = range.filter((p) => carries.get(p.id)!.length);
         if (packs.length) {

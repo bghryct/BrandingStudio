@@ -281,7 +281,8 @@ export function genericCopy(kit: BrandKit): BrandCopy {
   const what = (kit.copy?.descriptor ?? '').trim().replace(/[.!]+$/, '');
   const thing = what ? (/^[A-Z]{2}/.test(what) ? what : what[0].toLowerCase() + what.slice(1)) : '';
   return {
-    variants: ['Original', 'Signature', 'Classic', 'Limited edition'],
+    // Stand-in names that read as names: "Meet Reserve", where "Meet Limited edition" did not.
+    variants: ['Original', 'Signature', 'Classic', 'Reserve'],
     descriptor: 'Thoughtfully made',
     blurb: thing
       ? `${name} makes ${thing}: carefully made, honestly described and worth coming back to.`
