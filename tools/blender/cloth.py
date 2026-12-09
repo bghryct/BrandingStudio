@@ -12,7 +12,8 @@ The defaults reproduce the shipped GLBs (no environment needed). The garments ha
 mannequin body form with a real torso's side profile (~22–24 cm deep at the chest for size M,
 shallower at the neck and waist; body_collider), shoulders wider than the chest and arms that
 follow the armholes in. Environment overrides for experiments: DEPTH, FORM (body | slab),
-FORM_EASE, FORM_SHOULDER, ARM_INSET, SHOULDER_PIN, SHOULDER_DROP, HOOD_SHELL, OUT_DIR, DEBUG=<dir>.
+FORM_EASE, FORM_SHOULDER, ARM_INSET, ARM_FILL, ARM_TAPER, ARM_BEYOND, SHOULDER_PIN, SHOULDER_DROP,
+HOOD_SHELL, OUT_DIR, DEBUG=<dir>.
 
 Output contract (three.js after the glTF exporter's Y-up conversion; 1 unit = 1 mm):
   x = pattern x (viewer's right in the front view, x = 0 the centre line)
@@ -291,10 +292,11 @@ def torso_collider(cw, length, depth, neck, shoulder):
     return ring_mesh('torso', rings)
 
 
-def arm_collider(name, sleeve_poly, back=60.0, beyond=120.0, fill=0.25, mirror=False, drop=0.0, frames=(20, 34), inset=0.0, inset_frames=(6, 30)):
+def arm_collider(name, sleeve_poly, back=60.0, beyond=120.0, fill=0.25, taper=0.0, mirror=False, drop=0.0, frames=(20, 34), inset=0.0, inset_frames=(6, 30)):
     """An arm inside the sleeve: at each station along the sleeve axis the ring is centred
     between the sleeve's top and under seams and sized to the flat sleeve width (a tube of
-    flat width w has radius w / pi; fill 0.3 leaves a little ease). It then swings down by
+    flat width w has radius w / pi; fill 0.3 leaves a little ease; `taper` slims it towards the
+    cuff). It then swings down by
     `drop` degrees about the armhole, taking the sleeve with it (a relaxed ghost-mannequin arm)."""
     sh, outer, inner, under = [(p[0] * (-1 if mirror else 1), p[1]) for p in sleeve_poly]
 
@@ -318,7 +320,9 @@ def arm_collider(name, sleeve_poly, back=60.0, beyond=120.0, fill=0.25, mirror=F
             c = (c[0] + ux * t * 300.0, c[1] + uy * t * 300.0)
         elif t > 1:
             c = (c[0] + ux * (t - 1) * 500.0, c[1] + uy * (t - 1) * 500.0)
-        r = fill * w
+        # A real arm is slimmer than the sleeve and narrows towards the elbow: the sleeve drapes
+        # over it instead of being held open as a round tube.
+        r = fill * w * (1.0 - taper * tc)
         px, py = uy, -ux  # across the sleeve, in plane
         ring = []
         for i in range(n):
@@ -500,8 +504,8 @@ def build_garment(kind, step):
             inset = 0.0
         if ARMS.get(kind, True):
             drop = DROP[kind]
-            obs.append(arm_collider('arm_r', sp, fill=0.3, drop=drop, inset=inset))
-            obs.append(arm_collider('arm_l', sp, fill=0.3, mirror=True, drop=drop, inset=inset))
+            obs.append(arm_collider('arm_r', sp, fill=ARM_FILL[kind], taper=ARM_TAPER[kind], beyond=ARM_BEYOND, drop=drop, inset=inset))
+            obs.append(arm_collider('arm_l', sp, fill=ARM_FILL[kind], taper=ARM_TAPER[kind], beyond=ARM_BEYOND, mirror=True, drop=drop, inset=inset))
         return obs
 
     return s, box, uvf, colliders
@@ -971,6 +975,13 @@ FORM_SHOULDER = {'tee': float(os.environ.get('FORM_SHOULDER', 1.0)), 'hoodie': f
 # How far the arms follow the form's side in from the flat pattern's underarm (share of the
 # difference), and the room they keep from the form (mm).
 ARM_INSET = float(os.environ.get('ARM_INSET', 0.5))
+# The arm's radius as a share of the flat sleeve width (a tube of flat width w has radius w / pi,
+# 0.318 w), how much slimmer it gets from the armhole to the cuff, and how far it runs past the cuff.
+# The tee's arm is slimmer than its sleeve and tapers (0.24 → 0.20): the jersey drapes over it and
+# the cuff falls to a soft oval. Filling the sleeve (0.3, no taper) held it open as a round bell.
+ARM_FILL = {'tee': float(os.environ.get('ARM_FILL', 0.24)), 'hoodie': float(os.environ.get('ARM_FILL', 0.3))}
+ARM_TAPER = {'tee': float(os.environ.get('ARM_TAPER', 0.15)), 'hoodie': float(os.environ.get('ARM_TAPER', 0.0))}
+ARM_BEYOND = float(os.environ.get('ARM_BEYOND', 120.0))
 ARM_ROOM = {'tee': float(os.environ.get('ARM_ROOM', 20)), 'hoodie': float(os.environ.get('ARM_ROOM', 20))}
 # Section squareness (2 = ellipse): a torso is fuller than an ellipse, flatter across the back.
 FORM_SQUARE_FRONT = float(os.environ.get('FORM_SQUARE_FRONT', 2.3))
