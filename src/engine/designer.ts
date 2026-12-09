@@ -969,9 +969,19 @@ export function designSurface(product: Product, surface: DielineSurface, input: 
 
 /** Design every surface of a product (replaces its artwork). */
 export function designProduct(product: Product, input0: DesignInput): Record<string, SurfaceArt> {
-  // A product name can carry its own descriptor ("Pils — Czech-style lager"): this product's.
-  const input = { ...input0, copy: copyForVariant(input0.copy, input0.variant) };
-  const out: Record<string, SurfaceArt> = {};
-  for (const s of dielineOf(product).surfaces) out[s.id] = designSurface(product, s, input);
-  return out;
+  // A product name can carry its own descriptor ("Pils — Czech-style lager"): this product's, on
+  // a design that names the product (a pack, a post). One that doesn't (a roll-up, a letterhead)
+  // speaks for the brand, so it keeps the brand's own line.
+  const own = copyForVariant(input0.copy, input0.variant);
+  const design = (copy: BrandCopy) => {
+    const input = { ...input0, copy };
+    const out: Record<string, SurfaceArt> = {};
+    for (const s of dielineOf(product).surfaces) out[s.id] = designSurface(product, s, input);
+    return out;
+  };
+  const out = design(own);
+  if (own.descriptor === input0.copy.descriptor) return out;
+  const name = (own.variants[input0.variant % Math.max(1, own.variants.length)] ?? '').toLowerCase();
+  const named = !!name && Object.values(out).some((a) => a.elements.some((e) => e.type === 'text' && e.text.toLowerCase().includes(name)));
+  return named ? out : design({ ...own, descriptor: input0.copy.descriptor });
 }
