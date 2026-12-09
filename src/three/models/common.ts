@@ -5,6 +5,18 @@ import type { Composite } from '../finishing';
 import type { DewTarget } from '../dew';
 import type { PourSource } from '../pour';
 
+/**
+ * Have a material mirror the lit studio room instead of the look's environment (the scene does it:
+ * ProductScene.roomReflections). For flat metal seen square on, which otherwise mirrors the dim
+ * space in front of it and reads as one dull colour (brass as mustard). `metalOnly`: the material
+ * mixes metal with enamel or ink through a metalness map, and only the metal takes the extra light.
+ */
+export function mirrorRoom<T extends Material>(m: T, strength: number, metalOnly = false): T {
+  m.userData.roomReflections = strength;
+  if (metalOnly) m.userData.roomMetalOnly = true;
+  return m;
+}
+
 export interface PoseParams {
   /** 0 = flat sheet … 1 = assembled (cartons, pillow). */
   fold: number;

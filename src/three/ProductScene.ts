@@ -172,6 +172,34 @@ const FLAT_BOUNCE = 2.65;
 /** The light on a well-lit pack face under the studio key (lamps and bounce, as irradiance() counts). */
 const FLAT_TARGET = 3.2;
 
+/**
+ * For a material that mixes metal with enamel or ink (a metalness map): the room's light at full
+ * strength on the metal only. The rest gets it at the strength the room has as an environment of its
+ * own. Patches the shader once; returns the uniform for that ratio.
+ */
+function roomMetalOnly(m: MeshStandardMaterial): { value: number } {
+  const have = m.userData.roomUniform as { value: number } | undefined;
+  if (have) return have;
+  const u = { value: 1 };
+  m.userData.roomUniform = u;
+  const before = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m);
+  m.onBeforeCompile = (shader, renderer) => {
+    before(shader, renderer);
+    shader.uniforms.roomDielectric = u;
+    shader.fragmentShader = `uniform float roomDielectric;\n${shader.fragmentShader.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+#if defined( USE_ENVMAP )
+\tiblIrradiance *= roomDielectric;
+\tradiance *= mix( roomDielectric, 1.0, metalnessFactor );
+\t#ifdef USE_CLEARCOAT
+\t\tclearcoatRadiance *= roomDielectric;
+\t#endif
+#endif`)}`;
+  };
+  m.customProgramCacheKey = () => `${key()}|room-metal-only`;
+  m.needsUpdate = true;
+  return u;
+}
+
 export class ProductScene {
   readonly canvas: HTMLCanvasElement;
   private readonly renderer: WebGLRenderer;
@@ -1282,6 +1310,7 @@ export class ProductScene {
         const std = x as MeshStandardMaterial;
         std.envMap = room;
         std.envMapIntensity = k * level;
+        if (x.userData.roomMetalOnly) roomMetalOnly(std).value = ENV_INFO.room.intensity / k;
       }
     });
   }

@@ -16,7 +16,7 @@ import { bleedBox, printMaterial, surfaceUV } from '../build';
 import { compose, applyComposite } from '../finishing';
 import { context2d, createCanvas } from '../texutil';
 import { shapesOf, traceArt } from '../trace';
-import { Bag, type ModelInput, type ProductModel } from './common';
+import { Bag, mirrorRoom, type ModelInput, type ProductModel } from './common';
 
 /** Round a closed polygon's corners (Chaikin's corner cutting, `n` times). */
 function smooth(pts: Vector2[], n: number): Vector2[] {
@@ -168,8 +168,10 @@ export function buildPin(input: ModelInput): ProductModel {
   const pinG = new Group();
   pinG.position.set(sCard ? g.pinAt.x - g.cardW / 2 : 0, sCard ? cardT : 0, sCard ? g.pinAt.y - g.cardH / 2 : 0);
   group.add(pinG);
-  const metal = new MeshPhysicalMaterial({ color: new Color(g.metal.color), metalness: 1, roughness: g.metal.rough + 0.04 });
-  const face = new MeshPhysicalMaterial({ color: 0xffffff, metalness: 1, roughness: 1, bumpScale: soft ? 2.4 : 0.8, clearcoat: soft ? 0 : 1, clearcoatRoughness: 0.04 });
+  // Polished metal lines lie flat, facing up: they mirror the lit room (common.mirrorRoom), not the
+  // dim studio above, or gold reads as olive. The enamel between them keeps its colour.
+  const metal = mirrorRoom(new MeshPhysicalMaterial({ color: new Color(g.metal.color), metalness: 1, roughness: g.metal.rough + 0.04 }), 1.4);
+  const face = mirrorRoom(new MeshPhysicalMaterial({ color: 0xffffff, metalness: 1, roughness: 1, bumpScale: soft ? 2.4 : 0.8, clearcoat: soft ? 0 : 1, clearcoatRoughness: 0.04 }), 1.4, true);
   bag.add(metal); bag.add(face);
   const pinBox = bleedBox(sPin);
 

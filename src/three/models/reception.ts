@@ -20,7 +20,7 @@ import { compose, applyComposite } from '../finishing';
 import { tiledNormal } from '../assets';
 import { context2d, createCanvas, tileFbm } from '../texutil';
 import { rng } from '../../lib/random';
-import { Bag, type ModelInput, type ProductModel } from './common';
+import { Bag, mirrorRoom, type ModelInput, type ProductModel } from './common';
 import { oakGrain } from './aboard';
 import { shapesOf, traceArt } from '../trace';
 
@@ -164,7 +164,7 @@ export function buildReception(input: ModelInput): ProductModel {
     // A face square to the camera mirrors what is in front of the wall, which a studio leaves dim
     // (brass read as mustard): the letters mirror a lit room instead (see roomReflections).
     const mat = new MeshPhysicalMaterial({ color: new Color(color), metalness: 1, roughness: rough, anisotropy: 0.65, anisotropyRotation: Math.PI / 2, clearcoat: 0.15, clearcoatRoughness: 0.3 });
-    mat.userData.roomReflections = shine;
+    mirrorRoom(mat, shine);
     mat.normalMap = bag.texture(tiledNormal('brushed', W / mm(160), H / mm(160)));
     mat.normalScale = new Vector2(0.22, 0.22);
     return mat;
