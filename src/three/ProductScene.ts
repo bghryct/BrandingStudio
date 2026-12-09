@@ -1207,13 +1207,13 @@ export class ProductScene {
     // neon, sunset, blinds, beauty) carry its lights in the environment already.
     const lampLed = this.envPreset === 'daylight' || this.envPreset === 'studio-strip';
     const keep = lampLed ? Math.max(0.25, Math.min(1, 1.25 - this.lighting.ambient)) : 0.25;
-    for (const l of [this.lights.key, this.lights.fill, this.lights.rim, this.lights.spot]) { const i = l.intensity; l.intensity = i * keep; restore.push(() => { l.intensity = i; }); }
-    // The tracer has no projected spot textures, so a gobo on a lamp-led look (Dappled sun's leaves)
+    // A spot carrying a gobo is the look itself (Noir's blinds, Dappled sun's leaves): it stays whole.
+    for (const l of [this.lights.key, this.lights.fill, this.lights.rim, this.lights.spot]) { const i = l.intensity; l.intensity = i * (l === this.lights.spot && this.lighting.gobo ? 1 : keep); restore.push(() => { l.intensity = i; }); }
+    // The tracer has no projected spot textures, so a gobo (Noir's blinds, Dappled sun's leaves)
     // becomes what a photographer would rig: a card cut to the pattern in front of the lamp, a
-    // third of the way to the product and as wide as the beam there. (Noir's blinds are in its
-    // environment already.)
+    // third of the way to the product and as wide as the beam there.
     const sp = this.lights.spot;
-    if (lampLed && this.lighting.gobo && sp.visible && sp.intensity > 0) {
+    if (this.lighting.gobo && sp.visible && sp.intensity > 0) {
       const from = sp.getWorldPosition(new Vector3()), to = sp.target.getWorldPosition(new Vector3());
       const d = from.distanceTo(to) * 0.34, size = 2 * d * Math.tan(sp.angle) * 1.2;
       const mat = new MeshStandardMaterial({ color: 0x000000, roughness: 1, alphaMap: goboCard(this.lighting.gobo), alphaTest: 0.5, side: DoubleSide });
