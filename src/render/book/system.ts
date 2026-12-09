@@ -520,6 +520,7 @@ export function iconPages(b: Book, no: string): Draft[] {
 /* -------------------------------------------------------------------------- */
 
 const isSocial = (p: Product) => p.template === 'social';
+const listOf = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 const isStationery = (p: Product) => getTemplate(p.template).category === 'Stationery' && getTemplate(p.template).id === p.template;
 
 export const applicationProducts = (project: Project) => project.products.filter((p) => !isSocial(p) && !isStationery(p));
@@ -706,14 +707,46 @@ export function socialPages(b: Book, no: string): Draft[] {
   return out;
 }
 
+/** The correspondence set a studio hands over: shown on the book's stationery page when the project lacks a piece. */
+const STATIONERY_SET = ['card', 'letterhead', 'compliments'];
+const stationeryExamples = new WeakMap<object, { key: string; items: Product[] }>();
+
+/** The pieces of the correspondence set the project hasn't made, designed for the brand as they would come. */
+function exampleStationery(project: Project): Product[] {
+  const have = new Set(stationeryProducts(project).map((p) => p.template));
+  const want = STATIONERY_SET.filter((t) => !have.has(t));
+  const key = `${useFontStore.getState().version}|${project.brand.name}|${want.join(',')}`;
+  const hit = stationeryExamples.get(project.brand);
+  if (hit && hit.key === key) return hit.items;
+  const look = (BRAND_PRESETS.find((x) => x.kit.name === project.brand.name) ?? BRAND_PRESETS[0]).look;
+  const copy = brandCopy(project.brand);
+  const items: Product[] = [];
+  for (const t of want) {
+    try {
+      const p = makeProduct(t);
+      p.surfaces = designProduct(p, { kit: project.brand, copy, look, variant: 0 });
+      items.push(p);
+    } catch { /* a piece that fails to lay out is left out */ }
+  }
+  stationeryExamples.set(project.brand, { key, items });
+  return items;
+}
+
 export function stationeryPages(b: Book, no: string): Draft[] {
-  const items = stationeryProducts(b.project).flatMap((p) => dielineOf(p).surfaces.map((s) => ({ p, s })));
+  const own = stationeryProducts(b.project);
+  // The correspondence set is completed with the pieces not made yet, as they would lay out.
+  const extra = exampleStationery(b.project);
+  const items = [...own, ...extra].flatMap((p) => dielineOf(p).surfaces.map((s) => ({ p, s })));
   if (!items.length) return [];
+  const intro = 'Cards and letterheads carry the brand into every conversation. Print them on the stocks specified, and never re-set them in other software.'
+    + (!extra.length ? '' : own.length
+      ? ` Shown with ${listOf(extra.map((p) => `the ${p.name.toLowerCase()}`))} as ${extra.length > 1 ? 'they lay' : 'it lays'} out for this brand.`
+      : ` Shown here: the ${listOf(extra.map((p) => p.name.toLowerCase()))} as they lay out for this brand.`);
   const out: Draft[] = [];
   for (let i = 0; i < items.length; i += 6) {
     const pg = new Page(b, b.light);
     const cont = i > 0;
-    header(pg, no, 'Stationery', cont ? 'Print & correspondence, continued' : 'Print & correspondence', cont ? undefined : 'Cards and letterheads carry the brand into every conversation. Print them on the stocks specified, and never re-set them in other software.');
+    header(pg, no, 'Stationery', cont ? 'Print & correspondence, continued' : 'Print & correspondence', cont ? undefined : intro);
     const chunk = items.slice(i, i + 6);
     const area = table(pg);
     const capH = 34;

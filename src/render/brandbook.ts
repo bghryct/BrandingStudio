@@ -16,7 +16,7 @@ import { ensureProjectFonts, useFontStore } from '../engine/fonts';
 import { BOOK_SECTIONS, resolveBook, sectionTitle, type ResolvedBook } from './book/settings';
 import { type Book, type Draft, footer, makeBook } from './book/kit';
 import { clearSpacePages, contactPages, contentsPages, coverPages, logoPages, misusePages, storyPages, variationPages, type ContentsEntry } from './book/identity';
-import { applicationPages, applicationProducts, colourPages, graphicsPages, iconPages, socialPages, socialProducts, stationeryPages, stationeryProducts, typographyPages } from './book/system';
+import { applicationPages, applicationProducts, colourPages, graphicsPages, iconPages, socialPages, socialProducts, stationeryPages, typographyPages } from './book/system';
 import { cachedMockups, renderMockups, staleMockups } from './book/mockups';
 import { photographyPages } from './book/photography';
 import { illustrationPages } from './book/illustration';
@@ -99,7 +99,7 @@ const SECTIONS: Record<BookSectionId, SectionDef> = {
   // Before the brand has posts of its own, the section shows its social kit laid out.
   social: { numbered: true, deps: (p) => [p.products, p.brand], build: (b, no) => socialPages(b, no) },
   motion: { numbered: true, deps: (p) => [p.reel, p.products, p.book?.tone], build: (b, no) => motionPages(b, no) },
-  stationery: { numbered: true, has: (p) => stationeryProducts(p).length > 0, deps: (p) => [p.products], build: (b, no) => stationeryPages(b, no) },
+  stationery: { numbered: true, deps: (p) => [p.products, p.brand], build: (b, no) => stationeryPages(b, no) },
   contact: { numbered: false, deps: imprint, build: (b) => contactPages(b) },
 };
 
