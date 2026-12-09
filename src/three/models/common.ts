@@ -51,6 +51,8 @@ export interface ProductModel {
     rollRadius?: number;
     /** A round body whose artwork wraps it, its middle at the front (+z); set where rollRadius isn't. */
     round?: boolean;
+    /** Its label is on the front face (a flacon): in a line-up it turns to the lens like a round pack. */
+    faceLens?: boolean;
     /** Fixed to a wall (a reception sign): seen nearly front-on and never turned round. Meshes
      *  flagged `userData.surround` (the wall) fill the view but don't set its frame. */
     mounted?: boolean;

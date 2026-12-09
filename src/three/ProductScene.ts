@@ -372,7 +372,7 @@ export class ProductScene {
     // ahead and its edge wrapped out of sight ("Ethiopi"): each turns to face the camera, as a
     // photographer turns a can or a cup to the lens.
     if (this.slots.length > 1 && !this.flatLay) {
-      for (const sl of this.slots) if (!sl.traits.lying && (sl.traits.rollRadius || sl.traits.round)) sl.rot = this.restCam.az;
+      for (const sl of this.slots) if (!sl.traits.lying && (sl.traits.rollRadius || sl.traits.round || sl.traits.faceLens)) sl.rot = this.restCam.az;
     }
     this.placeShadowFrustum();
     this.applyLighting();
