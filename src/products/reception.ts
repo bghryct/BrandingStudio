@@ -94,7 +94,7 @@ export const RECEPTION_TEMPLATE: ProductTemplate = {
   description: 'The logo in dimensional letters on the wall behind the front desk: steel, brass, black, white, printed acrylic or oak, flush, on stand-offs or halo-lit.',
   options: [
     { key: 'width', label: 'Letter set width', group: 'Size', kind: 'select', default: '1600', choices: RECEPTION_WIDTHS.map((s) => ({ value: s.value, label: s.label })) },
-    { key: 'material', label: 'Letters', group: 'Material', kind: 'select', default: 'brushed', choices: RECEPTION_MATERIALS.map((s) => ({ value: s.value, label: s.label })) },
+    { key: 'material', label: 'Letters', group: 'Material', kind: 'select', default: 'brass', choices: RECEPTION_MATERIALS.map((s) => ({ value: s.value, label: s.label })) },
     { key: 'depth', label: 'Depth', group: 'Construction', kind: 'select', default: '20', choices: RECEPTION_DEPTHS },
     { key: 'mount', label: 'Fixing', group: 'Construction', kind: 'select', default: 'standoff', choices: RECEPTION_MOUNTS.map((s) => ({ value: s.value, label: s.label })) },
     { key: 'wall', label: 'Wall', group: 'Material', kind: 'select', default: 'paint', choices: RECEPTION_WALLS.map((s) => ({ value: s.value, label: s.label })) },
