@@ -201,7 +201,8 @@ function ColourCard({ kit }: { kit: BrandKit }) {
     s().update((d) => { for (const sw of d.brand.palette) if (sw.role) sw.cmyk = rgbToCmyk(sw.hex); }, { history: false });
     s().notify('Palette applied to the kit and every design — ⌘Z to undo.');
   };
-  const texts = kit.palette.filter((x) => luminance(x.hex) < 0.35 || x.role === 'neutral' || x.role === 'primary');
+  // Any palette colour can be text, light ones too: Linen reads on Espresso as reversed type.
+  const texts = kit.palette;
   const grounds = kit.palette;
   return (
     <Card title="Colour" subtitle="Screen colours with their CMYK builds and spot references. Changing one updates every design that uses it." right={
@@ -230,7 +231,10 @@ function ColourCard({ kit }: { kit: BrandKit }) {
           <div className="mb-2 text-[12px] font-semibold text-ink-100">Text contrast (WCAG)</div>
           <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${Math.min(5, grounds.length)}, minmax(0, 1fr))` }}>
             {grounds.slice(0, 5).map((g) => {
-              const t = texts.filter((x) => x.id !== g.id).sort((a, b) => contrast(b.hex, g.hex) - contrast(a.hex, g.hex))[0] ?? { hex: onColour(g.hex), name: 'Auto' };
+              const best = texts.filter((x) => x.id !== g.id).sort((a, b) => contrast(b.hex, g.hex) - contrast(a.hex, g.hex))[0];
+              // When nothing in the palette reaches AA, plain white or black does.
+              const plain = { hex: onColour(g.hex), name: luminance(g.hex) > 0.45 ? 'Black' : 'White' };
+              const t = best && contrast(best.hex, g.hex) >= 4.5 ? best : contrast(plain.hex, g.hex) > (best ? contrast(best.hex, g.hex) : 0) ? plain : best;
               const c = contrast(t.hex, g.hex);
               return (
                 <div key={g.id} className="rounded-md p-2 text-center" style={{ background: g.hex, color: t.hex }} title={`${t.name} on ${g.name}`}>
@@ -241,7 +245,7 @@ function ColourCard({ kit }: { kit: BrandKit }) {
               );
             })}
           </div>
-          <p className="mt-2 text-[10.5px] leading-snug text-ink-500">The best text colour from the palette on each colour. Body text needs AA (4.5:1); headlines can use AA large (3:1).</p>
+          <p className="mt-2 text-[10.5px] leading-snug text-ink-500">The best text colour from the palette on each colour (white or black where none reaches AA). Body text needs AA (4.5:1); headlines can use AA large (3:1).</p>
         </div>
       </div>
     </Card>
