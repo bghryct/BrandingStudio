@@ -492,7 +492,7 @@ export type BookFormat = 'a4' | 'letter' | 'slides';
 
 export type BookSectionId =
   | 'cover' | 'contents' | 'story' | 'strategy' | 'logo' | 'variations' | 'clearspace' | 'misuse'
-  | 'colour' | 'typography' | 'graphics' | 'icons' | 'photography' | 'illustration' | 'applications' | 'social' | 'stationery' | 'contact';
+  | 'colour' | 'typography' | 'graphics' | 'icons' | 'photography' | 'illustration' | 'applications' | 'social' | 'motion' | 'stationery' | 'contact';
 
 /** How the brand draws (the brand book's illustration direction). */
 export type IllustrationStyle = 'flat' | 'soft' | 'line' | 'geometric' | 'cut-paper';

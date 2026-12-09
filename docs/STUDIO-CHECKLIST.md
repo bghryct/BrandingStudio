@@ -26,6 +26,7 @@ the app makes it end to end; **Not yet** marks a gap. The gaps are ranked at the
 | Icon set | Yes | Identity › Icons (line, duotone or badge, drawn to match the logo); Brand book › Iconography; Deliver › Logo › Brand icons |
 | Photography direction | Yes | Brand book › Photography: light, grade, framing, subjects, do and don't, crops and delivery; the grade shown on the mood board's pictures or 3D shots |
 | Illustration direction | Yes | Brand book › Illustration: five styles read from the tone or chosen; the brand's motifs as a scene, a library and spots; line, colour, shape, texture, do and don't; Deliver › Logo › Illustrations (SVG, PNG) |
+| Motion guidelines | Yes | Brand book › Motion: the logo sting as a storyboard, tempo and easing read from the tone, transitions, type on screen, the logo in motion, sound, the four frames with their safe area, and the brand film's timeline |
 
 ## Guidelines and presentation
 

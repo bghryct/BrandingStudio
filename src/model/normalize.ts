@@ -213,7 +213,7 @@ function repairReel(r: Obj, fix: () => void) {
 }
 
 const BOOK_FORMATS: BookFormat[] = ['a4', 'letter', 'slides'];
-const BOOK_SECTIONS: BookSectionId[] = ['cover', 'contents', 'story', 'strategy', 'logo', 'variations', 'clearspace', 'misuse', 'colour', 'typography', 'graphics', 'icons', 'photography', 'illustration', 'applications', 'social', 'stationery', 'contact'];
+const BOOK_SECTIONS: BookSectionId[] = ['cover', 'contents', 'story', 'strategy', 'logo', 'variations', 'clearspace', 'misuse', 'colour', 'typography', 'graphics', 'icons', 'photography', 'illustration', 'applications', 'social', 'motion', 'stationery', 'contact'];
 const ILLUSTRATION_STYLES = ['flat', 'soft', 'line', 'geometric', 'cut-paper'];
 
 const PERSONA_FIELDS = ['name', 'age', 'role', 'quote', 'needs', 'frustrations', 'where'];

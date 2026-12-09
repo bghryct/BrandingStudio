@@ -1,7 +1,7 @@
 /**
  * The brand book: guideline pages generated from the project (cover, contents, brand story, strategy, logo
  * and its variations, clear space and minimum size, misuse, colour, typography, graphic elements,
- * icons, photography and illustration direction, applications, social, stationery and a back cover), as display-list primitives, so the same
+ * icons, photography and illustration direction, applications, social, motion, stationery and a back cover), as display-list primitives, so the same
  * pages show on screen and export as PDF and PNG.
  *
  * Sections are built in book/*. Each section is memoised on what it reads (the brand kit, the
@@ -21,6 +21,7 @@ import { cachedMockups, renderMockups, staleMockups } from './book/mockups';
 import { photographyPages } from './book/photography';
 import { illustrationPages } from './book/illustration';
 import { strategyPages } from './book/strategy';
+import { motionPages } from './book/motion';
 
 export type { BookFormat, BookSectionId };
 export { BOOK_SECTIONS, resolveBook };
@@ -96,6 +97,7 @@ const SECTIONS: Record<BookSectionId, SectionDef> = {
     build: (b, no, mock) => applicationPages(b, no, mock),
   },
   social: { numbered: true, has: (p) => socialProducts(p).length > 0, deps: (p) => [p.products], build: (b, no) => socialPages(b, no) },
+  motion: { numbered: true, deps: (p) => [p.reel, p.products, p.book?.tone], build: (b, no) => motionPages(b, no) },
   stationery: { numbered: true, has: (p) => stationeryProducts(p).length > 0, deps: (p) => [p.products], build: (b, no) => stationeryPages(b, no) },
   contact: { numbered: false, deps: imprint, build: (b) => contactPages(b) },
 };

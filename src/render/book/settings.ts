@@ -25,6 +25,7 @@ export const BOOK_SECTIONS: SectionInfo[] = [
   { id: 'illustration', title: 'Illustration', note: 'Style, line, colour and motifs for every drawing' },
   { id: 'applications', title: 'Applications', note: 'Packaging and products' },
   { id: 'social', title: 'Social', note: 'Posts, stories and banners' },
+  { id: 'motion', title: 'Motion', note: 'The logo sting, tempo, transitions and the brand film' },
   { id: 'stationery', title: 'Stationery', note: 'Cards and letterheads' },
   { id: 'contact', title: 'Contact', note: 'Back cover' },
 ];
