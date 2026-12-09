@@ -36,5 +36,12 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # While the repository's Pages source is set to a branch, GitHub's own "pages build and
+      # deployment" also runs on every push to main and publishes the raw repository, whose
+      # index.html points at /src/main.tsx: a blank page. Whichever deploy finishes last is the
+      # live site, and on 9 Dec 2026 the raw one won by five seconds. Wait it out so the built
+      # app always lands last. With Settings › Pages › Source set to "GitHub Actions" that
+      # deploy stops running and this wait can go.
+      - run: sleep 90
       - id: deployment
         uses: actions/deploy-pages@v4
