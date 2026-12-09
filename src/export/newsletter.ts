@@ -18,7 +18,10 @@ const on = (bg: string) => (contrast(bg, '#ffffff') >= contrast(bg, '#16151a') ?
 
 function stack(id: string): string {
   const f = getFamily(id);
-  const fallback = f.category === 'serif' ? 'Georgia, "Times New Roman", serif' : 'Helvetica, Arial, sans-serif';
+  // Mail apps rarely load web fonts: the fallback keeps the face's kind. Serif display faces
+  // (inscriptional capitals, blackletter) fall back to Georgia, not Helvetica.
+  const serif = f.category === 'serif' || f.category === 'blackletter' || (/\bserif\b/.test(f.fallback) && !/sans-serif/.test(f.fallback));
+  const fallback = serif ? 'Georgia, "Times New Roman", serif' : 'Helvetica, Arial, sans-serif';
   return `'${f.name.replace(/'/g, '')}', ${fallback}`;
 }
 
