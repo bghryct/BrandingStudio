@@ -8,7 +8,7 @@ import { LOGO_MARKS } from '../engine/generators/logo';
 import { compileElementLocal } from '../render/compile';
 import { primsToSvg } from '../render/svgString';
 import { makeLogo } from '../model/factory';
-import { cssFamily, ensureFamily, familyOptions, familyValue, getFamily, useFontStore } from '../engine/fonts';
+import { capsLabels, cssFamily, ensureFamily, familyOptions, familyValue, getFamily, useFontStore } from '../engine/fonts';
 import { importFiles } from './importFiles';
 import { applyKit, renameKit, setKitFont, setPaletteColor } from '../model/brandOps';
 import { nearestSpot } from '../lib/spots';
@@ -346,7 +346,8 @@ function CopyPreview({ kit, copy }: { kit: BrandKit; copy: BrandCopy }) {
       <div className="text-[9.5px] uppercase tracking-[0.22em] opacity-70" style={{ fontFamily: body }}>{copy.descriptor}</div>
       <div className="mt-1 text-[28px] font-bold leading-[1.05] tracking-tight" style={{ fontFamily: head, color: luminance(hi) > 0.8 ? ink : hi }}>{copy.variants[0] ?? kit.name}</div>
       <div className="mt-1 text-[10.5px] opacity-70" style={{ fontFamily: body }}>{copy.variants.slice(1, 4).join('  ·  ')}</div>
-      <div className="mt-4 text-[12.5px] font-semibold uppercase tracking-[0.1em]" style={{ fontFamily: accent }}>{copy.claim}</div>
+      {/* Blackletter and script capitals don't run together: those faces set the claim as written. */}
+      <div className={`mt-4 font-semibold ${capsLabels(kit.fonts.accent) ? 'text-[12.5px] uppercase tracking-[0.1em]' : 'text-[16px]'}`} style={{ fontFamily: accent }}>{copy.claim}</div>
       <p className="mt-2 text-[11.5px] leading-[1.45]" style={{ fontFamily: body }}>{copy.blurb}</p>
       <p className="mt-3 line-clamp-3 text-[8.5px] leading-[1.35] opacity-75" style={{ fontFamily: body }}>{copy.ingredients}</p>
       <div className="mt-auto flex items-end justify-between gap-3 border-t pt-3 text-[9.5px]" style={{ fontFamily: body, borderColor: `${ink}33` }}>
