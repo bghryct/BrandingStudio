@@ -738,8 +738,13 @@ export class ProductScene {
   private get stage(): ResolvedBackdrop {
     const st = this.backdropState;
     const glassy = this.slots.some((sl) => sl.traits.glass);
-    const dark = st.preset === 'solid' && st.showGround && luminance(st.color) * Math.min(1, this.lighting.backdrop) < 0.05;
-    return glassy && dark && st.glow < 0.5 ? { ...st, glow: 0.5 } : st;
+    const dim = Math.min(1, this.lighting.backdrop);
+    const dark = st.showGround && luminance(st.color) * dim < 0.05;
+    if (!glassy || !dark || st.glow >= 0.5) return st;
+    if (st.preset === 'solid') return { ...st, glow: 0.5 };
+    // A dark gradient (the Beauty look) can't carry a glow: the same colours as a solid set can.
+    if (st.preset === 'gradient' && luminance(st.color2) * dim < 0.05) return { ...st, preset: 'solid', glow: 0.5 };
+    return st;
   }
 
   private applyBackdrop(): void {
