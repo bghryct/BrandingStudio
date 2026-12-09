@@ -171,7 +171,9 @@ function drawTag(ctx: CanvasRenderingContext2D, p: MotionParts, L: Layout, pose:
   const a = pose.alpha ?? 1;
   if (a <= 0.001) return;
   ctx.save();
-  ctx.globalAlpha *= a * 0.86;
+  // A touch softer than the logo where the ink has contrast to spare; full strength on a mid-tone
+  // ground (white on orange), where 86% faded the line to 2.6:1.
+  ctx.globalAlpha *= a * (contrast(p.ink, p.bg) >= 7 ? 0.86 : 1);
   ctx.fillStyle = p.ink;
   ctx.font = `400 ${L.tag.size.toFixed(1)}px ${p.taglineFont}`;
   ctx.textAlign = 'center';
