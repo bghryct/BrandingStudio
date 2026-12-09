@@ -52,12 +52,19 @@ export function boardPrims(project: Project, o: { mockups?: Record<string, strin
 
   // Type.
   text('Typography', x0, 270, 300, 20, { fontFamily: k.fonts.body, fontSize: 11, leading: 13, weight: 700, tracking: 160, textTransform: 'uppercase', color: '#16151a' });
-  const hf = getFamily(k.fonts.headline), bf = getFamily(k.fonts.body);
-  text('Aa', x0, 300, 190, 120, { fontFamily: k.fonts.headline, fontSize: 110, leading: 112, weight: Math.max(600, k.logo.weight), color: primary }, true);
-  text(`${hf.name}\nHeadlines & logo`, x0 + 200, 330, 260, 60, { fontFamily: k.fonts.body, fontSize: 12, leading: 16, color: '#16151a' });
-  text('Aa', x0 + 500, 300, 190, 120, { fontFamily: k.fonts.body, fontSize: 110, leading: 112, weight: 400, color: '#16151a' }, true);
-  text(`${bf.name}\nBody, legal & small print`, x0 + 700, 330, 260, 60, { fontFamily: k.fonts.body, fontSize: 12, leading: 16, color: '#16151a' });
-  text('ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 &!?', x0 + 200, 400, 760, 40, { fontFamily: k.fonts.headline, fontSize: 13, leading: 18, color: '#3a3940' });
+  // Each face in its column: the headline, the body and, when it is a third face, the accent.
+  const faces: { id: string; use: string; weight: number; color: string }[] = [
+    { id: k.fonts.headline, use: 'Headlines & logo', weight: Math.max(600, k.logo.weight), color: primary },
+    { id: k.fonts.body, use: 'Body, legal & small print', weight: 400, color: '#16151a' },
+  ];
+  if (k.fonts.accent !== k.fonts.headline && k.fonts.accent !== k.fonts.body) faces.push({ id: k.fonts.accent, use: 'Accents & details', weight: 400, color: '#16151a' });
+  const colW = (BOARD.w - x0 - 60) / faces.length, aw = Math.min(190, colW * 0.44);
+  faces.forEach((f, i) => {
+    const x = x0 + i * colW;
+    text('Aa', x, 300, aw, 120, { fontFamily: f.id, fontSize: 110, leading: 112, weight: f.weight, color: f.color }, true);
+    text(`${getFamily(f.id).name}\n${f.use}`, x + aw + 14, 330, colW - aw - 30, 60, { fontFamily: k.fonts.body, fontSize: 12, leading: 16, color: '#16151a' });
+  });
+  text('ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 &!?', x0 + aw + 14, 400, BOARD.w - x0 - aw - 74, 40, { fontFamily: k.fonts.headline, fontSize: 13, leading: 18, color: '#3a3940' });
 
   // Products.
   text('Range', x0, 470, 300, 20, { fontFamily: k.fonts.body, fontSize: 11, leading: 13, weight: 700, tracking: 160, textTransform: 'uppercase', color: '#16151a' });
