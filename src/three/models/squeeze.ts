@@ -188,7 +188,7 @@ export function buildSqueezeTube(input: ModelInput): ProductModel {
 
   return {
     group,
-    info: { lying },
+    info: { lying, round: !lying },
     pose: () => undefined,
     applyTextures(tex) {
       const t = tex[surface.id];

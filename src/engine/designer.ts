@@ -107,11 +107,14 @@ function margin(p: DielinePanel) {
   return Math.max(p.safe, clamp(Math.min(p.w, p.h) * 0.08, mm(2), mm(14)));
 }
 
-function hero(p: DielinePanel, c: Ctx): Element[] {
+function hero(p: DielinePanel, c: Ctx, readable = 1): Element[] {
   const { kit, look } = c.input;
   const out: Element[] = [];
   const m = margin(p);
-  const w = p.w - 2 * m, h = p.h - 2 * m;
+  // On a wrap whose front is half the way round, only its middle faces you: `readable` keeps the
+  // logo, the name and the disc there (bands and grounds still run edge to edge).
+  const mx = Math.max(m, (p.w * (1 - readable)) / 2);
+  const w = p.w - 2 * mx, h = p.h - 2 * m;
   if (w < mm(10) || h < mm(10)) return out;
   const wide = p.w > p.h * 1.25;
   const left = look.layout === 'stack';
@@ -129,7 +132,7 @@ function hero(p: DielinePanel, c: Ctx): Element[] {
   const y1 = p.h - m - sizeH - h * 0.04;
   const stageH = Math.max(h * 0.3, y1 - y0);
   const stageC = y0 + stageH / 2;
-  let nameW = w, nameH = stageH * 0.5, nameX = m;
+  let nameW = w, nameH = stageH * 0.5, nameX = mx;
   let nameInk = c.ink, descInk = c.ink;
   if (look.layout === 'circle') {
     const d = Math.min(stageH * 1.04, w * 0.98);
@@ -158,7 +161,7 @@ function hero(p: DielinePanel, c: Ctx): Element[] {
     out.push(makeLogo({ name: 'Watermark', variant: 'mark', x: p.w - s * 0.72, y: p.h - s * 0.8, w: s, h: s, color: c.pop, color2: c.bg, opacity: 0.22, anchor: p.id }));
   }
   // Logo.
-  out.push(makeLogo({ name: 'Logo', variant: stacked ? 'stacked' : 'lockup', x: left ? m : cx - logoW / 2, y: m, w: logoW, h: logoBoxH, color: c.ink, anchor: p.id, finish: look.foil ?? 'none' }));
+  out.push(makeLogo({ name: 'Logo', variant: stacked ? 'stacked' : 'lockup', x: left ? mx : cx - logoW / 2, y: m, w: logoW, h: logoBoxH, color: c.ink, anchor: p.id, finish: look.foil ?? 'none' }));
   // Product name and descriptor in the stage.
   const nameSize = clamp(Math.min(nameH * 0.62, nameW * 0.22), 7, 110);
   const nameY = stageC - nameH * 0.62;
@@ -167,7 +170,7 @@ function hero(p: DielinePanel, c: Ctx): Element[] {
     tracking: look.caps ? 30 : -10, textTransform: look.caps ? 'uppercase' : 'none', fontSize: nameSize, leading: nameSize * 0.98,
   }, { name: 'Product name', anchor: p.id, autoFit: true, verticalAlign: 'bottom' }));
   out.push(txt(c.input.copy.descriptor, nameX, nameY + nameH + descSize * 0.5, nameW, descSize * 2.7, { ...descStyle, color: descInk }, { name: 'Descriptor', anchor: p.id, autoFit: true }));
-  if (c.size) out.push(txt(c.size, m, p.h - m - sizeH, w, sizeH, { ...descStyle, fontSize: descSize * 0.85, weight: 500, tracking: 80, color: look.layout === 'split' ? c.pal.ink(c.pal.secondary) : c.ink }, { name: 'Size', anchor: p.id }));
+  if (c.size) out.push(txt(c.size, mx, p.h - m - sizeH, w, sizeH, { ...descStyle, fontSize: descSize * 0.85, weight: 500, tracking: 80, color: look.layout === 'split' ? c.pal.ink(c.pal.secondary) : c.ink }, { name: 'Size', anchor: p.id }));
   return out;
 }
 
@@ -798,7 +801,8 @@ export function designSurface(product: Product, surface: DielineSurface, input: 
       const turn = p0.read === 90 || p0.read === 270 ? p0.read : 0;
       const p: DielinePanel = turn ? { ...p0, w: p0.h, h: p0.w } : p0;
       switch (roleOf(tpl, surface, p)) {
-        case 'hero': els.push(...hero(p, c)); break;
+        // A standing squeeze tube's front is half the way round it, across the panel.
+        case 'hero': els.push(...hero(p, c, tpl === 'squeeze-tube' && !turn ? 0.62 : 1)); break;
         case 'back': els.push(...back(p, c)); break;
         case 'side': els.push(...(tpl === 'can' && p.id === 'back-l' && hasNutrition(c) ? canNutrition(p, c) : side(p, c))); break;
         case 'lid': els.push(...lid(p, c)); break;
