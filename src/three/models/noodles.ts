@@ -102,9 +102,6 @@ export function buildNoodles(input: ModelInput): ProductModel {
       const cl = compose({ art: tex.lid?.art ?? null, masks: tex.lid?.masks ?? {}, base: lidS.substrate, roughness: foil ? 0.3 : 0.5, metalness: 0, clearcoat: foil ? 0 : 0.2, mode: foil ? 'metal' : 'opaque', widthPt: lb.w, anisotropy: input.anisotropy });
       bag.setComposite('lid', cl);
       applyComposite(lid.topMat, cl, 0.2);
-      // The die-cut outline (circle and tab) as a cut-out on the lid sheet.
-      lid.topMat.alphaMap = lid.mask;
-      lid.topMat.alphaTest = 0.5;
       lid.topMat.transparent = false;
       lid.topMat.needsUpdate = true;
     },
@@ -236,54 +233,64 @@ function buildContents(bag: Bag, g: NoodleGeometry): Group {
 /* Lid                                                                          */
 /* -------------------------------------------------------------------------- */
 
-interface Lid { top: ReturnType<Bag['mesh']>; under: ReturnType<Bag['mesh']>; topMat: MeshPhysicalMaterial; mask: Texture; peel(k: number, film: boolean): void }
+interface Lid { top: ReturnType<Bag['mesh']>; under: ReturnType<Bag['mesh']>; topMat: MeshPhysicalMaterial; peel(k: number, film: boolean): void }
 
 /**
- * The lid sheet: a grid over the lid surface (dieline coordinates), cut to the die outline by an
- * alpha mask. It lies on the rim bead, its overhang turned down a little; peeling rolls the sheet
- * back about a line across it that moves from the tab toward the far side.
+ * The lid sheet: a polar mesh over the lid surface (dieline coordinates) whose outer ring is the
+ * die outline itself, the circle and the tab. (Cut from a rectangle by an alpha mask, its edge
+ * stair-stepped, worst along the far rim seen almost edge-on.) It lies on the rim bead, its
+ * overhang turned down a little; peeling rolls the sheet back about a line across it that moves
+ * from the tab toward the far side.
  */
 function buildLid(bag: Bag, g: NoodleGeometry, s: DielineSurface, foil: boolean): Lid {
   const lb = bleedBox(s);
   const lp = s.panels.find((p) => p.id === 'lid')!;
   const cx = lp.x + lp.w / 2, cy = lp.y + lp.h / 2;
-  const nx = 90, ny = Math.max(40, Math.round((90 * s.h) / s.w));
-  const cols = nx + 1, rows = ny + 1;
-  const flat = new Float32Array(cols * rows * 2);
-  const pos = new Float32Array(cols * rows * 3), uvs = new Float32Array(cols * rows * 2);
-  let k = 0;
-  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-    const x = (s.w * i) / nx, y = (s.h * j) / ny;
+  // How far the outline reaches from the centre in each direction (the farthest crossing, so the
+  // tab counts), out along NA spokes, with NR rings between the centre and the edge.
+  const NA = 256, NR = 48;
+  const reach = new Float32Array(NA);
+  for (let a = 0; a < NA; a++) {
+    const th = (2 * Math.PI * a) / NA, ux = Math.cos(th), uy = Math.sin(th);
+    let best = 0;
+    for (const poly of s.cut) for (let e = 0; e < poly.length; e++) {
+      const p = poly[e], q = poly[(e + 1) % poly.length];
+      const ex = q.x - p.x, ey = q.y - p.y, wx = p.x - cx, wy = p.y - cy;
+      const den = ux * ey - uy * ex;
+      if (Math.abs(den) < 1e-9) continue;
+      const t = (wx * ey - wy * ex) / den, u = (wx * uy - wy * ux) / den;
+      if (t > best && u >= 0 && u <= 1) best = t;
+    }
+    reach[a] = best || Math.min(lp.w, lp.h) / 2;
+  }
+  const n = 1 + NA * NR;
+  const flat = new Float32Array(n * 2);
+  const pos = new Float32Array(n * 3), uvs = new Float32Array(n * 2);
+  const put = (k: number, x: number, y: number) => {
     flat[2 * k] = x - cx; flat[2 * k + 1] = y - cy;
     const [u, v] = surfaceUV(lb, x, y);
     uvs[2 * k] = u; uvs[2 * k + 1] = v;
-    k++;
+  };
+  put(0, cx, cy);
+  for (let r = 1; r <= NR; r++) for (let a = 0; a < NA; a++) {
+    const th = (2 * Math.PI * a) / NA, f = r / NR;
+    put(1 + (r - 1) * NA + a, cx + Math.cos(th) * reach[a] * f, cy + Math.sin(th) * reach[a] * f);
   }
+  // Clockwise in dieline coordinates, as the printed side faces up (+y) once laid on the cup.
   const idx: number[] = [];
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const a = j * cols + i, b = a + 1, c = a + cols, d = c + 1;
-    // Counter-clockwise seen from above (+y): the printed side is the front face.
-    idx.push(a, c, b, b, c, d);
+  const at = (r: number, a: number) => 1 + (r - 1) * NA + (a % NA);
+  for (let a = 0; a < NA; a++) idx.push(0, at(1, a + 1), at(1, a));
+  for (let r = 1; r < NR; r++) for (let a = 0; a < NA; a++) {
+    const A = at(r, a), B = at(r, a + 1), C = at(r + 1, a), D = at(r + 1, a + 1);
+    idx.push(A, B, C, B, D, C);
   }
   const geo = new BufferGeometry();
   geo.setAttribute('position', new BufferAttribute(pos, 3));
   geo.setAttribute('uv', new BufferAttribute(uvs, 2));
   geo.setIndex(idx);
-  // Die outline as an alpha mask over the bleed box.
-  const M = 1024;
-  const mc = createCanvas(M, Math.round((M * lb.h) / lb.w));
-  const mx = context2d(mc);
-  mx.fillStyle = '#000'; mx.fillRect(0, 0, mc.width, mc.height);
-  mx.setTransform(mc.width / lb.w, 0, 0, mc.height / lb.h, (-lb.x * mc.width) / lb.w, (-lb.y * mc.height) / lb.h);
-  mx.fillStyle = '#fff';
-  for (const poly of s.cut) { mx.beginPath(); poly.forEach((p, i) => (i ? mx.lineTo(p.x, p.y) : mx.moveTo(p.x, p.y))); mx.closePath(); mx.fill(); }
-  const mask = bag.texture(new CanvasTexture(mc));
-  mask.colorSpace = NoColorSpace;
-  mask.anisotropy = 4;
   const topMat = printMaterial({ side: FrontSide, bumpScale: 0.4 });
-  topMat.alphaMap = mask; topMat.alphaTest = 0.5;
   // The underside is the foil liner: bright, softly crinkled where it was pressed on the rim.
-  const underMat = new MeshPhysicalMaterial({ color: new Color(foil ? '#f1f2f4' : '#eceef0'), metalness: 0.6, roughness: 0.26, side: BackSide, alphaMap: mask, alphaTest: 0.5 });
+  const underMat = new MeshPhysicalMaterial({ color: new Color(foil ? '#f1f2f4' : '#eceef0'), metalness: 0.6, roughness: 0.26, side: BackSide });
   const crinkle = bag.texture(new CanvasTexture(crinkleCache ??= crinkleNormal()));
   crinkle.colorSpace = NoColorSpace;
   crinkle.wrapS = crinkle.wrapT = RepeatWrapping;
@@ -307,7 +314,7 @@ function buildLid(bag: Bag, g: NoodleGeometry, s: DielineSurface, foil: boolean)
     const sign = th < 0 ? -1 : 1, ath = Math.abs(th);
     const L = rho * ath;
     const bow = mm(7) * kk;
-    for (let i = 0; i < cols * rows; i++) {
+    for (let i = 0; i < n; i++) {
       const X = flat[2 * i], Z = flat[2 * i + 1];
       const r = Math.hypot(X, Z);
       // Resting shape: a faint sag in the middle, the overhang past the bead turned down.
@@ -337,7 +344,7 @@ function buildLid(bag: Bag, g: NoodleGeometry, s: DielineSurface, foil: boolean)
     bb.min.x = Math.max(bb.min.x, -g.lidR); bb.max.x = Math.min(bb.max.x, g.lidR);
     bb.min.z = Math.max(bb.min.z, -g.lidR); bb.max.z = Math.min(bb.max.z, g.lidR);
   };
-  return { top, under, topMat, mask, peel };
+  return { top, under, topMat, peel };
 }
 
 let crinkleCache: HTMLCanvasElement | null = null;
