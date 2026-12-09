@@ -277,10 +277,15 @@ const domain = (name: string) => `${name.toLowerCase().normalize('NFKD').replace
 export function genericCopy(kit: BrandKit): BrandCopy {
   const name = kit.name.trim() || 'Your Brand';
   const web = domain(name);
+  // What the brand said it is ("Small-batch hot sauce") makes the line about it its own.
+  const what = (kit.copy?.descriptor ?? '').trim().replace(/[.!]+$/, '');
+  const thing = what ? (/^[A-Z]{2}/.test(what) ? what : what[0].toLowerCase() + what.slice(1)) : '';
   return {
     variants: ['Original', 'Signature', 'Classic', 'Limited edition'],
     descriptor: 'Thoughtfully made',
-    blurb: `${name} makes everyday things a little better: carefully made, honestly described and a pleasure to use.`,
+    blurb: thing
+      ? `${name} makes ${thing}: carefully made, honestly described and worth coming back to.`
+      : `${name} makes everyday things a little better: carefully made, honestly described and worth coming back to.`,
     ingredients: 'Ingredients: list the ingredients or materials here, largest first. Net quantity, allergens and care instructions follow.',
     web,
     claim: kit.tagline.trim() || 'Made with care',
