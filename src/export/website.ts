@@ -11,7 +11,7 @@
 import type { Product, Project } from '../model/types';
 import { brandCopy } from '../model/brands';
 import { brandColors } from '../engine/generators/logo';
-import { ensureFamily, getFace, getFamily } from '../engine/fonts';
+import { capsLabels, ensureFamily, getFace, getFamily } from '../engine/fonts';
 import { luminance } from '../lib/color';
 import { getTemplate } from '../products';
 import { resolveBook } from '../render/book/settings';
@@ -183,7 +183,7 @@ function css(m: SiteModel, url: (p: string) => string): string {
   /* A headline face of capitals only (inscriptional, signage) sets headings; a sentence-long
      statement in it reads as shouting, so statements take the body face. */
   --quote: ${/capitals/i.test(getFamily(kit.fonts.headline).classification ?? '') ? 'var(--body)' : 'var(--head)'};
-  --accent-font: ${stack(kit.fonts.accent)};
+  --accent-font: ${stack(capsLabels(kit.fonts.accent) ? kit.fonts.accent : kit.fonts.body)};
   --radius: 20px; --max: 1180px;
 }
 *, *::before, *::after { box-sizing: border-box; }
@@ -405,7 +405,8 @@ interface Built { model: SiteModel; assets: SiteFile[]; notes: string[]; mail: {
 async function build(project: Project, o: WebsiteOptions): Promise<Built> {
   const kit = project.brand;
   o.onProgress?.(0.02, 'Typefaces');
-  const { files: fonts, licences, uploaded } = await fontFiles([kit.fonts.headline, kit.fonts.body, kit.fonts.accent]);
+  // The accent face sets the labels only; one that can't (blackletter, script) isn't shipped.
+  const { files: fonts, licences, uploaded } = await fontFiles([kit.fonts.headline, kit.fonts.body, ...(capsLabels(kit.fonts.accent) ? [kit.fonts.accent] : [])]);
   aborted(o.signal);
   o.onProgress?.(0.06, 'Logos');
   const assets: SiteFile[] = [

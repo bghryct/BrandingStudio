@@ -11,7 +11,7 @@
 import type { LogoVariant, Product, Project } from '../model/types';
 import { brandCopy } from '../model/brands';
 import { brandColors } from '../engine/generators/logo';
-import { getFamily } from '../engine/fonts';
+import { capsLabels, getFamily } from '../engine/fonts';
 import { luminance, mix, parseColor } from '../lib/color';
 import { getTemplate, dielineOf } from '../products';
 import { resolveBook } from '../render/book/settings';
@@ -118,7 +118,7 @@ function css(m: Model, url: (p: string) => string): string {
   --primary: ${c.primary}; --on-primary: ${onColour(c.primary)};
   --secondary: ${c.secondary}; --accent: ${c.accent};
   --deep: ${deep}; --on-deep: ${onColour(deep)};
-  --head: ${stack(kit.fonts.headline)}; --body: ${stack(kit.fonts.body)}; --accent-font: ${stack(kit.fonts.accent)};
+  --head: ${stack(kit.fonts.headline)}; --body: ${stack(kit.fonts.body)}; --accent-font: ${stack(capsLabels(kit.fonts.accent) ? kit.fonts.accent : kit.fonts.body)};
   --quote: ${/capitals/i.test(getFamily(kit.fonts.headline).classification ?? '') ? 'var(--body)' : 'var(--head)'};
   --head-weight: ${headWeight};
   --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;

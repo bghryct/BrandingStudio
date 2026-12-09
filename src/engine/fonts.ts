@@ -897,6 +897,15 @@ function measureWithCanvas(text: string, ref: FontRef, size: number): number {
   return measureCtx.measureText(text).width / 10;
 }
 
+/**
+ * Whether a face can set small labels in spaced capitals. Blackletter and script capitals are made
+ * to start words, not to run together, and a label of them can't be read; labels take another face.
+ */
+export function capsLabels(id: string): boolean {
+  const f = getFamily(id);
+  return f.category !== 'blackletter' && f.category !== 'script' && !/blackletter|fraktur|script/i.test(f.classification ?? '');
+}
+
 /** Advance width in pt (letter-spacing excluded). */
 export function measure(text: string, ref: FontRef, size: number): number {
   if (!text) return 0;
