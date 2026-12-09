@@ -7,7 +7,7 @@
 import {
   Box3, CanvasTexture, CatmullRomCurve3, Color, DoubleSide, BackSide, FrontSide, SRGBColorSpace, ExtrudeGeometry, Group, MeshBasicMaterial, MeshPhysicalMaterial, Shape, ShapeGeometry, SphereGeometry, TubeGeometry, Vector3, type Texture,
 } from 'three';
-import { toteGeometry, garmentShape, garmentPrints, sleeveFrame, fabricColor, capPrints } from '../../products/apparel';
+import { toteGeometry, garmentShape, garmentPrints, sleeveFrame, fabricColor, capPrints, type Garment } from '../../products/apparel';
 import { mm } from '../../products/geom';
 import { str } from '../../products/types';
 import type { P2 } from '../../products/types';
@@ -18,7 +18,7 @@ import { compose, applyComposite, installDetailBump, detailUniforms, dataTexture
 import { createCanvas, context2d } from '../texutil';
 import { Bag, type ModelInput, type ProductModel } from './common';
 import { assetMeshes, tiledNormal, type DetailMap } from '../assets';
-import { BufferGeometry, CylinderGeometry, Float32BufferAttribute, LatheGeometry, Vector2, type Mesh } from 'three';
+import { BufferGeometry, CylinderGeometry, Float32BufferAttribute, LatheGeometry, Vector2, type Mesh, type WebGLProgramParametersWithUniforms } from 'three';
 import type { FinishKey, SurfaceTexture, SurfaceTextures } from '../types';
 
 type Method = 'screen' | 'dtg' | 'embroidery';
@@ -60,6 +60,10 @@ function panelArt(tex: SurfaceTextures, places: Placement[], W: number, H: numbe
 
 function fabricMaterial(color: string, sheen: number): MeshPhysicalMaterial {
   const m = printMaterial({ side: FrontSide, sheen, sheenColor: mix(color, '#ffffff', 0.5), bumpScale: 1.2 });
+  // Cloth is a single opaque sheet. Under VSM a front-sided material casts from its front faces
+  // only, so light that came in through a neck, a cuff or a bag's mouth met the inside of the far
+  // wall (a back face), went through it and left a bright hole in the floor shadow.
+  m.shadowSide = DoubleSide;
   return m;
 }
 
@@ -74,6 +78,16 @@ function weaveNormal(bag: Bag, mat: MeshPhysicalMaterial, map: DetailMap, Wmm: n
   const t = bag.texture(tiledNormal(map, Wmm / tile, Hmm / tile));
   mat.normalMap = t;
   mat.normalScale = new Vector2(strength, strength);
+  // three.js takes a normal map instead of a bump map, never both, so the print's relief (raised
+  // embroidery thread, the body of a screen-print ink) vanished on woven and knitted fabric and
+  // embroidery looked printed. The print's bump is laid over the weave instead.
+  mat.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+#if defined( USE_BUMPMAP ) && defined( USE_NORMALMAP_TANGENTSPACE )
+	normal = perturbNormalArb( - vViewPosition, normal, dHdxy_fwd(), faceDirection );
+#endif`);
+  };
+  mat.customProgramCacheKey = () => 'brs-weave-bump';
   mat.needsUpdate = true;
 }
 
@@ -207,6 +221,96 @@ function hemShadowCap(res: Bag, parent: Group, geos: BufferGeometry[], floorY: n
   cap.castShadow = true;
   cap.receiveShadow = false;
   cap.userData.shadowOnly = true;
+}
+
+/**
+ * What a real tee or hoodie shows of its making, drawn onto each panel in front-view pattern mm
+ * (the cloth's UVs are the rest pattern, for both layers): set-in sleeve seams round the armholes,
+ * hems and cuffs coverstitched in two rows, a ribbed crew-neck band (tee), ribbed cuffs and
+ * waistband (hoodie). Without them the sleeves flowed out of the body like one moulded piece.
+ * (The fabric's weave is a normal map, which three.js lets override a bump map, so the relief is
+ * painted: a groove, its shadow and the light catching the edge beside it.)
+ */
+function tailoring(ctx: CanvasRenderingContext2D, gs: Garment, fabric: string, side: 'front' | 'back'): void {
+  const deep = luminance(fabric) < 0.05;
+  const dark = mix(fabric, '#000000', deep ? 0.55 : 0.26), light = mix(fabric, '#ffffff', deep ? 0.18 : 0.4);
+  const stroke = (pts: P2[], color: string, width: number, alpha: number, dash: number[] = []) => {
+    ctx.save();
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.globalAlpha = alpha; ctx.setLineDash(dash);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    pts.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
+    ctx.stroke();
+    ctx.restore();
+  };
+  // A polyline moved sideways by d (to its left, walking it in the canvas's y-down frame).
+  const shift = (pts: P2[], d: number): P2[] => pts.map((q, i) => {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+    const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1;
+    return { x: q.x + (dy / L) * d, y: q.y - (dx / L) * d };
+  });
+  // A sewn seam: the groove, a soft shadow on one side and the fabric rolling into light on the other.
+  const seam = (pts: P2[], shadowSide: 1 | -1) => {
+    stroke(shift(pts, 2.2 * shadowSide), dark, 4.2, 0.11);
+    stroke(pts, dark, 1.1, 0.5);
+    stroke(shift(pts, -1.4 * shadowSide), light, 1.0, 0.32);
+  };
+  // Coverstitch: two rows of short stitches.
+  const stitches = (pts: P2[], at: number[]) => { for (const d of at) stroke(shift(pts, d), dark, 0.55, 0.55, [2.3, 1.1]); };
+  const line = (a: P2, b: P2, n = 2): P2[] => Array.from({ length: n }, (_, i) => ({ x: a.x + ((b.x - a.x) * i) / (n - 1), y: a.y + ((b.y - a.y) * i) / (n - 1) }));
+  const [sh, outer, inner, under] = gs.sleevePoly;
+  for (const m of [1, -1]) {
+    const S = { x: m * sh.x, y: sh.y }, U = { x: m * under.x, y: under.y }, O = { x: m * outer.x, y: outer.y }, I = { x: m * inner.x, y: inner.y };
+    // Set-in sleeve: the armhole seam bows in towards the body between shoulder point and underarm.
+    const c = { x: (S.x + U.x) / 2 - m * 13, y: (S.y + U.y) / 2 };
+    const arm = Array.from({ length: 25 }, (_, i) => { const t = i / 24; return { x: (1 - t) ** 2 * S.x + 2 * t * (1 - t) * c.x + t * t * U.x, y: (1 - t) ** 2 * S.y + 2 * t * (1 - t) * c.y + t * t * U.y }; });
+    // shift() moves a path to its left as drawn (y down): walking down the right armhole that is the
+    // sleeve, so the shadow side (the body) is -1 there and +1 on the left armhole.
+    seam(arm, m === 1 ? -1 : 1);
+    // The cuff, walked from its outer to its inner corner: the sleeve lies to the right of it on the
+    // right sleeve, to the left on the left one.
+    const cuff = line(O, I);
+    const into: 1 | -1 = m === 1 ? -1 : 1;
+    if (gs.rib) {
+      // Ribbed cuff, 60 mm: wales along the sleeve, the seam where it joins.
+      const band = 60, len = Math.hypot(I.x - O.x, I.y - O.y);
+      const top = shift(cuff, band * into);
+      const up = { x: top[0].x - O.x, y: top[0].y - O.y };
+      for (let t = 1.8; t < len; t += 1.8) {
+        const p = { x: O.x + ((I.x - O.x) * t) / len, y: O.y + ((I.y - O.y) * t) / len };
+        stroke([p, { x: p.x + up.x, y: p.y + up.y }], dark, 0.5, 0.1);
+      }
+      seam(top, into === 1 ? -1 : 1);
+    } else {
+      stitches(cuff, [14 * into, 20 * into]);
+    }
+  }
+  const L = gs.length, W = gs.chest + 20;
+  if (gs.rib) {
+    // Ribbed waistband: vertical wales and the seam above them.
+    for (let x = -W; x <= W; x += 1.8) stroke([{ x, y: L - gs.rib + 2 }, { x, y: L + 6 }], dark, 0.5, 0.1);
+    // Lit from above: the groove's upper wall is in shadow.
+    seam(line({ x: -W, y: L - gs.rib }, { x: W, y: L - gs.rib }), 1);
+  } else {
+    stitches(line({ x: -W, y: L }, { x: W, y: L }), [15, 21]);
+  }
+  if (gs.kind === 'tee') {
+    // Crew neck: an 18 mm rib band round the neckline (deep at the front, shallow at the back).
+    const rx = gs.neckW, ry = side === 'front' ? gs.neckFront : gs.neckBack, band = 18;
+    const at = (a: number, d: number) => {
+      const p = { x: -rx * Math.cos(a), y: ry * Math.sin(a) };
+      const nx = p.x / (rx * rx), ny = p.y / (ry * ry), l = Math.hypot(nx, ny) || 1;
+      return { x: p.x + (nx / l) * d, y: p.y + (ny / l) * d };
+    };
+    const steps = 160;
+    for (let i = 0; i <= steps; i++) {
+      const a = (Math.PI * i) / steps;
+      stroke([at(a, 0.5), at(a, band - 1)], dark, 0.45, 0.11);
+    }
+    const edge = Array.from({ length: 81 }, (_, i) => at((Math.PI * i) / 80, band));
+    // The band's seam, walked from the left shoulder round to the right: the body lies outside it.
+    seam(edge, 1);
+  }
 }
 
 /** Panel box of the size-M patterns the cloth assets were simulated from (tools/blender/data/*.uvbox.json). */
@@ -567,31 +671,9 @@ export function buildGarment(input: ModelInput, kind: 'tee' | 'hoodie'): Product
         const ctx = context2d(art);
         ctx.save();
         ctx.setTransform(k, 0, 0, k, -x0 * k, -y0 * k);
+        tailoring(ctx, gs, fabric, s.id);
         ctx.strokeStyle = mix(fabric, '#000000', 0.22);
         ctx.lineWidth = 1.4;
-        if (gs.rib) {
-          ctx.globalAlpha = 0.6;
-          ctx.beginPath(); ctx.moveTo(-gs.chest, gs.length - gs.rib); ctx.lineTo(gs.chest, gs.length - gs.rib); ctx.stroke();
-        } else {
-          ctx.globalAlpha = 0.45;
-          ctx.beginPath(); ctx.moveTo(-gs.chest, gs.length - 22); ctx.lineTo(gs.chest, gs.length - 22); ctx.stroke();
-        }
-        // Cover-stitched sleeve hems (tee): a line inside each cuff, parallel to it.
-        if (!gs.rib) {
-          const [, outer, inner] = gs.sleevePoly;
-          const dx = inner.x - outer.x, dy = inner.y - outer.y, L = Math.hypot(dx, dy) || 1;
-          // Into the sleeve: perpendicular to the cuff, towards the shoulder.
-          const nx = -dy / L, ny = dx / L;
-          const towards = (gs.sleevePoly[0].x - outer.x) * nx + (gs.sleevePoly[0].y - outer.y) * ny > 0 ? 1 : -1;
-          const off = 20 * towards;
-          ctx.globalAlpha = 0.45;
-          for (const m of [1, -1]) {
-            ctx.beginPath();
-            ctx.moveTo(m * (outer.x + nx * off), outer.y + ny * off);
-            ctx.lineTo(m * (inner.x + nx * off), inner.y + ny * off);
-            ctx.stroke();
-          }
-        }
         if (s.id === 'front' && gs.pocket) {
           ctx.globalAlpha = 0.7;
           ctx.beginPath(); gs.pocket.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.closePath(); ctx.stroke();

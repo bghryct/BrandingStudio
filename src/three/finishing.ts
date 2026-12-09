@@ -239,6 +239,12 @@ export function dataTexture(canvas: HTMLCanvasElement, anisotropy: number): Canv
   return t;
 }
 
+/** Satin stitch rows across the art (0 between rows, 1 on their crown), ~0.9 mm apart at ppp px per pt. */
+function satin(x: number, y: number, ppp: number): number {
+  const period = Math.max(3, 2.6 * ppp);
+  return 0.5 + 0.5 * Math.sin((2 * Math.PI * (x + y * 0.55)) / period);
+}
+
 export function compose(src: CompositeSource): Composite {
   const art = src.art;
   // The maps follow the art's own resolution (the caller sizes the art for the view), within the
@@ -290,7 +296,10 @@ export function compose(src: CompositeSource): Composite {
   for (const fm of foilMasks) for (let i = 0; i < n; i++) height[i] -= 0.08 * fm[i];
   if (gloss) for (let i = 0; i < n; i++) height[i] += 0.05 * gloss[i];
   if (coverage && (src.mode === 'screen')) for (let i = 0; i < n; i++) height[i] += 0.06 * coverage[i];
-  if (coverage && src.mode === 'embroidery') for (let i = 0; i < n; i++) height[i] += 0.35 * coverage[i];
+  if (coverage && src.mode === 'embroidery') {
+    // Thread, not ink: a satin fill of fine diagonal rows (~0.9 mm apart) on a raised pillow.
+    for (let i = 0; i < n; i++) if (coverage[i] > 0) height[i] += coverage[i] * (0.28 + 0.14 * satin(i % w, (i / w) | 0, ppp));
+  }
   blurInPlace(height, w, h, Math.max(1, Math.round(0.4 * ppp)));
   }
   const base = parseColor(src.base);
@@ -331,7 +340,11 @@ export function compose(src: CompositeSource): Composite {
     } else if (src.mode === 'screen' && coverage) {
       rough -= 0.25 * cov; // plastisol sits on top with a soft sheen
     } else if (src.mode === 'embroidery' && coverage) {
-      rough -= 0.35 * cov; // thread sheen
+      // Thread sheen, brighter along the crown of each row.
+      const s = cov > 0 ? satin(i % w, (i / w) | 0, ppp) : 0;
+      const k = 1 - cov * 0.12 * (1 - s);
+      r *= k; g *= k; b *= k;
+      rough -= cov * (0.25 + 0.15 * s);
       cc = Math.max(cc, 0.15 * cov);
     }
     if (deb && deb[i] > 0) { const k = 1 - 0.18 * deb[i]; r *= k; g *= k; b *= k; rough += 0.06 * deb[i]; }
