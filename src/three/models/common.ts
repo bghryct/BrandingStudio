@@ -42,6 +42,8 @@ export interface ProductModel {
     /** Fixed to a wall (a reception sign): seen nearly front-on and never turned round. Meshes
      *  flagged `userData.surround` (the wall) fill the view but don't set its frame. */
     mounted?: boolean;
+    /** Camera elevation at rest (radians), for a pack whose main face is its top (a sleeve, a mailer). */
+    elevation?: number;
     /** Lying, and laid out as a flat lay of its own (a folder open beside a closed one): seen from higher. */
     spread?: boolean;
     hasFold?: boolean;

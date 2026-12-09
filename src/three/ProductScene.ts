@@ -332,7 +332,7 @@ export class ProductScene {
     const round = this.slots.length === 1 && !t.lying && !!(t.rollRadius || t.round);
     // A sign on a wall is seen nearly square on, from about eye level.
     const mounted = this.slots.length === 1 && !!t.mounted;
-    this.restCam = { az: mounted ? -0.24 : round ? -0.16 : -0.5, el: this.flatLay || (t.lying && t.spread) ? 0.86 : t.lying ? 0.62 : mounted ? 0.08 : 0.22, zoom: 1 };
+    this.restCam = { az: mounted ? -0.24 : round ? -0.16 : -0.5, el: this.flatLay || (t.lying && t.spread) ? 0.86 : this.slots.length === 1 && t.elevation != null ? t.elevation : t.lying ? 0.62 : mounted ? 0.08 : 0.22, zoom: 1 };
     this.placeShadowFrustum();
     this.applyLighting();
     this.applyBackdrop();

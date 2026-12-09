@@ -36,7 +36,7 @@ export interface Sample {
   cam: CameraKey | null;
 }
 
-export interface ProductTraits { lying?: boolean; spread?: boolean; rollRadius?: number; round?: boolean; mounted?: boolean; hasFold?: boolean; hasOpen?: boolean; canPour?: boolean; drink?: boolean }
+export interface ProductTraits { lying?: boolean; spread?: boolean; elevation?: number; rollRadius?: number; round?: boolean; mounted?: boolean; hasFold?: boolean; hasOpen?: boolean; canPour?: boolean; drink?: boolean }
 
 export const ANIMATIONS: { id: Exclude<AnimationMode, 'none'>; label: string; duration: number; description: string }[] = [
   { id: 'turntable', label: 'Turntable', duration: 8, description: 'A full 360° turn on the spot.' },
@@ -72,7 +72,7 @@ export function restSample(traits: ProductTraits, fold = 1, open = 0): Sample {
   return { spin: 0, tilt: 0, lift: 0, lying: 0, travel: 0, fold, open, pour: -1, cam: null };
 }
 
-const baseEl = (traits: ProductTraits) => (traits.lying ? (traits.spread ? 0.86 : 0.62) : traits.mounted ? 0.1 : 0.2);
+const baseEl = (traits: ProductTraits) => traits.elevation ?? (traits.lying ? (traits.spread ? 0.86 : 0.62) : traits.mounted ? 0.1 : 0.2);
 
 export function sampleTimeline(mode: AnimationMode, t: number, duration: number, traits: ProductTraits, loop: boolean): Sample {
   const d = Math.max(0.1, duration);
