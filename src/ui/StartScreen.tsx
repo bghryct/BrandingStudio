@@ -53,10 +53,11 @@ const STEPS = [
 /** First-run and File › Start screen: pick a starter brand, start blank or open a project. */
 export function StartScreen() {
   const open = useStore((s) => s.startOpen);
+  const brief = useStore((st) => st.incomingBrief);
   const fileRef = useRef<HTMLInputElement>(null);
   const s = useStore.getState;
   if (!open) return null;
-  const done = () => { try { localStorage.setItem('brs.started', '1'); } catch { /* storage blocked */ } s().setStartOpen(false); };
+  const done = () => { try { localStorage.setItem('brs.started', '1'); } catch { /* storage blocked */ } useStore.setState({ incomingBrief: null }); s().setStartOpen(false); };
   const pick = (id: string) => { s().replaceProject(createStarterProject(id), { undoable: true }); s().setView('design'); done(); };
   const blank = () => { s().replaceProject(createBlankProject(), { undoable: true }); s().setView('identity'); done(); };
   return (
@@ -80,7 +81,7 @@ export function StartScreen() {
           ))}
         </div>
 
-        <div className="mt-8"><DirectionsFlow onDone={done} /></div>
+        <div className="mt-8"><DirectionsFlow key={brief ? `${brief.name}|${brief.what ?? ''}|${brief.category ?? ''}|${(brief.personalities ?? []).join(',')}` : 'idea'} onDone={done} /></div>
 
         <h2 className="mb-3 mt-9 text-[12px] font-semibold uppercase tracking-[0.14em] text-ink-400">Or start from a finished brand</h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

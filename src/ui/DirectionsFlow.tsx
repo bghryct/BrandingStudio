@@ -60,12 +60,14 @@ function DirectionCard({ d, onPick, busy }: { d: Direction; onPick: () => void; 
 }
 
 export function DirectionsFlow({ onDone }: { onDone: () => void }) {
-  const [name, setName] = useState('');
-  const [what, setWhat] = useState('');
-  const [category, setCategory] = useState<string>('drinks');
-  const [traits, setTraits] = useState<Personality[]>([]);
+  // A brief handed over in the link (lib/incomingBrief) fills the answers and shows the directions at once.
+  const brief = useStore((s) => s.incomingBrief);
+  const [name, setName] = useState(brief?.name ?? '');
+  const [what, setWhat] = useState(brief?.what ?? '');
+  const [category, setCategory] = useState<string>(brief?.category ?? 'drinks');
+  const [traits, setTraits] = useState<Personality[]>((brief?.personalities ?? []) as Personality[]);
   const [seed, setSeed] = useState(0);
-  const [shown, setShown] = useState(false);
+  const [shown, setShown] = useState(!!brief?.name);
   const [busy, setBusy] = useState(false);
   /** Name suggestions: hidden until asked for, then a round per click of "More". */
   const [nameSeed, setNameSeed] = useState<number | null>(null);
@@ -95,12 +97,16 @@ export function DirectionsFlow({ onDone }: { onDone: () => void }) {
       project.brand = kit;
       // The brief goes along, so Identity › Naming starts from the same answers.
       project.naming = { what: what.trim() || undefined, category, personalities: traits };
+      // Findings that came with a brief (an audit, say) start Identity › Research and the book's strategy pages.
+      if (brief?.research?.length) {
+        project.research = { notes: brief.research.map((n, i) => ({ id: `brief-${i}`, kind: 'desk' as const, source: n.source ?? brief.from ?? 'Brief', text: n.text, quote: false, theme: n.theme ?? '' })) };
+      }
       s.replaceProject(project, { undoable: true });
       // Every product of the range laid out again in the new kit.
       const { redesignAllProducts } = await import('./redesign');
       const trait = (d.id.split('-')[0] as Personality) || 'bold';
       await redesignAllProducts(LOOK[trait] ?? 'citrus');
-      s.setView('identity');
+      s.setView(brief?.open ?? 'identity');
       s.notify(`${kit.name}: the “${d.title}” direction (${d.mood.toLowerCase()}), with ${project.products.length} products designed. Refine anything here.`);
       onDone();
     } finally {
@@ -115,6 +121,9 @@ export function DirectionsFlow({ onDone }: { onDone: () => void }) {
         <div className="flex-1">
           <h2 className="text-[15px] font-semibold text-ink-100">Start from your idea</h2>
           <p className="mt-0.5 text-[11.5px] text-ink-400">Name it, say what it is and how it should feel: you get three brand directions, the way a studio would present them. Pick one and its products are designed for you.</p>
+          {brief && (
+            <p className="mt-1.5 text-[11.5px] text-ink-200">Brief{brief.from ? ` from ${brief.from}` : ''}: <span className="font-semibold">{brief.name}</span>{brief.research?.length ? `, with ${brief.research.length} audit note${brief.research.length === 1 ? '' : 's'} for Research` : ''}. Pick a direction{brief.open === 'book' ? ' to open its brand book' : ''}.</p>
+          )}
         </div>
       </div>
       <div className="mt-4 grid gap-3 md:grid-cols-[1.1fr_1fr]">

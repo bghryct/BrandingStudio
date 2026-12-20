@@ -12,6 +12,7 @@ import { brandCopy } from '../model/brands';
 import { uid } from '../lib/random';
 import { normalizeProject } from '../model/normalize';
 import { unlistedFaces } from '../engine/fonts';
+import type { IncomingBrief } from '../lib/incomingBrief';
 
 export type View = 'identity' | 'design' | '3d' | 'board' | 'book' | 'social' | 'film' | 'deliver';
 
@@ -73,6 +74,8 @@ interface State {
   galleryOpen: boolean;
   /** The start screen (first visit, or File › Start screen). */
   startOpen: boolean;
+  /** A brief handed over in the link (#brief=…), waiting on the start screen until a direction is chosen. */
+  incomingBrief: IncomingBrief | null;
   overlays: Overlays;
   ready: boolean;
 
@@ -154,6 +157,7 @@ export const useStore = create<State>((set, get) => ({
   exportOpen: false,
   galleryOpen: false,
   startOpen: false,
+  incomingBrief: null,
   overlays: loadOverlays(),
   ready: false,
 

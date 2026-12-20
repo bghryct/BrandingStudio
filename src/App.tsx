@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import { useStore, type View, loadAutosave, startAutosave, rawAutosave, startInSafeMode, markOpening, keepRecoveredAutosave, recoveredAutosave } from './store/store';
 import { ensureFamily, preferFallbacks } from './engine/fonts';
 import { ensureHyphenation } from './engine/hyphenate';
+import { takeBriefFromLocation } from './lib/incomingBrief';
 import { TopBar } from './ui/TopBar';
 import { Toolbar } from './ui/Toolbar';
 import { BrushBar } from './ui/BrushBar';
@@ -66,6 +67,9 @@ export default function App() {
           let started = false;
           try { started = !!localStorage.getItem('brs.started'); } catch { /* storage blocked */ }
           if (!saved && !started) useStore.getState().setStartOpen(true);
+          // A brief in the link (from ClientGrab, say) opens the start screen on three directions for it.
+          const brief = takeBriefFromLocation();
+          if (brief) useStore.setState({ incomingBrief: brief, startOpen: true });
         }
       } catch (e) {
         console.error('Branding Studio could not open the autosaved project:', e);
@@ -86,7 +90,10 @@ export default function App() {
     const kit = useStore.getState().project.brand;
     for (const f of [kit.fonts.headline, kit.fonts.body, kit.fonts.accent, 'inter']) void ensureFamily(f);
     void ensureHyphenation('en-us');
-    return () => { cancelled = true; unsub(); };
+    // A brief that arrives while the studio is already open.
+    const onHash = () => { const brief = takeBriefFromLocation(); if (brief) useStore.setState({ incomingBrief: brief, startOpen: true }); };
+    window.addEventListener('hashchange', onHash);
+    return () => { cancelled = true; unsub(); window.removeEventListener('hashchange', onHash); };
   }, []);
 
   return (
